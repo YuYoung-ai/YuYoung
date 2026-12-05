@@ -2743,7 +2743,7 @@ applyLang();
      서버는 refreshall 처리 결과를 allready 로 알려준다. 이 확인 없이 최근처리 조회를
      조건부(rev)로 낮추면, bootstrap이 실패했을 때 서버가 만료 전 rev 메타만 보고
      nochange 를 돌려줄 수 있다 — 화면은 옛 데이터를 '갱신됨'으로 표시하게 된다. */
-  var BAZ_BOOT_IN_FLIGHT=null, BAZ_BOOT_FORCE=false, BAZ_BOOT_ALLREADY=false;
+  var BAZ_BOOT_IN_FLIGHT=null, BAZ_BOOT_FORCE=false, BAZ_BOOT_ALLREADY=false, BAZ_BOOT_RECENT=null;
   function bazBootSync(force){
     applyHospDBCache();
     applyIssueCache();
@@ -2758,7 +2758,8 @@ applyLang();
     if(!needI) return syncHospDB(force);
     BAZ_BOOT_FORCE=!!force;
     BAZ_BOOT_ALLREADY=false;        /* 서버가 allready 로 확인해 줄 때만 true 로 올린다 */
-    var bq=force?'&force=1&refreshall=1':'';
+    BAZ_BOOT_RECENT=null;
+    var bq=force?'&force=1&refreshall=1&includeall=1':'';
     if(HDB_DATA_REV) bq+='&hrev='+encodeURIComponent(HDB_DATA_REV);
     if(ISSUE_DATA_REV) bq+='&irev='+encodeURIComponent(ISSUE_DATA_REV);
     if(force && PC_RECENT_REV) bq+='&arev='+encodeURIComponent(PC_RECENT_REV);
@@ -2770,6 +2771,9 @@ applyLang();
         var hd=d && d.hospdb, ih=d && d.issuehist;
         /* 서버가 같은 요청에서 all 캐시를 갱신했다고 확인해 준 경우에만 기록한다. */
         BAZ_BOOT_ALLREADY=!!(d && d.allready);
+        var fresh=d&&d.recentall;
+        if(force&&BAZ_BOOT_ALLREADY&&fresh&&fresh.success===true&&fresh.rev&&d.allrev===fresh.rev)
+          BAZ_BOOT_RECENT=fresh;
         if(d) console.info('[동기화] bootstrap', {ms:d._ms,rows:d._rows,bytes:d._bytes,cache:d._cache,
           hospdb:hd&&{ms:hd._ms,rows:hd._rows,bytes:hd._bytes,cache:hd._cache},
           issuehist:ih&&{ms:ih._ms,rows:ih._rows,bytes:ih._bytes,cache:ih._cache}});
@@ -2867,7 +2871,9 @@ applyLang();
            조건부(rev) 조회로 낮춰 두 번째 시트 전량 읽기를 피한다.
            bootstrap이 실패·폴백했다면 서버 캐시는 그대로이므로 반드시 force 로 조회한다 —
            그러지 않으면 만료 전 rev 메타 때문에 옛 데이터가 '갱신됨'으로 표시된다. */
-        return pcLoadRecent(null, !BAZ_BOOT_ALLREADY);
+        var combined=BAZ_BOOT_RECENT;
+        BAZ_BOOT_RECENT=null;
+        return pcLoadRecent(null, !BAZ_BOOT_ALLREADY, combined);
       });
     }
     catch(e){ recentP=Promise.resolve(false); }
@@ -4205,7 +4211,7 @@ var pcRecentTs=(function(){ try{ return parseInt(localStorage.getItem('baz_pc_re
 var PC_RECENT_REV_KEY='baz_pc_recent_rev';
 var PC_RECENT_REV=(function(){ try{return localStorage.getItem(PC_RECENT_REV_KEY)||'';}catch(e){return '';} })();
 var pcRecentInFlight=false, pcRecentBooted=false, pcRecentPromise=null, pcRecentForce=false;
-function pcLoadRecent(cb, force){
+function pcLoadRecent(cb, force, combined){
   var local=pcLocalRecent();
   var cached=null;
   try{ cached=JSON.parse(localStorage.getItem('baz_pc_recent_cache')||'null'); }catch(e){}
@@ -4219,9 +4225,13 @@ function pcLoadRecent(cb, force){
   }
   if(cached && cached.length){ pcRecent=pcMergeRecent(local.concat(cached)); pcRecentState='done'; if(!pcFseAll.length) pcCollectFse(local.concat(cached), false); try{ pcAutoAdvanceFromHandover(); }catch(e){} if(cb) cb(); }
   else if(local.length){ pcRecent=pcMergeRecent(local); if(!pcFseAll.length) pcCollectFse(local, false); try{ pcAutoAdvanceFromHandover(); }catch(e){} if(cb) cb(); }
-  if(!force && pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
+  var supplied=combined&&combined.success===true&&
+    ((combined.nochange===true&&combined.rev===PC_RECENT_REV&&Array.isArray(cached)&&cached.length>0)||
+      (combined.nochange!==true&&Array.isArray(combined.data)));
+  if(!supplied && !force && pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
   if(!HANDOVER_URL){ if(!pcRecent.length){ pcRecentState='done'; } return Promise.resolve(!!pcRecent.length); }
   if(pcRecentInFlight){
+    if(supplied) return pcRecentPromise.then(function(){ return pcLoadRecent(cb,force,combined); });
     if(force && !pcRecentForce) return pcRecentPromise.then(function(){ return pcLoadRecent(cb,true); });
     if(cb && pcRecentPromise) pcRecentPromise.then(cb,cb);
     return pcRecentPromise||Promise.resolve(false);
@@ -4232,10 +4242,11 @@ function pcLoadRecent(cb, force){
   var rq=(force?'&force=1':'')+(PC_RECENT_REV?'&rev='+encodeURIComponent(PC_RECENT_REV):'');
   var bootReady=(!force && window.bazBootReady)?window.bazBootReady:Promise.resolve(true);
   pcRecentPromise=Promise.resolve(bootReady).then(function(){
-    return bazGetRetry(HANDOVER_URL+'?action=all'+rq,2,BAZ_TIMEOUT_FULL);
+    return supplied?combined:bazGetRetry(HANDOVER_URL+'?action=all'+rq,2,BAZ_TIMEOUT_FULL);
   })
     .then(function(d){
       if(d) console.info('[동기화] recent', {ms:d._ms,rows:d._rows,bytes:d._bytes,cache:d._cache});
+      if(!d||d.success!==true||(!d.nochange&&!Array.isArray(d.data))) throw {kind:'server'};
       if(d&&d.nochange){
         PC_RECENT_REV=d.rev||PC_RECENT_REV;
         pcRecentTs=Date.now();

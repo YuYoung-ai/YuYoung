@@ -2054,9 +2054,15 @@ function loadData(force){
   var hospP=loadHospDB(!!force);
   /* GAS 콜드스타트 때 hospdb와 무거운 all을 동시에 강제 호출하면 둘 다 지연될 수 있다.
      작은 hospdb가 서버를 깨운 뒤 all을 조회해 수동 새로고침의 순간 부하를 낮춘다. */
-  var allP=Promise.resolve(hospP).then(function(){
-    return fetchAllRetry(2, !!force, DASH_DATA_REV);
-  })
+  var allRequest=force&&DATA_READY
+    ? Promise.allSettled([hospP,fetchAllRetry(2,true,DASH_DATA_REV)]).then(function(v){
+        if(v[1].status==='rejected') throw v[1].reason;
+        return v[1].value;
+      })
+    : Promise.resolve(hospP).then(function(){
+        return fetchAllRetry(2, !!force, DASH_DATA_REV);
+      });
+  var allP=allRequest
     .then(function(d){
       if(d&&d.nochange&&!RAW.length) return fetchAllRetry(2, false, '');
       return d;

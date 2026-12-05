@@ -247,16 +247,19 @@ function findHeader_(sh){
 /** 데이터 마지막 행 — 헤더 바로 아래부터 "연속된" 데이터 블록만 인정.
  *  (O열 체크박스처럼 끝까지 채워진 열이나, appendRow로 시트 바닥에
  *   박힌 잔여 행에 속지 않도록 처리일·병원명 기준 + 빈 행 20개면 종료) */
-function lastDataRow_(sh, hdr){
+function lastDataRow_(sh, hdr, reading){
   var c1 = hdr.map['처리일'], c2 = hdr.map['병원명'];
   var start = hdr.row+1;
-  var total = sh.getMaxRows()-hdr.row;
+  var total = (reading ? sh.getLastRow() : sh.getMaxRows())-hdr.row;
   if(total<1) return hdr.row;
-  var v1 = sh.getRange(start, c1, total, 1).getDisplayValues();
-  var v2 = c2 ? sh.getRange(start, c2, total, 1).getDisplayValues() : null;
+  var joined = reading && c2 && Math.abs(c1-c2)===1;
+  var pair = joined ? sh.getRange(start,Math.min(c1,c2),total,2).getDisplayValues() : null;
+  var v1 = joined ? null : sh.getRange(start, c1, total, 1).getDisplayValues();
+  var v2 = !joined && c2 ? sh.getRange(start, c2, total, 1).getDisplayValues() : null;
   var last = hdr.row, gap = 0;
   for(var i=0;i<total;i++){
-    var filled = String(v1[i][0]).trim()!=='' || (v2 && String(v2[i][0]).trim()!=='');
+    var filled = joined ? (String(pair[i][0]).trim()!=='' || String(pair[i][1]).trim()!=='') :
+      (String(v1[i][0]).trim()!=='' || (v2 && String(v2[i][0]).trim()!==''));
     if(filled){ last = start+i; gap = 0; }
     else if(++gap >= 20) break;   // 연속 블록 종료 → 바닥 잔여 행 무시
   }
@@ -1041,7 +1044,7 @@ function readAll_(withPhoto){
   if(!sh) return {hdr:null, rows:[]};
   var hdr = findHeader_(sh);
   if(!hdr) return {hdr:null, rows:[]};
-  var last = lastDataRow_(sh, hdr);
+  var last = lastDataRow_(sh, hdr, true);
   if(last <= hdr.row) return {hdr:hdr, rows:[]};
   var vals = sh.getRange(hdr.row+1, 1, last-hdr.row, sh.getLastColumn()).getDisplayValues();
   /* [v2.8] 사진 열은 =IMAGE() 수식이라 표시값이 비어 있다 → 그 열만 수식으로 한 번 더 읽는다.
@@ -2294,22 +2297,47 @@ function colBy_(hdr, cands){
   return 0;
 }
 
-function slim_(o){
+var SLIM_ALIASES_=[['장비SN','장비 SN','SN'],
+  ['N-Care','NCare','N케어','엔케어'],
+  ['보증기한','보증'],
+  ['유/무상','유무상','유·무상'],
+  ['노즐 재사용','노즐재사용'],
+  ['NS 충진 여부','NS충진여부','NS 충진'],
+  ['NS 충진량','NS충진량'],
+  ['젯 분사 판단','젯분사 판단','젯 분사']];
+function makeSlimMapper_(){
+  var previous, columns;
+  return function(row){
+    var keys=Object.keys(row);
+    if(!previous || previous.length!==keys.length || keys.some(function(k,i){return k!==previous[i];})){
+      var names=Object.create(null);
+      keys.forEach(function(k){names[k]=k;});
+      columns=SLIM_ALIASES_.map(function(aliases){return pickH_(names,aliases);});
+      previous=keys;
+    }
+    return slim_(row,columns);
+  };
+}
+function slim_(o,columns){
+  function readField(i){
+    if(!Array.isArray(columns)) return pickH_(o,SLIM_ALIASES_[i]);
+    return columns[i] ? o[columns[i]] : '';
+  }
   var s = {
     date : o['처리일']||'', hosp: o['병원명']||'', fse: o['CS 담당자']||'',
     gubun: o['점검/AS']||'', cat: o['대분류']||'', type: o['유형']||'',
     part : o['교체품']||'', cost: o['교체비용']||'', detail: o['내용']||'',
-    sn   : pickH_(o,['장비SN','장비 SN','SN']),
-    ncare: pickH_(o,['N-Care','NCare','N케어','엔케어']),
-    warranty: pickH_(o,['보증기한','보증']),
-    paid : pickH_(o,['유/무상','유무상','유·무상']),
+    sn   : readField(0),
+    ncare: readField(1),
+    warranty: readField(2),
+    paid : readField(3),
     hpIn : o['HP_SN(IN)']||'', verIn: o['VerIN']||'',
     hpOut: o['HP_SN(OUT)']||'', verOut: o['VerOUT']||'',
-    nozzleReuse: (String(pickH_(o,['노즐 재사용','노즐재사용'])||'').trim().toUpperCase()==='O' ? 'O' : 'X'),  /* P열 · 기본 X */
+    nozzleReuse: (String(readField(4)||'').trim().toUpperCase()==='O' ? 'O' : 'X'),  /* P열 · 기본 X */
     /* 사용자 숙련도 평가 (R·S·T열) */
-    nsFill: pickH_(o,['NS 충진 여부','NS충진여부','NS 충진']),
-    nsAmt : pickH_(o,['NS 충진량','NS충진량']),
-    jet   : pickH_(o,['젯 분사 판단','젯분사 판단','젯 분사'])
+    nsFill: readField(5),
+    nsAmt : readField(6),
+    jet   : readField(7)
   };
   /* [v2.8] 장비 S/N 사진(U열) Drive 파일 ID — readAll_(true) 로 읽었을 때만 붙인다.
      실제 이미지는 ?action=snphoto 로 받는다. 항상 넣으면 대시보드가 쓰는
@@ -2413,16 +2441,16 @@ function syncCacheDrop_(key){
   bazCacheDrop_(key); bazCacheDrop_(key+'__meta');
 }
 
-function getAll_(p){
+function getAll_(p, snapshot){
   var started=Date.now();
   var same=syncNochange_('handover_all',p,'rev');
   if(same) return syncObserved_(same,started,same._rows,'hit');
   var hit = (!syncForce_(p) && typeof bazCacheGet_ === 'function') ? bazCacheGet_('handover_all') : null;
   if(hit){ try{ var old=JSON.parse(hit), nc=syncNochangeFrom_(old,p,'rev'); syncBytesFrom_(old,hit); return syncObserved_(nc||old,started,old._rows||old.count,'hit'); }catch(e){} }
-  var all = readAllMemo_();if(typeof hwReviewRows_==='function')all={rows:hwReviewRows_(all.rows)};
+  var all = snapshot ? snapshot() : refreshReviewedRows_();
   var out = {success:true, count:all.rows.length,
              updated:Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm'),
-             data:all.rows.map(slim_), _rows:all.rows.length};
+             data:all.rows.map(makeSlimMapper_()), _rows:all.rows.length};
   out.rev=syncRevOf_(out.data);
   var allBody=JSON.stringify(out); syncBytesFrom_(out,allBody);
   try{ if(typeof bazCachePut_ === 'function') bazCachePut_('handover_all', allBody, 300); }catch(e){}
@@ -2537,13 +2565,13 @@ function _issueDateNorm_(v){
 /** [Core] 병원별 이슈이력 — hospital_issue_gas 를 대체. 현장 처리 기록에서 직접 산출한다.
     필드 매핑(현장기록 → 이슈이력): 처리일→d · CS담당자→f · 점검/AS→t · 대분류→pt · 유형→sy ·
     교체품→p · 내용→fx · 유무상→pay. (기존 hospital_issue_gas 응답과 동일 형태) */
-function getIssueHist_(p, revParam){
+function getIssueHist_(p, revParam, snapshot){
   var started=Date.now();
   var rp=revParam||'rev', same=syncNochange_('handover_issuehist',p,rp);
   if(same) return syncObserved_(same,started,same._rows,'hit');
   var _c = (!syncForce_(p) && typeof bazCacheGet_ === 'function') ? bazCacheGet_('handover_issuehist') : null;
   if(_c){ try{ var old=JSON.parse(_c), nc=syncNochangeFrom_(old,p,rp); syncBytesFrom_(old,_c); return syncObserved_(nc||old,started,old._rows||old.count,'hit'); }catch(e){} }
-  var raw = histDerivedRaw_();
+  var raw = histDerivedRaw_(snapshot);
   var history = {};
   Object.keys(raw).forEach(function(name){ history[name] = histPublicList_(raw[name]); });
   /* [v3.0] 관리자 편집본(이슈이력편집 시트)을 얹는다 — 아래 histMerge_ 참고 */
@@ -2579,13 +2607,13 @@ function getIssueHist_(p, revParam){
 /** 현장 처리 원본을 병원별 이력으로 산출한다.
  *  _srcRow 는 서버 병합/충돌 판정에만 쓰고 histPublicList_ 에서 제거한다. 날짜만으로
  *  cutoff 를 잡으면 같은 날 뒤늦게 들어온 기록을 구분할 수 없어 원본 행 번호를 쓴다. */
-function histDerivedRaw_(){
-  var all = readAllMemo_();if(typeof hwReviewRows_==='function')all={rows:hwReviewRows_(all.rows)};
-  var history = {};
+function histDerivedRaw_(snapshot){
+  var all = snapshot ? snapshot() : refreshReviewedRows_();
+  var history = {}, slimRow=makeSlimMapper_();
   all.rows.forEach(function(o){
     var name = String(o['병원명']||'').trim();
     if(!name) return;
-    var s = slim_(o);
+    var s = slimRow(o);
     var d = _issueDateNorm_(s.date);   /* '2026. 8. 3' → '2026-08-03' (클라 parseDateYMD 호환) */
     if(!d) return;
     var g = String(s.gubun||'');
@@ -2813,10 +2841,16 @@ function histSave_(p){
 
 /** [Core] hospital-pc 부트 1콜 — rich 병원정보DB + 이슈이력을 한 응답에 합친다.
     각각 조각캐시라 대개 캐시 히트. 클라이언트는 d.hospdb.data / d.issuehist.data 로 사용. */
+function refreshReviewedRows_(){
+  var all=readAllMemo_();
+  return typeof hwReviewRows_==='function'?{rows:hwReviewRows_(all.rows)}:all;
+}
 function getBootstrap_(p){
+  var reviewed;
+  function snapshot(){return reviewed || (reviewed=refreshReviewedRows_());}
   var started=Date.now();
   var hospdb=getHospDBRich_(p,'hrev');
-  var issuehist=getIssueHist_(p,'irev');
+  var issuehist=getIssueHist_(p,'irev',snapshot);
   var allReady=false, allRev='';
   /* 수동 새로고침은 issuehist가 읽은 같은 원본 스냅샷으로 all 캐시도 갱신한다.
      이어지는 hospital-pc 최근처리 조회는 이 캐시를 사용하므로 시트를 두 번 읽지 않는다. */
@@ -2824,7 +2858,7 @@ function getBootstrap_(p){
      버리면 안 된다. 실패하면 allready:false 로 알리고, 클라이언트가 all 을 force 로 다시 받는다. */
   if(syncForce_(p) && /^(1|true|yes)$/i.test(String(p.refreshall||''))){
     try{
-      var all=getAll_({force:'1', rev:syncRevParam_(p,'arev')});
+      var all=getAll_({force:'1', rev:syncRevParam_(p,'arev')},snapshot);
       allReady=!!(all && all.success);
       allRev=(all && all.rev)||'';
     }catch(allErr){
@@ -2833,9 +2867,10 @@ function getBootstrap_(p){
   }
   var out={success:true, ver:'3.9.0', hospdb:hospdb, issuehist:issuehist,
            allready:allReady, allrev:allRev};
+  if(allReady && /^(1|true|yes)$/i.test(String(p.includeall||''))) out.recentall=all;
   /* 하위 응답을 다시 직렬화하지 않는다 — bootstrap 은 이 시스템에서 가장 큰 응답이라
      계측 때문에 전량을 한 번 더 문자열로 만들면 새로고침 경로가 그만큼 느려진다. */
-  out._bytes=(Number(hospdb&&hospdb._bytes)||0)+(Number(issuehist&&issuehist._bytes)||0);
+  out._bytes=(Number(out.recentall&&out.recentall._bytes)||0)+(Number(hospdb&&hospdb._bytes)||0)+(Number(issuehist&&issuehist._bytes)||0);
   var state=syncForce_(p)?'force':
     ((hospdb&&hospdb._cache==='hit'&&issuehist&&issuehist._cache==='hit')?'hit':'miss');
   return syncObserved_(out,started,issuehist&&issuehist._rows,state);
