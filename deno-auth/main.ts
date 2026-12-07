@@ -50,6 +50,7 @@ import { isWorkMemoAction } from './work-memos.ts';
 import { createWorkNotifications,notificationActivation,notificationKey } from './work-notifications.ts';
 import { createPushSender } from './work-push.ts';
 import { accountVersionKey,removeAuthorizedUser } from './user-access.mjs';
+import { createHospitalSheetsReader,hospitalReferenceRows } from './hospital-sheets.mjs';
 const VER = "deno-1.12.0-notification-reminders";
 
 const enc = new TextEncoder();
@@ -496,6 +497,11 @@ function workUpstream(): string {
 }
 const WORK_GAS_URL = workUpstream();
 const WORK_API_ENABLED = /^(1|true|on|yes)$/i.test(Deno.env.get("WORK_API_ENABLED") || "false") && !!WORK_GAS_URL;
+const readHospitalSheets = createHospitalSheetsReader({
+  spreadsheetId: Deno.env.get('HOSPITAL_DB_SPREADSHEET_ID'),
+  serviceAccount: Deno.env.get('HOSPITAL_DB_GOOGLE_SERVICE_ACCOUNT'),
+  request: fetch,
+});
 const workTtlValue = Number(Deno.env.get("WORK_REFERENCE_TTL_SEC") || "120");
 const WORK_REFERENCE_TTL_MS = (Number.isFinite(workTtlValue) ? Math.min(300, Math.max(0, workTtlValue)) : 120) * 1000;
 type WorkBody = Record<string, unknown> & { success: boolean };
@@ -529,21 +535,14 @@ async function workForward(action: string, p: Record<string, unknown>): Promise<
         try{
           const url=new URL(WORK_GAS_URL);url.searchParams.set('action','hospdbwork');url.searchParams.set('token',String(p.token||''));
           const upstreamAt=performance.now();
-          const source=fetch(url,{signal:ctl.signal,redirect:'follow'}).then(async response=>({
-            body:await response.json(),upstreamMs:Math.round(performance.now()-upstreamAt),
-          }));
+          const source=(readHospitalSheets ? readHospitalSheets() : fetch(url,{signal:ctl.signal,redirect:'follow'}).then(response=>response.json()))
+            .then(body=>({body,upstreamMs:Math.round(performance.now()-upstreamAt)}));
           const [{body,upstreamMs},existing]=await Promise.all([source,store.hospitalReferences()]);
           if(!body.success||!Array.isArray(body.data)||!body.data.length||body.count!==undefined&&body.count!==body.data.length)throw new Error('병원정보DB 조회 실패');
-          const byKey=new Map(existing.hospitals.filter(h=>h.origin!=='flow').map(h=>[h.key,h]));
-          const hospitals=await Promise.all(body.data.map(async row=>{
-            const key=[row.name,row.sn,row.region].map(x=>String(x||'').trim()).join('\u001f');
-            const previous=byKey.get(key);
-            const id=previous?.id||'hosp_'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(key))))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,24);
-            return {id,key,name:String(row.name||'').trim(),sn:String(row.sn||'').trim(),region:String(row.region||'').trim(),sales:String(row.sales||'').trim(),asType:String(row.asType||'').trim(),ncare:String(row.ncare||'').trim()};
-          }));
+          const hospitals=await hospitalReferenceRows(body.data,existing.hospitals);
           await store.bridge('references',{hospitals,hospitalCount:hospitals.length,snapshotStartedAt,references:{referenceCheckedAt:new Date().toISOString()}});
           const result={success:true,...await store.hospitalReferences()};
-          const mode=body.source==='direct'?'kv-references-direct':'kv-references';
+          const mode=body.source==='google-sheets'?'kv-references-google-sheets':body.source==='direct'?'kv-references-direct':'kv-references';
           console.info('hospital-db-refresh',{mode,upstreamMs,totalMs:Math.round(performance.now()-started),count:hospitals.length});
           return workReply({body:result,status:200,upstreamMs},mode,started);
         }catch{return fail('병원정보DB 최신 조회에 실패했습니다. 기존 값은 보관되어 있습니다. 다시 시도하세요.',502);}
@@ -691,7 +690,20 @@ async function handleAction(
     if (!Number.isFinite(at)||Math.abs(Date.now()-at)>300000||!/^[A-Za-z0-9_-]{8,90}$/.test(nonce)||!safeEq(await hmacB64u('baz-work-bridge-v1\n'+JSON.stringify(clean)),String(p.signature||'')))return json({success:false,error:'연동 인증 실패'},403);
     const nonceKey=['hospitalwork-v2','bridgeNonce',nonce],entry=await kv.get(nonceKey);
     if(entry.value!==null||!(await kv.atomic().check(entry).set(nonceKey,true,{expireIn:600000}).commit()).ok)return json({success:false,error:'이미 처리한 연동 요청입니다.'},409);
-    try{const body=await createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''}).bridge(String(p.verb||''),(p.payload||{}) as Record<string,any>);if(body.success&&['sources','documents'].includes(String(p.verb))){try{await (await notificationService(kv)).process(undefined,4);}catch{Object.assign(body,{notificationPending:true});}}return json(body);}
+    try{
+      const store=createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''});
+      const verb=String(p.verb||'');
+      let payload=(p.payload||{}) as Record<string,any>;
+      if(verb==='references'&&readHospitalSheets){
+        const snapshotStartedAt=new Date().toISOString();
+        const [sheet,existing]=await Promise.all([readHospitalSheets(),store.hospitalReferences()]);
+        const hospitals=await hospitalReferenceRows(sheet.data,existing.hospitals);
+        payload={...payload,hospitals,hospitalCount:hospitals.length,snapshotStartedAt,references:{...payload.references,referenceCheckedAt:new Date().toISOString()}};
+      }
+      const body=await store.bridge(verb,payload);
+      if(body.success&&['sources','documents'].includes(verb)){try{await (await notificationService(kv)).process(undefined,4);}catch{Object.assign(body,{notificationPending:true});}}
+      return json(body);
+    }
     catch(e){return json({success:false,error:e instanceof Error?e.message:'업무 연동 실패'},500);}
   }
   if (action.startsWith("work_")) return workForward(action, p);
