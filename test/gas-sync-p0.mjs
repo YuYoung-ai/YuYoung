@@ -38,7 +38,7 @@ inlineSyntax('handover',O);
 
 const dLoad=grab(D,'loadData'),dBoot=grab(D,'boot'),dHosp=grab(D,'loadHospDB'),dGv=grab(D,'gv');
 ck('대시보드: 연속 새로고침은 진행 중 Promise 공유',
-  /if\(DASH_LOAD_IN_FLIGHT\)[\s\S]{0,260}return DASH_LOAD_IN_FLIGHT/.test(dLoad));
+  /if\(DASH_LOAD_IN_FLIGHT && \(!force \|\| DASH_LOAD_FORCE\)\) return DASH_LOAD_IN_FLIGHT/.test(dLoad));
 ck('대시보드: 전체 로드당 병원 DB 호출 지점 1개',(dLoad.match(/loadHospDB\(/g)||[]).length===1);
 ck('대시보드: 캐시·시트 boot에서 병원 DB 재호출 없음',!/\bloadHospDB\(/.test(dBoot));
 ck('대시보드: 병원 DB 요청도 진행 중 Promise 공유',/if\(HOSPDB_IN_FLIGHT\) return HOSPDB_IN_FLIGHT/.test(dHosp));

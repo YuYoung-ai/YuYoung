@@ -36,14 +36,13 @@ ck('P1 서버: hospdb force 요청은 캐시 조회를 건너뜀',/!syncForce_\(
 ck('P1 서버: hospdbrich force 요청은 캐시 조회를 건너뜀',/!syncForce_\(p\)/.test(gRich));
 ck('P1 서버: issuehist force 요청은 캐시 조회를 건너뜀',/!syncForce_\(p\)/.test(gIssue));
 ck('P1 서버: bootstrap이 force 파라미터를 하위 조회에 전달',/getHospDBRich_\(p,'hrev'\)/.test(gBoot)&&/getIssueHist_\(p,'irev'\)/.test(gBoot));
-ck('P1 대시보드: 수동 새로고침이 all force=1 사용',/force\?'&force=1'/.test(dFetch));
-ck('P1 대시보드: 수동 새로고침이 hospdb force=1 + rev 사용',
-  /force\?\{force:1,rev:HOSPDB_REV\}/.test(dHosp));
+ck('P1 대시보드: 수동 새로고침이 Sheets 직접 조회와 두 rev를 사용',
+  /action:'dashboard_refresh'[^\n]+allRev:[^\n]+hospitalRev:/.test(D));
 ck('P1 병원 화면: bootstrap 강제 조회가 all 캐시도 같은 요청에서 갱신',
   /force\?'&force=1&refreshall=1'/.test(hBoot));
 ck('P1 병원 화면: 최근 처리 all 강제 조회',/force\?'&force=1'/.test(hRecent));
-ck('P1 경합: 일반 요청 중 강제 새로고침을 후속 실행',
-  /force && !DASH_LOAD_FORCE/.test(D)&&/force && !BAZ_BOOT_FORCE/.test(H)&&/force && !pcRecentForce/.test(H));
+ck('P1 경합: 대시보드 수동 갱신이 초기 조회를 대체하고 병원 화면은 강제 조회를 후속 실행',
+  /\+\+DASH_LOAD_GENERATION/.test(D)&&/force && !BAZ_BOOT_FORCE/.test(H)&&/force && !pcRecentForce/.test(H));
 
 /* P2 계약은 구현 후 아래 검사가 활성화된다. */
 ck('P2 서버: 데이터 리비전 생성 헬퍼',/function syncRevOf_\(/.test(G));

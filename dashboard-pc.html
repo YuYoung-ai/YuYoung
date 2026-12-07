@@ -1543,7 +1543,7 @@ body.ex-narrow .nl-matrix{grid-template-columns:76px repeat(2,minmax(0,1fr))}
     <button class="hd-btn" id="weeklyBtn" data-level3-tool hidden onclick="openWeekly()">📑 주간보고</button>
     <button class="hd-btn" id="monthlyBtn" data-level3-tool hidden onclick="openMonthly()">📅 월간보고</button>
     <button class="hd-btn" id="saturdayDutyBtn" data-level3-tool hidden onclick="openSaturdayDuty()">🗓 토요당직 분석</button>
-    <button class="hd-btn" onclick="loadData(true)">🔄 새로고침</button>
+    <button class="hd-btn" id="dashRefresh" onclick="loadData(true)">🔄 새로고침</button>
     <!-- 관리 도구 — 코드는 이 버튼을 눌렀을 때만 내려받는다(일반 로딩에는 포함되지 않음) -->
     <button type="button" class="hd-btn" id="teMgrBtn" data-level3-tool hidden onclick="exOpenTypeExampleManager()"
             title="VOC 유형별 예시 사진·영상 등록·교체">🖼 예시자료 관리</button>
@@ -1979,7 +1979,7 @@ var HANDOVER_URL='https://script.google.com/macros/s/AKfycbwhf3fnxQPSM4cDLVEls0g
 function _tk(u){ try{ return (window.BazAuth&&BazAuth.withToken)?BazAuth.withToken(u):u; }catch(e){ return u; } }
 
 var CACHE_KEY='baz_dash_cache';
-var DASH_LOAD_IN_FLIGHT=null, DASH_LOAD_FORCE=false, DASH_DATA_REV='';  /* 전체 데이터 새로고침 중복 호출 방지 */
+var DASH_LOAD_IN_FLIGHT=null, DASH_LOAD_FORCE=false, DASH_DATA_REV='', DASH_LOAD_GENERATION=0;
 var RAW=[];              // 전체 레코드
 /* noz(노즐 재사용) · skill(사용자 숙련도)은 행이 아니라 "병원 상태"로 판정하는 필터다.
    두 모드가 같은 F를 공유하므로 보고 모드에서도 상세 필터 영역에 같은 선택 상태를 보여준다. */
@@ -2035,6 +2035,8 @@ var DASH_TIMEOUT_FULL=45000, DASH_TIMEOUT_POLL=12000, DASH_TIMEOUT_PING=10000;
 var DASHBOARD_WORKER_URL='https://yuyoung-production.coaptation.workers.dev';
 function refreshDashboardFromSheets_(){
   var token=window.BazAuth&&BazAuth.token();
+  var button=document.getElementById('dashRefresh');
+  if(button) button.disabled=true;
   return fetchTimeout(DASHBOARD_WORKER_URL,DASH_TIMEOUT_POLL,{
     method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},cache:'no-store',
     body:JSON.stringify({action:'dashboard_refresh',token:token,allRev:RAW.length?DASH_DATA_REV:'',hospitalRev:HOSPDB.length?HOSPDB_REV:''})
@@ -2054,27 +2056,29 @@ function refreshDashboardFromSheets_(){
       try{ localStorage.setItem(CACHE_KEY,JSON.stringify(d.all)); }catch(e){}
       boot(d.all,false);
       if(!d.hospdb.nochange) exRefreshHistoryForHospitalDB_(historySeq);
-    }else if(!d.hospdb.nochange){
-      applyHospDB_(HOSPDB);
+    }else{
+      if(!d.hospdb.nochange) applyHospDB_(HOSPDB);
+      document.getElementById('metaLine').textContent='총 '+RAW.length+'건 · 시트 기준 갱신 '+(d.all.updated||'-');
     }
     toast('🔄 최신 데이터로 갱신됨');
     return true;
   }).catch(function(){
     toast('⚠️ 최신 데이터 조회 실패');
     return false;
-  }).finally(function(){DASH_LOAD_IN_FLIGHT=null;DASH_LOAD_FORCE=false;});
+  }).finally(function(){
+    if(button) button.disabled=false;
+    DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;
+  });
 }
 function loadData(force){
   if(!HANDOVER_URL){
     document.getElementById('loading').innerHTML='⚠️ HANDOVER_URL이 설정되지 않았습니다.<br>handover_gas.gs 배포 후 URL을 입력하세요.';
     return Promise.resolve(false);
   }
-  /* 같은 탭에서 연속 클릭·초기 로드가 겹치면 진행 중인 요청을 공유한다. */
-  if(DASH_LOAD_IN_FLIGHT){
-    /* 일반 갱신 중 수동 새로고침이 들어오면 일반 응답 뒤 force=1 요청을 1회 이어서 실행한다. */
-    if(force && !DASH_LOAD_FORCE) return DASH_LOAD_IN_FLIGHT.then(function(){ return loadData(true); });
-    return DASH_LOAD_IN_FLIGHT;
-  }
+  /* 명시적 새로고침은 진행 중인 초기 조회를 대체하고, 늦은 초기 응답은 화면에 적용하지 않는다. */
+  if(DASH_LOAD_IN_FLIGHT && (!force || DASH_LOAD_FORCE)) return DASH_LOAD_IN_FLIGHT;
+  var generation=++DASH_LOAD_GENERATION;
+  var current=function(){return generation===DASH_LOAD_GENERATION;};
   DASH_LOAD_FORCE=!!force;
   if(force){
     DASH_LOAD_IN_FLIGHT=refreshDashboardFromSheets_();
@@ -2087,14 +2091,15 @@ function loadData(force){
       if(c&&c.data&&c.data.length){ DASH_DATA_REV=c.rev||''; boot(c, true); }
     }catch(e){}
   }
-  var hospP=loadHospDB(false);
-  var allRequest=Promise.resolve(hospP).then(function(){return fetchAllRetry(2, false, DASH_DATA_REV);});
+  var hospP=loadHospDB(false,current);
+  var allRequest=Promise.resolve(hospP).then(function(){return current()?fetchAllRetry(2, false, DASH_DATA_REV):null;});
   var allP=allRequest
     .then(function(d){
       if(d&&d.nochange&&!RAW.length) return fetchAllRetry(2, false, '');
       return d;
     })
     .then(function(d){
+      if(!current()) return false;
       if(d) console.info('[동기화] dashboard all', {ms:d._ms,rows:d._rows,bytes:d._bytes,cache:d._cache});
       if(d&&d.nochange){ if(d.rev) DASH_DATA_REV=d.rev; return true; }
       if(!d.success){
@@ -2114,14 +2119,15 @@ function loadData(force){
       return true;
     })
     .catch(function(err){
+      if(!current()) return false;
       if(RAW.length){ toast('오프라인 — 캐시 데이터 표시 중'); return false; }
       diagnoseFail(err); return false;
     });
   DASH_LOAD_IN_FLIGHT=Promise.all([allP,hospP]).then(function(v){
-    DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;
+    if(current()){DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;}
     return v[0]&&v[1]!==false;
   },function(e){
-    DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;
+    if(current()){DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;}
     return false;
   });
   return DASH_LOAD_IN_FLIGHT;
@@ -2260,7 +2266,7 @@ function boot(d, fromCache){
 /* ── N-CARE 점검 현황 (구간 유지: ~30일 최근 점검 완료 / ~60 점검 예정 / ~90 점검 필요 / 91일~ 우선 점검 / 기록 없음) ── */
 var HOSPDB=[];
 var HOSPDB_IN_FLIGHT=null, HOSPDB_CACHE_APPLIED=false, HOSPDB_REV='';
-function loadHospDB(force){
+function loadHospDB(force,current){
   if(!HOSPDB_CACHE_APPLIED){
     HOSPDB_CACHE_APPLIED=true;
     try{ var c=JSON.parse(localStorage.getItem('baz_dash_hospdb')||'null');
@@ -2271,6 +2277,7 @@ function loadHospDB(force){
   if(HOSPDB_IN_FLIGHT) return HOSPDB_IN_FLIGHT;
   var params=force?{force:1,rev:HOSPDB_REV}:(HOSPDB_REV?{rev:HOSPDB_REV}:{});
   HOSPDB_IN_FLIGHT=gvRetry('hospdb',params,2,DASH_TIMEOUT_FULL).then(function(d){
+    if(current&&!current()) return false;
     if(d) console.info('[동기화] dashboard hospdb', {ms:d._ms,rows:d._rows,bytes:d._bytes,cache:d._cache});
     if(d&&d.nochange){ if(d.rev) HOSPDB_REV=d.rev; return HOSPDB.length>0; }
     if(!d||!d.success||!Array.isArray(d.data)) return false;

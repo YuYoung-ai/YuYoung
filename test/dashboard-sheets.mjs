@@ -78,4 +78,37 @@ assert.deepEqual(data.all.data, legacyAll);
 assert.deepEqual(data.hospdb.data, hospitals);
 assert.equal(data.source, 'google-sheets');
 assert.equal(calls.length, 6, 'each refresh reads all three Google Sheets ranges');
+
+let finishLegacy, finishManual, requestCount = 0, booted;
+const html = read('../dashboard-pc.html');
+const refreshButton = { disabled: false };
+const browser = {
+  HANDOVER_URL: 'legacy', DASHBOARD_WORKER_URL: 'worker', DASH_TIMEOUT_POLL: 12000,
+  DASH_LOAD_GENERATION: 0, DASH_LOAD_IN_FLIGHT: null, DASH_LOAD_FORCE: false, DATA_READY: true,
+  RAW: [], HOSPDB: [], DASH_DATA_REV: '', HOSPDB_REV: '', EX_HISTORY_STATE: null, CACHE_KEY: 'cached',
+  window: { BazAuth: {} }, BazAuth: { token: () => 'session' }, document: { getElementById: () => refreshButton },
+  localStorage: { getItem: () => null, setItem() {} }, toast() {},
+  loadHospDB: () => new Promise(resolve => { finishLegacy = resolve; }),
+  fetchAllRetry() { throw new Error('A superseded initial query started another request'); },
+  fetchTimeout: (_url, _budget, init) => {
+    assert.equal(JSON.parse(init.body).action, 'dashboard_refresh');
+    requestCount++;
+    return new Promise(resolve => { finishManual = resolve; });
+  },
+  boot(result) { booted = result; }, exRefreshHistoryForHospitalDB_() {},
+};
+vm.createContext(browser);
+vm.runInContext(['refreshDashboardFromSheets_', 'loadData'].map(name => sourceFunction(html, name)).join('\n'), browser);
+const oldRequest = browser.loadData(false);
+const manualRequest = browser.loadData(true);
+assert.equal(browser.loadData(true), manualRequest);
+assert.equal(refreshButton.disabled, true);
+assert.equal(requestCount, 1);
+finishManual(data);
+assert.equal(await manualRequest, true);
+assert.equal(refreshButton.disabled, false);
+assert.deepEqual(booted.data, legacyAll);
+finishLegacy(true);
+assert.equal(await oldRequest, false);
+assert.deepEqual(booted.data, legacyAll);
 console.log('PASS: legacy Handover formatting, review overlays, row bounds, and exact revision parity');
