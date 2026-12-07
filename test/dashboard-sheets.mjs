@@ -58,10 +58,11 @@ assert.equal(dashboardHandoverRows(values, [])[1].hosp, 'B 병원');
 
 const hospitalRows = [['병원명', 'Serial No.', '지역', '주소', '최근 점검일자', '점검 상태', '영업 담당자', 'AS 유/무상', 'N-CARE'],
   ['A 병원', '00023', '서울', '', '', '', '담당자', '', '가입']];
-const hospitals = [{ n: 'A 병원', ncare: '가입', r: '서울', sale: '담당자' }];
+const hospitals = [{ n: 'A 병원', ncare: '가입', r: '서울', sale: '담당자' }, { n: '별도 등록 병원', ncare: '', r: '', sale: '' }];
 const rev = data => createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 24);
 const urls = dashboardSheetsUrls('fixture-hospital-workbook-1234', 'fixture-handover-workbook-1234');
-const inputs = new Map([[urls.hospitals, hospitalRows], [urls.handover, values], [urls.reviews, reviews]]);
+const inputs = new Map([[urls.hospitals, hospitalRows], [urls.handover, values], [urls.reviews, reviews],
+  [urls.hospitalExtras, [['별도 등록 병원', '00090']]]]);
 const calls = [];
 const readDashboard = createDashboardSheetsReader({ urls, readValues: async (url, options) => {
   calls.push(url);
@@ -77,7 +78,7 @@ const data = await readDashboard({});
 assert.deepEqual(data.all.data, legacyAll);
 assert.deepEqual(data.hospdb.data, hospitals);
 assert.equal(data.source, 'google-sheets');
-assert.equal(calls.length, 6, 'each refresh reads all three Google Sheets ranges');
+assert.equal(calls.length, 8, 'each refresh reads all four Google Sheets ranges');
 
 let finishLegacy, finishManual, requestCount = 0, booted;
 const html = read('../dashboard-pc.html');

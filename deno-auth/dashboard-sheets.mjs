@@ -87,6 +87,7 @@ export function dashboardSheetsUrls(hospitalId, handoverId) {
     hospitals: hospitalSheetsValuesUrl(hospitalId, true),
     handover: googleSheetsValuesUrl(handoverId, "'현장 처리 현황(handover)'", 'FORMATTED_VALUE'),
     reviews: googleSheetsValuesUrl(handoverId, "'업무Handover검수'!A:C", 'UNFORMATTED_VALUE'),
+    hospitalExtras: googleSheetsValuesUrl(handoverId, "'병원정보DB'!B901:J", 'FORMATTED_VALUE'),
   };
 }
 
@@ -101,11 +102,16 @@ export function createDashboardSheetsReader({ urls, readValues }) {
   if (!readValues || Object.values(urls).some(url => !url)) return null;
   return async ({ allRev, hospitalRev }) => {
     const signal = AbortSignal.timeout(8000);
-    const [hospitalValues, handoverValues, reviewValues] = await Promise.all([
+    const [hospitalValues, handoverValues, reviewValues, hospitalExtras] = await Promise.all([
       readValues(urls.hospitals, { signal }), readValues(urls.handover, { signal }),
       readValues(urls.reviews, { signal, optionalSheet: true }),
+      readValues(urls.hospitalExtras, { signal }),
     ]);
-    const hospitals = parseHospitalSheet(hospitalValues).map(h => ({ n: h.name, ncare: h.ncare, r: h.region, sale: h.sales }));
+    const hospitalRows = parseHospitalSheet(hospitalValues);
+    if (hospitalExtras.some(row => String(row[0] ?? '').trim())) {
+      hospitalRows.push(...parseHospitalSheet([hospitalValues[0], ...hospitalExtras]));
+    }
+    const hospitals = hospitalRows.slice(0, 800).map(h => ({ n: h.name, ncare: h.ncare, r: h.region, sale: h.sales }));
     const updated = dateFormatter.format(new Date());
     const [all, hospdb] = await Promise.all([
       dashboardSnapshot(dashboardHandoverRows(handoverValues, reviewValues), allRev, updated),
