@@ -2032,6 +2032,38 @@ function paidType_(cost){ return costNum(cost)>0?'유상':'무상'; }
 
 /* ── 데이터 로드 ── */
 var DASH_TIMEOUT_FULL=45000, DASH_TIMEOUT_POLL=12000, DASH_TIMEOUT_PING=10000;
+var DASHBOARD_WORKER_URL='https://yuyoung-production.coaptation.workers.dev';
+function refreshDashboardFromSheets_(){
+  var token=window.BazAuth&&BazAuth.token();
+  return fetchTimeout(DASHBOARD_WORKER_URL,DASH_TIMEOUT_POLL,{
+    method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},cache:'no-store',
+    body:JSON.stringify({action:'dashboard_refresh',token:token,allRev:RAW.length?DASH_DATA_REV:'',hospitalRev:HOSPDB.length?HOSPDB_REV:''})
+  }).then(function(d){
+    if(!d||!d.success||!d.all||!d.all.success||!d.hospdb||!d.hospdb.success
+       ||(!d.all.nochange&&!Array.isArray(d.all.data))||(!d.hospdb.nochange&&!Array.isArray(d.hospdb.data))){
+      throw new Error('대시보드 최신 원본을 불러오지 못했습니다.');
+    }
+    DASH_DATA_REV=d.all.rev||DASH_DATA_REV;
+    HOSPDB_REV=d.hospdb.rev||HOSPDB_REV;
+    var historySeq=EX_HISTORY_STATE?EX_HISTORY_STATE.seq:null;
+    if(!d.hospdb.nochange){
+      HOSPDB=d.hospdb.data;
+      try{ localStorage.setItem('baz_dash_hospdb',JSON.stringify({data:HOSPDB,rev:HOSPDB_REV})); }catch(e){}
+    }
+    if(!d.all.nochange){
+      try{ localStorage.setItem(CACHE_KEY,JSON.stringify(d.all)); }catch(e){}
+      boot(d.all,false);
+      if(!d.hospdb.nochange) exRefreshHistoryForHospitalDB_(historySeq);
+    }else if(!d.hospdb.nochange){
+      applyHospDB_(HOSPDB);
+    }
+    toast('🔄 최신 데이터로 갱신됨');
+    return true;
+  }).catch(function(){
+    toast('⚠️ 최신 데이터 조회 실패');
+    return false;
+  }).finally(function(){DASH_LOAD_IN_FLIGHT=null;DASH_LOAD_FORCE=false;});
+}
 function loadData(force){
   if(!HANDOVER_URL){
     document.getElementById('loading').innerHTML='⚠️ HANDOVER_URL이 설정되지 않았습니다.<br>handover_gas.gs 배포 후 URL을 입력하세요.';
@@ -2044,6 +2076,10 @@ function loadData(force){
     return DASH_LOAD_IN_FLIGHT;
   }
   DASH_LOAD_FORCE=!!force;
+  if(force){
+    DASH_LOAD_IN_FLIGHT=refreshDashboardFromSheets_();
+    return DASH_LOAD_IN_FLIGHT;
+  }
   /* 캐시 즉시 표시 → 백그라운드 갱신. 병원 DB 동기화는 boot() 밖에서 1회만 실행한다. */
   if(!force){
     try{
@@ -2051,17 +2087,8 @@ function loadData(force){
       if(c&&c.data&&c.data.length){ DASH_DATA_REV=c.rev||''; boot(c, true); }
     }catch(e){}
   }
-  var hospP=loadHospDB(!!force);
-  /* GAS 콜드스타트 때 hospdb와 무거운 all을 동시에 강제 호출하면 둘 다 지연될 수 있다.
-     작은 hospdb가 서버를 깨운 뒤 all을 조회해 수동 새로고침의 순간 부하를 낮춘다. */
-  var allRequest=force&&DATA_READY
-    ? Promise.allSettled([hospP,fetchAllRetry(2,true,DASH_DATA_REV)]).then(function(v){
-        if(v[1].status==='rejected') throw v[1].reason;
-        return v[1].value;
-      })
-    : Promise.resolve(hospP).then(function(){
-        return fetchAllRetry(2, !!force, DASH_DATA_REV);
-      });
+  var hospP=loadHospDB(false);
+  var allRequest=Promise.resolve(hospP).then(function(){return fetchAllRetry(2, false, DASH_DATA_REV);});
   var allP=allRequest
     .then(function(d){
       if(d&&d.nochange&&!RAW.length) return fetchAllRetry(2, false, '');
@@ -2092,11 +2119,9 @@ function loadData(force){
     });
   DASH_LOAD_IN_FLIGHT=Promise.all([allP,hospP]).then(function(v){
     DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;
-    if(force) toast(v[0]&&v[1]!==false?'🔄 최신 데이터로 갱신됨':'⚠️ 일부 데이터 갱신 실패');
     return v[0]&&v[1]!==false;
   },function(e){
     DASH_LOAD_IN_FLIGHT=null; DASH_LOAD_FORCE=false;
-    if(force) toast('⚠️ 데이터 갱신 실패');
     return false;
   });
   return DASH_LOAD_IN_FLIGHT;
@@ -2112,10 +2137,10 @@ function gv(action, params, ms){
 }
 
 /* 타임아웃(20초)이 있는 fetch → 응답이 JSON인지 검사 → 실패 시 재시도 */
-function fetchTimeout(url, ms){
+function fetchTimeout(url, ms, options){
   var ctl = ('AbortController' in window) ? new AbortController() : null;
   var t = ctl ? setTimeout(function(){ ctl.abort(); }, ms) : null;
-  return fetch(url, ctl?{signal:ctl.signal}:{})
+  return fetch(url, Object.assign({},options,ctl?{signal:ctl.signal}:{}))
     .then(function(r){
       if(t) clearTimeout(t);
       if(!r.ok) throw {kind:'http',status:r.status};

@@ -45,7 +45,7 @@ ck('대시보드: 병원 DB 요청도 진행 중 Promise 공유',/if\(HOSPDB_IN_
 ck('대시보드: 보조 GAS 조회는 기본 20초·용도별 타임아웃을 지원',
   /fetchTimeout\(_u, ms\|\|20000\)/.test(dGv));
 ck('대시보드: 수동 갱신 성공은 전체+병원 DB 완료 후 표시',
-  /Promise\.all\(\[allP,hospP\]\)/.test(dLoad)&&/if\(force\) toast\(v\[0\]&&v\[1\]!==false/.test(dLoad));
+  /Promise\.all\(\[allP,hospP\]\)/.test(dLoad)&&/if\(force\)\{[\s\S]*?refreshDashboardFromSheets_\(\)/.test(dLoad));
 
 const hBoot=grab(H,'bazBootSync'),hPull=grab(H,'pcProgPull'),
       hCycle=grab(H,'pcPollCycle_'),hRecent=grab(H,'pcLoadRecent');

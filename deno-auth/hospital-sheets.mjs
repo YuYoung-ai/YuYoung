@@ -5,11 +5,15 @@ const encoder = new TextEncoder();
 const cellError = /^#(?:REF!|N\/A|ERROR!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!)$/;
 const text = value => String(value ?? '').trim();
 
-export function hospitalSheetsValuesUrl(spreadsheetId) {
+export function googleSheetsValuesUrl(spreadsheetId, sheetRange, valueRenderOption) {
   if (!/^[\w-]{20,100}$/.test(spreadsheetId || '')) return '';
-  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}`);
-  url.searchParams.set('valueRenderOption', 'UNFORMATTED_VALUE');
+  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(sheetRange)}`);
+  url.searchParams.set('valueRenderOption', valueRenderOption);
   return url.href;
+}
+
+export function hospitalSheetsValuesUrl(spreadsheetId, formatted = false) {
+  return googleSheetsValuesUrl(spreadsheetId, range, formatted ? 'FORMATTED_VALUE' : 'UNFORMATTED_VALUE');
 }
 
 export function parseHospitalSheet(values) {
@@ -48,9 +52,8 @@ function readServiceAccount(raw) {
   return { email: account.client_email, key: Uint8Array.from(atob(key[1].replace(/\s/g, '')), c => c.charCodeAt(0)) };
 }
 
-export function createHospitalSheetsReader({ spreadsheetId, serviceAccount, request }) {
+export function createGoogleSheetsValuesReader({ serviceAccount, request }) {
   if (!serviceAccount) return null;
-  const url = hospitalSheetsValuesUrl(spreadsheetId);
   let signingIdentity, access, pending;
 
   async function requestAccess(signal) {
@@ -82,16 +85,27 @@ export function createHospitalSheetsReader({ spreadsheetId, serviceAccount, requ
     return pending;
   }
 
-  return async function readHospitalSheets() {
-    if (!url) throw new Error('Hospital Sheets source is not configured');
-    const signal = AbortSignal.timeout(8000);
+  return async function readValues(url, { signal = AbortSignal.timeout(8000), optionalSheet = false } = {}) {
+    if (!url) throw new Error('Google Sheets source is not configured');
     const token = await getAccess(signal);
     const response = await request(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal, redirect: 'error' });
     if (!response.ok) {
       if (response.status === 401 && access?.token === token) access = null;
-      throw new Error(`Hospital Sheets values read failed (${response.status})`);
+      if (optionalSheet && response.status === 400) {
+        const { error } = await response.json();
+        if (error?.status === 'INVALID_ARGUMENT' && /^Unable to parse range:/.test(error.message || '')) return [];
+      }
+      throw new Error(`Google Sheets values read failed (${response.status})`);
     }
-    const data = parseHospitalSheet((await response.json()).values);
+    return (await response.json()).values || [];
+  };
+}
+
+export function createHospitalSheetsReader({ spreadsheetId, serviceAccount = '', request = fetch, readValues = createGoogleSheetsValuesReader({ serviceAccount, request }) }) {
+  if (!readValues) return null;
+  const url = hospitalSheetsValuesUrl(spreadsheetId);
+  return async function readHospitalSheets() {
+    const data = parseHospitalSheet(await readValues(url));
     return { success: true, source: 'google-sheets', count: data.length, data };
   };
 }

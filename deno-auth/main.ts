@@ -50,7 +50,8 @@ import { isWorkMemoAction } from './work-memos.ts';
 import { createWorkNotifications,notificationActivation,notificationKey } from './work-notifications.ts';
 import { createPushSender } from './work-push.ts';
 import { accountVersionKey,removeAuthorizedUser } from './user-access.mjs';
-import { createHospitalSheetsReader,hospitalReferenceRows } from './hospital-sheets.mjs';
+import { createGoogleSheetsValuesReader,createHospitalSheetsReader,hospitalReferenceRows } from './hospital-sheets.mjs';
+import { createDashboardSheetsReader,dashboardSheetsUrls } from './dashboard-sheets.mjs';
 const VER = "deno-1.12.0-notification-reminders";
 
 const enc = new TextEncoder();
@@ -497,11 +498,28 @@ function workUpstream(): string {
 }
 const WORK_GAS_URL = workUpstream();
 const WORK_API_ENABLED = /^(1|true|on|yes)$/i.test(Deno.env.get("WORK_API_ENABLED") || "false") && !!WORK_GAS_URL;
-const readHospitalSheets = createHospitalSheetsReader({
-  spreadsheetId: Deno.env.get('HOSPITAL_DB_SPREADSHEET_ID'),
+const hospitalSpreadsheetId=Deno.env.get('HOSPITAL_DB_SPREADSHEET_ID');
+const googleSheetsValues=createGoogleSheetsValuesReader({
   serviceAccount: Deno.env.get('HOSPITAL_DB_GOOGLE_SERVICE_ACCOUNT'),
   request: fetch,
 });
+const readHospitalSheets=createHospitalSheetsReader({spreadsheetId:hospitalSpreadsheetId,readValues:googleSheetsValues});
+const readDashboardSheets=createDashboardSheetsReader({
+  urls:dashboardSheetsUrls(hospitalSpreadsheetId,Deno.env.get('DASHBOARD_HANDOVER_SPREADSHEET_ID')),
+  readValues:googleSheetsValues,
+});
+
+async function dashboardRefresh(p:Record<string,unknown>):Promise<Response>{
+  const started=performance.now(), verified=await verifyToken(String(p.token||''));
+  if(!verified.ok||!(Number(verified.level)>=1))return json({success:false,error:'로그인이 필요합니다.'},401);
+  if(!readDashboardSheets)return json({success:false,error:'대시보드 원본 시트 연결을 확인해 주세요.'},503);
+  try{
+    const out=await readDashboardSheets({allRev:p.allRev,hospitalRev:p.hospitalRev});
+    const ms=Math.round(performance.now()-started);
+    console.info('dashboard-sheets-refresh',{ms,all:out.all.count,hospitals:out.hospdb.count,allSame:!!out.all.nochange,hospitalsSame:!!out.hospdb.nochange});
+    const res=json(out);res.headers.set('Server-Timing',`dashboard;dur=${ms}`);return res;
+  }catch{return json({success:false,error:'대시보드 최신 원본을 불러오지 못했습니다.'},502);}
+}
 const workTtlValue = Number(Deno.env.get("WORK_REFERENCE_TTL_SEC") || "120");
 const WORK_REFERENCE_TTL_MS = (Number.isFinite(workTtlValue) ? Math.min(300, Math.max(0, workTtlValue)) : 120) * 1000;
 type WorkBody = Record<string, unknown> & { success: boolean };
@@ -706,6 +724,7 @@ async function handleAction(
     }
     catch(e){return json({success:false,error:e instanceof Error?e.message:'업무 연동 실패'},500);}
   }
+  if (action === 'dashboard_refresh') return dashboardRefresh(p);
   if (action.startsWith("work_")) return workForward(action, p);
   if (action === "config") {
     return json({
