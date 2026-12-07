@@ -16,6 +16,8 @@
  const deviceSlots=[0,1,2];
  const sharedFields=['hospital','receiveDate','receiver','inspectDate','csName'];
  const copiedEquipmentFields=['product','subscription','version','subscriptionFromDb'];
+ const sheetCheckTimeoutMs=60000;
+ const sheetSaveTimeoutMs=90000;
  const requestKey=(owner,requestId)=>'baz_handover_inspection_v1:'+owner+':'+requestId;
  function hasPending(storage,owner,requestId){
   if(!owner)return false;
@@ -211,7 +213,7 @@
    return request;
   }
 
-  async function transport(url,options){
+  async function transport(url,options,timeoutMs){
    const ctl=new AbortController();
    let timer;
    const deadline=new Promise((_,reject)=>{
@@ -219,7 +221,7 @@
      const error=sheetPending('시트 서버의 응답 대기 시간이 지났습니다.');
      reject(error);
      ctl.abort();
-    },20000);
+    },timeoutMs);
    });
    try{
     return await Promise.race([deadline,(async()=>{
@@ -243,7 +245,7 @@
    status.search=new URLSearchParams({action:'savecheck',reqId:id});
    const finish=measure('pdf_delivery_sheet_check');
    let checked;
-   try{checked=await transport(auth.withToken(status.href));}
+   try{checked=await transport(auth.withToken(status.href),{},sheetCheckTimeoutMs);}
    finally{finish({recordId:id});}
    checkAccount();
    if(checked?.success!==true||checked.reqId!==id||typeof checked.found!=='boolean'||checked.found&&checked.result?.success!==true)
@@ -321,8 +323,8 @@
       const checked=await checkSaved(id);
       if(checked.found)receipt=accept(checked.result,id);
       else if(draft.handover?.recordId===id)receipt=draft.handover.deliveryReceipt;
-      else entry=await submit(payload,id,journal,deferLink);
-     }else entry=await submit(payload,id,journal,deferLink);
+      else entry=await submit(payload,id,journal);
+     }else entry=await submit(payload,id,journal);
      receipt=receipt||entry.receipt;
      entry={...entry,id,payload,receipt,state:'confirmed'};
      storage.setItem(journal,JSON.stringify(entry));
@@ -351,16 +353,17 @@
    return result.inspectionReceipt;
   }
 
-  async function submit(payload,id,journal,batch){
+  async function submit(payload,id,journal){
    checkAccount();
    const endpoint=new URL(url);
-   if(batch)endpoint.searchParams.set('inspectionBatch','1');
+   // The combined form links the saved record directly, including single-device visits.
+   endpoint.searchParams.set('inspectionBatch','1');
    let result;
    try{
     const finish=measure('pdf_delivery_sheet_response');
     try{
      result=await transport(endpoint.href,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({...payload,token:auth.token()})});
+      body:JSON.stringify({...payload,token:auth.token()})},sheetSaveTimeoutMs);
     }finally{finish({recordId:id});}
     if(typeof result?.success!=='boolean'||result.success&&result.recordId&&result.recordId!==id)
      throw sheetPending('시트의 저장 결과를 확인하지 못했습니다.');

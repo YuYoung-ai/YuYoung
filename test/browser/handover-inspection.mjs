@@ -54,6 +54,7 @@ try{
      received:true,commentAttached:true,pdf:{url:'https://drive.google.com/file/d/synthetic-combined/view',revision:1,sha256:p.sha256}});
    }
    if(p.reqId){
+    assert.equal(url.searchParams.get('inspectionBatch'),'1');
     assert.equal(p.hosp,request.hospitalName);assert.equal(p.sn,request.sn);
     assert.equal(p.hpOut,'SYNTHETIC-OUT');assert.equal(p.hpIn,'SYNTHETIC-IN');
     assert.equal(p.result,'교체');
