@@ -101,6 +101,7 @@ async function run(count,{before=false,fail=false,loseJournal=false,reloadDuring
     return json({success:true,data:[],hospdb:{success:true,data:[]},master:{success:true,parts:['내부 세척']},parts:['내부 세척']});
    }
    if(url.hostname==='yuyoung-production.coaptation.workers.dev'){
+    if(p.action==='work_inspection_pdf_source')return json({success:true,receipt:rows.get(p.recordId)?.receipt});
     if(p.action==='work_inspection_source_link'){
      assert.equal(p.sheetVersion,rows.get(p.recordId).receipt.version);
      assert.ok(!links.has(p.recordId),'a confirmed link is not written again');

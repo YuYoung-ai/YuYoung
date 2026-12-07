@@ -79,6 +79,7 @@
   });}
   function safeLink(saved){const u=new URL(saved.pdf.url);if(u.origin!=='https://drive.google.com'||!/^\/file\/d\/[A-Za-z0-9_-]+\/view$/.test(u.pathname)||u.username||u.password||u.hash)throw new Error('PDF 링크 응답이 올바르지 않습니다.');return u.href;}
   function retryable(e){return !e.noRetry&&!e.sourceConflict&&!!(e.pending||e.transient||e.timeout||e.unknown||e.name==='TypeError');}
+  const sourceConnectionFailed=(status)=>status===408||status===429||status>=500;
   async function pause(ms){if(options.delay)return options.delay(ms);return new Promise(resolve=>setTimeout(resolve,ms));}
   async function receipt(s){
    const resolved=await call('inspection_pdf_resolve',payload(s.context),s.owner,s);
@@ -424,8 +425,34 @@
     if(s.complete&&visible(s)&&options.token()===s.owner)options.onComplete?.(s.context);
     return !!s.complete;
    },
-   async source(context){
-    try{return (await call('inspection_pdf_job_source',context,options.token())).receipt;}
+   async source(context,{direct=false}={}){
+    const owner=options.token();
+    if(direct&&options.readSource){
+     const {recordId,hospital,date,sn}=context;
+     let result;
+     try{result=await options.readSource({recordId,hospital,date,sn});}
+     catch(error){
+      checkAccount(owner);
+      if(error.httpStatus===401||error.httpStatus===403)throw error;
+      if(!error.timeout&&!error.network&&!sourceConnectionFailed(error.httpStatus))throw error;
+     }
+     checkAccount(owner);
+     if(result?.success){
+      if(!result.receipt){const e=new Error('시트 원본 조회 응답을 확인하지 못했습니다.');e.noRetry=true;throw e;}
+      return result.receipt;
+     }
+     if(result){
+      const {httpStatus,code,error,retryable}=result;
+      const unsupported=httpStatus===400&&error==='지원하지 않는 업무 API입니다.';
+      const unavailable=code==='SOURCE_UNAVAILABLE'||code==='SOURCE_BUSY';
+      if(httpStatus===401||httpStatus===403||!unsupported&&!(unavailable&&retryable)&&!(sourceConnectionFailed(httpStatus)&&!code)){
+       const failure=new Error(error||'시트 원본을 확인하지 못했습니다.');
+       failure.code=code;failure.sourceConflict=['SOURCE_REQUIRED','SOURCE_CHANGED','SOURCE_INVALID'].includes(code);
+       failure.noRetry=!failure.sourceConflict;throw failure;
+      }
+     }
+    }
+    try{return (await call('inspection_pdf_job_source',context,owner)).receipt;}
     catch(error){if(error.code==='DELIVERY_DISABLED'||/지원하지 않는 PDF 요청/.test(error.message))return null;throw error;}
    },
    async restoreServer(context){

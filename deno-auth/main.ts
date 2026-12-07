@@ -52,6 +52,7 @@ import { createPushSender } from './work-push.ts';
 import { accountVersionKey,removeAuthorizedUser } from './user-access.mjs';
 import { createGoogleSheetsValuesReader,createHospitalSheetsReader,hospitalReferenceRows } from './hospital-sheets.mjs';
 import { createDashboardSheetsReader,dashboardSheetsUrls } from './dashboard-sheets.mjs';
+import { createInspectionSourceReader, inspectionSourceReply } from './inspection-source-sheets.mjs';
 const VER = "deno-1.12.0-notification-reminders";
 
 const enc = new TextEncoder();
@@ -508,6 +509,10 @@ const readDashboardSheets=createDashboardSheetsReader({
   urls:dashboardSheetsUrls(hospitalSpreadsheetId,Deno.env.get('DASHBOARD_HANDOVER_SPREADSHEET_ID')),
   readValues:googleSheetsValues,
 });
+// Enable the direct read only after comparing its receipts against GAS in staging.
+const readInspectionSource = Deno.env.get('INSPECTION_SOURCE_SHEETS_ENABLED') === 'true'
+  ? createInspectionSourceReader({ spreadsheetId: Deno.env.get('DASHBOARD_HANDOVER_SPREADSHEET_ID'), readValues: googleSheetsValues })
+  : null;
 
 async function dashboardRefresh(p:Record<string,unknown>):Promise<Response>{
   const started=performance.now(), verified=await verifyToken(String(p.token||''));
@@ -725,6 +730,7 @@ async function handleAction(
     catch(e){return json({success:false,error:e instanceof Error?e.message:'업무 연동 실패'},500);}
   }
   if (action === 'dashboard_refresh') return dashboardRefresh(p);
+  if (action === 'work_inspection_pdf_source') return inspectionSourceReply(p, verifyToken, readInspectionSource, json);
   if (action.startsWith("work_")) return workForward(action, p);
   if (action === "config") {
     return json({

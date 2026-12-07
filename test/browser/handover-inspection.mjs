@@ -23,7 +23,7 @@ try{
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  let source,receipt,linked=false,dropResponse=true,linkFailure=true;
- const writes=[],queries=[],uploads=[];
+ const writes=[],queries=[],uploads=[],sourceReads=[];
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   const json=result=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':base},body:JSON.stringify(result)});
@@ -41,7 +41,10 @@ try{
    return json({success:true,hospdb:{success:true,data:[]},master});
   if(url.hostname==='script.google.com'&&req.method()==='POST'){
    const p=JSON.parse(req.postData());
-   if(p.action==='inspection_pdf_job_source')return json({success:true,receipt});
+   if(p.action==='inspection_pdf_job_source'){
+    sourceReads.push({via:'gas',recordId:p.recordId});
+    return json({success:true,receipt});
+   }
    if(p.action==='inspection_pdf_job_lookup')return json({success:true,state:'missing'});
    if(p.action==='inspection_pdf_job_submit'){
     assert.equal(linked,true);
@@ -75,6 +78,12 @@ try{
   }
   if(url.hostname==='yuyoung-production.coaptation.workers.dev'){
    const p=JSON.parse(req.postData()||'{}');
+   if(p.action==='work_inspection_pdf_source'){
+    assert.deepEqual({recordId:p.recordId,hospital:p.hospital,date:p.date,sn:p.sn},
+     {recordId:source.recordId,hospital:source.hospitalName,date:source.date,sn:source.sn});
+    sourceReads.push({via:'worker',recordId:p.recordId});
+    return json({success:true,receipt});
+   }
    if(p.action==='work_document_status'||p.action==='work_document_retry')
     return json({success:true,request,source,sourceLinked:linked,records:linked?[{recordId:source.recordId}]:[]});
    if(p.action==='work_handover_detail')return json({success:true,source,workDetail:{request:{...request,revision:1},history:[]}});
@@ -201,6 +210,7 @@ try{
  });
  assert.equal(writes.length,1);assert.equal(uploads.length,0);
  assert.deepEqual(queries,[writes[0].reqId]);
+ assert.deepEqual(sourceReads,[{via:'worker',recordId:writes[0].reqId}]);
  assert.match(await form.locator('#pdfUploadStatus').textContent(),/합성 접수 연결 지연/);
  assert.equal(page.url(),address,'the form stays open while delivery is pending');
  await page.reload();
@@ -216,6 +226,7 @@ try{
  assert.equal(await page.locator('main').innerText(),'CS 서비스 현황');
  assert.deepEqual(queries,[writes[0].reqId]);
  assert.equal(writes.length,1);assert.equal(uploads.length,1);
+ assert.deepEqual(sourceReads,[{via:'worker',recordId:writes[0].reqId}],'the saved receipt is reused after reopening');
  await page.goto(address);
  await ready('PDF 발행 이어서 진행');
  const legacyCurrent=await frame().evaluate(async()=>{

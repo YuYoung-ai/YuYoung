@@ -100,4 +100,49 @@ try{
  mock.timers.tick(100000);
  assert.deepEqual(await pendingSource,{recordId:context.recordId});
 }finally{mock.timers.reset();}
+const sourceCalls=[];
+let sourceToken='source-token',workerResult;
+const direct=window.BazInspectionUpload.create({
+ url:'https://script.google.com/macros/s/fixture/exec',token:()=>sourceToken,
+ readSource:async data=>{
+  sourceCalls.push('worker');
+  assert.deepEqual({...data},{recordId:context.recordId,hospital:context.hospital,date:context.date,sn:undefined});
+  return workerResult();
+ },
+ fetch:async(_url,init)=>{
+  sourceCalls.push('gas');assert.equal(JSON.parse(init.body).action,'inspection_pdf_job_source');
+  return {json:async()=>({success:true,receipt:{recordId:context.recordId,via:'gas'}})};
+ }
+});
+const directReceipt={recordId:context.recordId,via:'worker'};
+workerResult=()=>({success:true,receipt:directReceipt,httpStatus:200});
+assert.equal(await direct.source(context,{direct:true}),directReceipt);
+assert.deepEqual(sourceCalls.splice(0),['worker']);
+assert.equal((await direct.source(context)).via,'gas','standalone Handover entry keeps its original route');
+assert.deepEqual(sourceCalls.splice(0),['gas']);
+for(const failure of [
+ {success:false,httpStatus:502,code:'SOURCE_UNAVAILABLE',retryable:true},
+ {success:false,httpStatus:400,error:'지원하지 않는 업무 API입니다.'},
+ Object.assign(new Error('network failed'),{network:true}),
+ Object.assign(new Error('gateway response'),{httpStatus:504})
+]){
+ workerResult=()=>{if(failure instanceof Error)throw failure;return failure;};
+ assert.equal((await direct.source(context,{direct:true})).via,'gas');
+ assert.deepEqual(sourceCalls.splice(0),['worker','gas']);
+}
+for(const failure of [
+ {success:false,httpStatus:401,code:'AUTH_REQUIRED'},
+ {success:false,httpStatus:403,code:'SOURCE_UNAVAILABLE',retryable:true},
+ {success:false,httpStatus:409,code:'SOURCE_CHANGED'},
+ {success:false,httpStatus:409,code:'SOURCE_INVALID'},
+ {success:true,httpStatus:200},
+ Object.assign(new Error('slow unauthorized response'),{httpStatus:401,timeout:true})
+]){
+ workerResult=()=>{if(failure instanceof Error)throw failure;return failure;};
+ await assert.rejects(direct.source(context,{direct:true}));
+ assert.deepEqual(sourceCalls.splice(0),['worker']);
+}
+workerResult=()=>{sourceToken='different-account';throw Object.assign(new Error('timeout'),{timeout:true});};
+await assert.rejects(direct.source(context,{direct:true}),/로그인 계정이 변경/);
+assert.deepEqual(sourceCalls.splice(0),['worker']);
 console.log('PASS: response loss, original-file resume after linking, lock contention read-back, and no duplicate upload.');
