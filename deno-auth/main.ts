@@ -525,7 +525,8 @@ async function workForward(action: string, p: Record<string, unknown>): Promise<
         try{await store.checkAccess({uid:verified.uid||'',name:verified.name||'',level:verified.level||0});}
         catch{return fail('업무관리 접근 권한이 없습니다.',403);}
         const snapshotStartedAt=new Date().toISOString();
-        const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),28000);
+        // IMPORTRANGE can take longer than the other Handover reads to recalculate.
+        const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),55000);
         try{
           // Existing authenticated GAS read endpoint. Keep operational sync on KV;
           // only this explicit DB-refresh action reads the original spreadsheet.

@@ -10,7 +10,7 @@
   var ctl=new AbortController(),parent=options&&options.signal,rejectLocal,timedOut=false;
   var local=new Promise(function(_,reject){rejectLocal=reject;});
   function stop(timeout){timedOut=timeout;ctl.abort();var e=new Error(timeout?'응답 대기 시간이 지났습니다.':'확인이 중단되었습니다.');e.name='AbortError';rejectLocal(e);}
-  var abort=function(){stop(false);},ms=action==='work_document_status'?20000:action==='work_document_retry'?35000:action.indexOf('qr_')===0||root.BazQrRuntime&&action==='work_status'?35000:action.indexOf('work_flow_')===0?45000:action.indexOf('work_handover_')===0||action==='work_references_refresh'?35000:15000;
+  var abort=function(){stop(false);},ms=action==='work_references_refresh'?65000:action==='work_document_status'?20000:action==='work_document_retry'?35000:action.indexOf('qr_')===0||root.BazQrRuntime&&action==='work_status'?35000:action.indexOf('work_flow_')===0?45000:action.indexOf('work_handover_')===0?35000:15000;
   var timer=setTimeout(function(){stop(true);},ms);
   if(parent)parent.addEventListener('abort',abort,{once:true});
   try{var token=root.BazAuth.token();if(parent&&parent.aborted){abort();return await local;}

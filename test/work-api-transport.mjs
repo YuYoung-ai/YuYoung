@@ -23,6 +23,12 @@ for(const [action,ms]of [['work_document_status',20000],['work_document_retry',3
  const f=stalledFixture(),job=f.api.post(action,{recordId:'fixed'});const deadline=[...f.deadlines.values()][0];assert.equal(deadline.ms,ms);deadline.fn();await assert.rejects(job,e=>e.timeout===true&&e.unknown===true);assert.equal(f.deadlines.size,0);
 }
 const stalledJson=stalledFixture(true),jsonJob=stalledJson.api.get('work_document_status',{});await Promise.resolve();[...stalledJson.deadlines.values()][0].fn();await assert.rejects(jsonJob,e=>e.timeout===true);assert.equal(stalledJson.deadlines.size,0);
+const refresh=stalledFixture(),refreshJob=refresh.api.get('work_references_refresh',{});
+const refreshDeadline=[...refresh.deadlines.values()][0];
+assert.equal(refreshDeadline.ms,65000);
+refreshDeadline.fn();
+await assert.rejects(refreshJob,e=>e.timeout===true&&!e.unknown);
+assert.equal(refresh.deadlines.size,0);
 const parent=new AbortController(),cancelled=stalledFixture(),cancelJob=cancelled.api.post('work_document_retry',{}, {signal:parent.signal});parent.abort();await assert.rejects(cancelJob,e=>e.aborted===true&&!e.timeout);assert.equal(cancelled.deadlines.size,0);
 const already=new AbortController();already.abort();const untouched=stalledFixture();await assert.rejects(untouched.api.get('work_document_status',{}, {signal:already.signal}),e=>e.aborted);assert.equal(untouched.requests(),0);
 console.log('PASS: document deadlines, bounded abort-ignoring fetch/JSON and parent cancellation');
