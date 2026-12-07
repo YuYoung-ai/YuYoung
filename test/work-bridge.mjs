@@ -27,7 +27,7 @@ const login=await post({action:'login',password:'password'});assert.equal(login.
 assert.equal((await post({action:'work_bootstrap',token:login.body.token})).body.storage,'kv');
 {
  const originalFetch=globalThis.fetch;
- globalThis.fetch=async url=>{const target=new URL(url);assert.equal(target.searchParams.get('action'),'hospdbrich');assert.equal(target.searchParams.get('force'),'1');assert.equal(target.searchParams.get('token'),login.body.token);return new Response(JSON.stringify({success:true,data:[{name:'최신 DB 병원',sn:'BW0001',region:'서울',sales:'DB 영업',asType:'유상',ncare:'가입'}]}));};
+ globalThis.fetch=async url=>{const target=new URL(url);assert.equal(target.searchParams.get('action'),'hospdbwork');assert.equal(target.searchParams.get('token'),login.body.token);return new Response(JSON.stringify({success:true,source:'direct',data:[{name:'최신 DB 병원',sn:'BW0001',region:'서울',sales:'DB 영업',asType:'유상',ncare:'가입'}]}));};
  assert.equal((await post({action:'work_references_refresh',token:'invalid'})).status,401);
  const refreshed=await post({action:'work_references_refresh',token:login.body.token});assert.equal(refreshed.body.success,true);assert.equal(refreshed.body.hospitals[0].name,'최신 DB 병원');assert.match(refreshed.body.hospitals[0].id,/^hosp_[0-9a-f]{24}$/);
  globalThis.fetch=async()=>{throw new Error('offline')};assert.equal((await post({action:'work_references_refresh',token:login.body.token})).status,502);

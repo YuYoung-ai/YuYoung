@@ -71,6 +71,10 @@ export function createWorkStore(kv:any,options:Obj={}){
  async function values(parts:any[],options:Obj={}){const out:Obj[]=[];for await(const e of kv.list({prefix:key(...parts)},options))out.push(e.value);return out;}
  async function status(){return (await get('meta')).value||{ready:false,seq:0};}
  async function refs(){return (await get('refs')).value;}
+ async function hospitalReferences(){
+  const [hospitals,reference]=await Promise.all([values(['hospitalRef']),refs()]);
+  return {hospitals,engineers:reference.engineers};
+ }
  async function access(who:Actor){const r=await refs();if(!r||!who.name||who.level<(Number(r.minimumLevel)||1))throw new Error('업무관리 접근 권한이 없거나 기준 정보가 준비되지 않았습니다.');return r;}
  async function request(id:any,deleted=false){const e=await get('request',String(id));if(!e.value)throw new Error('요청을 찾지 못했습니다.');if(e.value.purgedAt){const x:any=new Error('영구 삭제된 접수입니다. 복원할 수 없습니다.');x.deleted=true;x.purged=true;x.current=e.value;throw x;}if(!deleted&&!live(e.value)){const x:any=new Error('삭제된 접수입니다. 동기화하거나 휴지통에서 복원하세요.');x.deleted=true;x.current=e.value;throw x;}return e;}
  async function hospitalRequests(id:string){return values(['hospital',id]);}
@@ -860,6 +864,6 @@ export function createWorkStore(kv:any,options:Obj={}){
  }
  // Resolve through the committed result links, never by hospital name alone.
  async function notificationSources(requestId:string){return [...new Set((await history(requestId)).filter(h=>h.kind==='result'&&!h.deletedAt&&h.source?.origin!=='flow').map(h=>h.source?.recordId).filter(Boolean))];}
- return {handle,status,bridge,manifest,ingestSources,sources,request,handoverTarget,processPendingMatches,notificationSources,checkAccess:access,prepareIndexes:indexes.prepare,queryIndexReady:indexes.ready,NS};
+ return {handle,status,bridge,manifest,ingestSources,sources,request,handoverTarget,processPendingMatches,notificationSources,hospitalReferences,checkAccess:access,prepareIndexes:indexes.prepare,queryIndexReady:indexes.ready,NS};
 }
 

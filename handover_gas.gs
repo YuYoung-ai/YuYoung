@@ -1005,6 +1005,7 @@ function doGet(e){
     if(action==='report_phrases') return json_(reportPhrasesGet_(p));
     if(action==='all')    return json_(getAll_(p));
     if(action==='hospdb') return json_(getHospDB_(p));
+    if(action==='hospdbwork') return json_(getHospDBWork_());
     if(action==='hospdbrich') return json_(getHospDBRich_(p));  /* [Core] 병원정보DB 전체필드(hospital_gas 대체) */
     if(action==='issuehist')  return json_(getIssueHist_(p));   /* [Core] 병원별 이슈이력(hospital_issue_gas 대체) */
     if(action==='bootstrap')  return json_(getBootstrap_(p));   /* [Core] hospital-pc 부트 1콜(hospdbrich+issuehist) */
@@ -2511,6 +2512,25 @@ function getHospDB_(p){
   return syncObserved_(builtSame||res,started,res._rows,state);
 }
 
+function getHospDBWork_(){
+  var sheet = richHospSS_().getSheetByName(HOSPDB_RICH.SHEET);
+  if(!sheet) throw new Error('병원정보DB 탭이 없습니다.');
+  var formula = sheet.getRange('A1').getFormula();
+  var imported = /^=\s*IMPORTRANGE\s*\(\s*"(?:https:\/\/docs\.google\.com\/spreadsheets\/d\/)?([\w-]+)(?:\/[^"\s]*)?"\s*[,;]\s*"'?병원정보DB'?\s*!\s*\$?A\$?1:\$?([A-Z]+)\$?(\d+)"\s*\)\s*$/i.exec(formula);
+  if(!imported || imported[2].length===1 && imported[2].toUpperCase()<'J' || Number(imported[3])<3){
+    return getHospDBRich_({force:'1'});
+  }
+  var original = SpreadsheetApp.openById(imported[1]).getSheetByName(HOSPDB_RICH.SHEET);
+  if(!original) throw new Error('원본 병원정보DB 탭이 없습니다.');
+  var rows = original.getRange(2, 2, Number(imported[3])-1, 9).getValues();
+  if(String(rows[0][0]).trim()!=='병원명') throw new Error('원본 병원정보DB의 병원명 헤더를 확인하세요.');
+  var data = rows.slice(1).filter(function(row){return String(row[0]).trim()!=='';}).map(function(row){
+    if(/^#(?:REF!|N\/A|ERROR!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!)$/.test(String(row[0]).trim())) throw new Error('원본 병원정보DB에 수식 오류가 있습니다.');
+    return {name:String(row[0]).trim(),sn:String(row[1]||'').trim(),region:String(row[2]||'').trim(),sales:String(row[6]||'').trim(),asType:String(row[7]||'').trim(),ncare:String(row[8]||'').trim()};
+  });
+  if(!data.length) throw new Error('원본 병원정보DB에 병원이 없습니다.');
+  return {success:true,count:data.length,data:data,source:'direct'};
+}
 /** [Core] 병원정보DB(rich) — hospital_gas 를 대체. openById 로 rich 스프레드시트를 읽어
     hospital-pc 가 기대하는 전체 필드({name,sn,region,address,lastVisit,status,sales,asType,
     ncare,client,hpVer,uiVer,lat,lng})로 반환한다. (기존 hospital_gas 응답과 동일 형태) */
