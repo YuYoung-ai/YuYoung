@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import {mock} from 'node:test';
 
 const nodes=Object.fromEntries(['pdfUploadStatus','pdfUploadRetry','pdfOpenLink','doneNew'].map(id=>[id,{addEventListener(type,fn){this[type]=fn;}}]));
 const metrics=[],window={BazPerf:{start(name,at){return extra=>metrics.push({name,at,...extra});}}},body=fs.readFileSync(new URL('../js/baz-inspection-upload.js',import.meta.url),'utf8');
@@ -10,7 +11,8 @@ class Reader{
   this.onload();
  }
 }
-vm.runInNewContext(body,{window,document:{getElementById:id=>nodes[id]},URL,AbortController,FileReader:Reader,TextEncoder,Uint8Array,crypto,atob,setTimeout,clearTimeout});
+vm.runInNewContext(body,{window,document:{getElementById:id=>nodes[id]},URL,AbortController,FileReader:Reader,TextEncoder,Uint8Array,crypto,atob,
+ setTimeout:(callback,ms)=>setTimeout(callback,ms),clearTimeout:timer=>clearTimeout(timer)});
 const jobs=new Map(),audit=[],saved=[],progress=[];
 const outbox={put:async job=>jobs.set(job.key,structuredClone(job)),remove:async key=>jobs.delete(key),find:async owner=>[...jobs.values()].find(job=>job.owner===owner)};
 let server=null,online=false,dropResponse=true,lockFailures=0,readsUntilComplete=0,completeOnSubmit=false;
@@ -20,6 +22,10 @@ function fixture(repairTarget,onSaved=value=>saved.push(value)){
   repairTarget,onSaved,onProgress:value=>progress.push(value),
   fetch:async(_url,init)=>{
    const p=JSON.parse(init.body),action=p.action.replace('inspection_pdf_job_','');audit.push({action,id:p.uploadId,base64:!!p.base64,requestId:p.requestId});
+   if(action==='source'){
+    await new Promise(resolve=>setTimeout(resolve,100000));
+    return {json:async()=>({success:true,receipt:{recordId:p.recordId}})};
+   }
    if(action==='submit'){
     assert.equal(p.sourceVersion,'canonical-sheet-version');
     assert.equal(p.sourceBasis.fingerprint,'b'.repeat(64));
@@ -88,4 +94,10 @@ assert.deepEqual(audit.map(event=>event.action),['lookup','status','resume','res
 assert.equal(repairs,1);assert.equal(audit.filter(event=>event.base64).length,0);
 assert.ok(audit.filter(event=>event.action==='resume').every(event=>event.requestId===context.requestId));
 assert.equal(progress.at(-1).comment,'done');assert.equal(nodes.pdfUploadRetry.hidden,true);
+mock.timers.enable({apis:['setTimeout']});
+try{
+ const pendingSource=fixture().source(context);
+ mock.timers.tick(100000);
+ assert.deepEqual(await pendingSource,{recordId:context.recordId});
+}finally{mock.timers.reset();}
 console.log('PASS: response loss, original-file resume after linking, lock contention read-back, and no duplicate upload.');

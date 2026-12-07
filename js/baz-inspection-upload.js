@@ -48,7 +48,9 @@
    // transport distinct from warm-up GETs and stale browser redirect caches;
    // uploadId/hash/baseRevision in the body remain fixed across retries.
    url.searchParams.set('pdfRequest',id());
-   const duration=action==='inspection_pdf_job_status'?10000:action==='inspection_pdf_job_resume'?20000:action==='inspection_pdf_job_submit'?35000:action==='inspection_pdf_resolve'||action==='inspection_pdf_job_source'?30000:120000;
+   // Loading a canonical Sheet source can outlast the faster delivery status requests.
+   const duration=action==='inspection_pdf_job_status'?10000:action==='inspection_pdf_job_resume'?20000:
+    action==='inspection_pdf_job_submit'?35000:action==='inspection_pdf_resolve'?30000:120000;
    const ctl=new AbortController(),expires=Date.now()+duration;let timer,rejectLocal,serverMs,stageTimings;
    const timeout=new Promise((_,reject)=>{rejectLocal=reject;});
    function cancel(){ctl.abort();const e=new Error('응답 대기 시간이 지났거나 전송 확인을 중단했습니다. 같은 파일로 다시 확인해 주세요.');e.transient=true;rejectLocal(e);}
