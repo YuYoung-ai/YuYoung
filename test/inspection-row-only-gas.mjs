@@ -12,10 +12,12 @@ const headers=['NO','처리일','병원명','CS 담당자','점검/AS','대분�
 const map=Object.fromEntries(headers.map((label,i)=>[label,i+1]));
 map.__VER_IN=12;map.__VER_OUT=14;
 const rows=new Map(),properties=new Map();
-let writes=0,queries=0,failFlush=false,locked=false;
+let writes=0,queries=0,failFlush=false,locked=false,maximum=50;
 const sheet={
-  getMaxRows:()=>50,
+  getMaxRows:()=>maximum,
+  insertRowsAfter(start,count){assert.equal(start,maximum);maximum+=count;},
   getRange(row,start,height,width){
+    assert.ok(row<=maximum);
     assert.equal(start,2);
     assert.equal(height,1);
     assert.equal(width,29);
@@ -60,4 +62,10 @@ failFlush=false;
 assert.equal(write(pending).row,4);
 assert.equal(writes,2);
 assert.equal(rows.size,2);
+const movedBoundary={...input,reqId:'reserved-row-beyond-grid'};
+const fingerprint=createHash('sha256').update(JSON.stringify(movedBoundary)).digest('hex');
+maximum=50;
+properties.set('hvreq_'+movedBoundary.reqId,JSON.stringify({ts:Date.now(),row:54,fingerprint}));
+assert.equal(write(movedBoundary).row,54);
+assert.equal(maximum,54);
 console.log('PASS: one Handover row write, no PDF columns, existing formula preserved, no sheet read for a saved receipt, no duplicate after interrupted acknowledgement');

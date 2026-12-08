@@ -1030,7 +1030,8 @@ function hvWritePublicationRow_(payload,actor,lock){
       return {success:false,code:'SHEET_COLUMNS_CHANGED'};
     var row=prior?prior.row:lastDataRow_(sh,hdr,true)+1;
     if(!Number.isSafeInteger(row)||row<=hdr.row)return {success:false,code:'SHEET_WRITE_CONFLICT'};
-    if(row>sh.getMaxRows())sh.insertRowAfter(sh.getMaxRows());
+    var maximum=sh.getMaxRows();
+    if(row>maximum)sh.insertRowsAfter(maximum,row-maximum);
     var range=sh.getRange(row,start,1,idCol-start+1), values=range.getValues()[0];
     var savedId=String(values[idCol-start]||'');
     if(savedId===reqId&&prior){
@@ -1082,7 +1083,7 @@ function doGet(e){
          늦었다. 여기서 기록 대상 시트를 한 번 여는 것만으로 첫 실데이터 요청의 시트 지연이 사라진다. */
       var warmed = false;
       if(p.warm){ try{ ss_().getSheetByName(CONFIG.SHEET_NAME); warmed = true; }catch(_){} }
-      return json_({success:true, ver:'3.9.0', reviewSchema:2, documentRegistry:1, inspectionBatchLockMs:4000, inspectionBatchTiming:1, inspectionBatchQueueLookup:1, inspectionRowOnly:1,
+      return json_({success:true, ver:'3.9.0', reviewSchema:2, documentRegistry:1, inspectionBatchLockMs:4000, inspectionBatchTiming:1, inspectionBatchQueueLookup:1, inspectionRowOnly:2,
         inventorySchema:typeof INV_REPLACEMENT!=='undefined'?INV_REPLACEMENT.VERSION:0,
         warmed:warmed, pong:new Date().toISOString()});
     }
