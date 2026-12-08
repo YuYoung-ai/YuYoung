@@ -702,8 +702,7 @@
     return '<dl class="result-fields">'+fields.map(function(x){var wide=x[0]==='처리 내용'||x[0]==='특이사항',kind=wide?' class="result-wide"':x[0]==='처리 결과'?' class="result-outcome"':'';return '<dt'+kind+'>'+esc(x[0])+'</dt><dd'+kind+'>'+esc(x[1]||'미기록')+'</dd>';}).join('')+'</dl><h4>사용자 숙련도 평가</h4><dl class="result-fields">'+[['NS 충진 여부',assessment.nsFill],['NS 충진량',assessment.nsAmt],['젯 분사 판단',assessment.jet]].map(function(x){return '<dt>'+x[0]+'</dt><dd>'+esc(x[1]||'미기록')+'</dd>';}).join('')+'</dl>';
   }
   function isInspectionResult(h){return h.source?.origin==='inspection'||h.source?.publicationAuthority===true;}
-  function inspectionResultEditor(h,r){
-    var s=h.source;
+  function inspectionResultEditor(h,s){
     var controls=[['engineer','실제 처리자',80],['cat','대분류',200],['type','유형',300],['part','교체품',1000],
       ['cost','교체비용',100],['result','처리 결과',2000],['nozzleReuse','노즐 재사용',10],['nsFill','NS 충진 여부',80],
       ['nsAmt','NS 충진량',80],['jet','젯 분사 판단',300],['detail','처리 내용',8000],['remark','특이사항',4000]];
@@ -714,19 +713,22 @@
        return '<label'+(long?' class="inspection-editor-wide"':'')+'>'+label+(long?'<textarea name="'+name+'" maxlength="'+limit+'" rows="3"'+(name==='detail'?' required':'')+'>'+value+'</textarea>':
         '<input name="'+name+'" maxlength="'+limit+'" value="'+value+'">')+'</label>';
       }).join('')+
-      '<p class="hint inspection-editor-wide">수정 내용은 CS 서비스현황에 저장합니다. 발행한 PDF는 발행 당시 문서로 보관합니다.</p>'+
-      '<p class="notice inspection-editor-wide" role="alert" hidden></p><div class="inspection-editor-wide"><button class="primary" type="submit">처리 결과 저장</button></div></form></details>';
+      '<p class="hint inspection-editor-wide">수정 내용은 서비스 업무 상세에 저장합니다.</p>'+
+      '<p class="notice inspection-editor-wide" role="alert" hidden></p><div class="inspection-editor-actions inspection-editor-wide"><button type="reset">취소</button><button class="primary" type="submit">처리 결과 저장</button></div></form></details>';
   }
   function resultArticle(h,r){
     var independent=isInspectionResult(h),flowResult=h.source.origin==='flow';
+    var displayed=Object.assign({},h.source,h.detailEdit);
     var review=flowResult?'<span class="result-origin">Flow 이전 기록</span>':independent?'':
       '<p class="review-label">'+(h.source.reviewVersion?'검수 완료 v'+esc(h.source.reviewVersion)+' · '+esc(h.source.reviewedBy):'미검수')+'</p>'+
       ((editMode&&window.BazHandoverReview&&!r.deletedAt)?'<button type="button" data-review-record="'+esc(h.source.recordId)+'" data-review-request="'+esc(r.id)+'">Handover 본문 검수</button>':'')+
       (window.BazSourceReview?window.BazSourceReview.markup(h,!!r.deletedAt):'');
     var memo=h.memo?(flowResult?'<details class="result-memo"><summary>Flow 원문 보기</summary><p class="entry-body">'+esc(h.memo)+'</p></details>':
       '<div class="result-memo"><strong>고객센터 보완</strong><p class="entry-body">'+esc(h.memo)+'</p></div>'):'';
-    return '<article class="detail-result">'+review+resultFields(h.source,h.memo)+memo+
-      (independent&&!r.deletedAt&&r.status!=='취소'?inspectionResultEditor(h,r):'')+'</article>';
+    return '<article class="detail-result">'+review+
+      (independent&&!r.deletedAt&&r.status!=='취소'?inspectionResultEditor(h,displayed):'')+
+      '<p class="hint inspection-save-feedback" data-inspection-save-feedback="'+esc(h.id)+'" role="status" hidden></p>'+
+      resultFields(displayed,h.memo)+memo+'</article>';
   }
   function detailMarkup(d,r,results,comments){
     var back='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
@@ -828,7 +830,7 @@
       var autoLabel=document.createElement('p');autoLabel.className='hint';autoLabel.textContent='Handover 결과 자동 연결 · 병원명·방문일 일치';checked.after(autoLabel);
     }
     $('detail').setAttribute('aria-busy',String(detailLoading));
-    $('detail').querySelectorAll('[data-action="edit"],[data-action="import"],[data-action="complete"],[data-comment],[data-comment-delete],[data-comment-confirm],[data-comment-restore],[data-result],#comment-form button[type="submit"],#comment-file-button,#comment-file-input').forEach(function(b){b.disabled=detailLoading||!!detailError||!!r.deletedAt;});
+    $('detail').querySelectorAll('[data-action="edit"],[data-action="import"],[data-action="complete"],[data-comment],[data-comment-delete],[data-comment-confirm],[data-comment-restore],[data-result],#comment-form button[type="submit"],#comment-file-button,#comment-file-input,[data-inspection-result-form] button[type="submit"]').forEach(function(b){b.disabled=detailLoading||!!detailError||!!r.deletedAt;});
     updateStatusControl();
     var refresh=$('detail').querySelector('[data-action="refresh-detail"]');refresh.disabled=detailLoading;refresh.textContent=detailLoading?'최신 내용 확인 중…':'최신 내용 확인';
     $('comment-body').dataset.requestId=r.id;
@@ -976,7 +978,13 @@
       detailCache.set(data.request.id,detail);await cache.saveDetail(account,data.request.id,detail).catch(function(){});await persistSnapshot();
       busy=false;
       if(data.request.deletedAt){if(state.detail&&state.detail.request.id===data.request.id)closeDetail(false);notify('선택한 접수를 휴지통으로 이동했습니다.');renderList();}
-      else if((operation.context==='inline-request'?(state.detail&&state.detail.request.id===data.request.id):operation.context.indexOf('bulk-')!==0||(state.detail&&state.detail.request.id===data.request.id))){state.detail=detail;detailLoading=false;detailError='';renderDetail();}
+      else if((['inline-request','inspection-result'].includes(operation.context)?state.detail?.request.id===data.request.id:operation.context.indexOf('bulk-')!==0||state.detail?.request.id===data.request.id)){
+        state.detail=detail;detailLoading=false;detailError='';renderDetail();
+        if(operation.context==='inspection-result'){
+          var feedback=Array.from($('detail').querySelectorAll('[data-inspection-save-feedback]')).find(function(node){return node.dataset.inspectionSaveFeedback===operation.payload.historyId;});
+          if(feedback){feedback.hidden=false;feedback.textContent='처리 결과를 저장했습니다.';}
+        }
+      }
       if(operation.context==='request'&&embedded)receiptMessage('baz-work-receipt-saved');
       return data;
     }catch(e){notify('저장 결과를 확인하지 못했습니다. 입력과 저장 식별자를 보존했습니다. '+e.message);$('save-status').textContent='저장 결과 확인 필요';return null;}
@@ -1230,17 +1238,22 @@
   $('lifecycle-dialog').addEventListener('cancel',function(event){if(bulkWorking)event.preventDefault();});
   $('lifecycle-form').onsubmit=submitLifecycle;
   $('detail').oninput=function(event){var form=event.target.closest('[data-inline-form]');if(event.target.dataset?.inlineField&&form)captureInline(form,event.target.dataset.inlineField);};
+  $('detail').onreset=function(event){
+    if(!event.target.dataset.inspectionResultForm)return;
+    event.target.querySelector('[role="alert"]').hidden=true;
+    event.target.closest('details').open=false;
+  };
   $('detail').onsubmit=async function(event){
     var form=event.target;
     if(form.dataset.inlineForm){saveInline(event);return;}
     if(!form.dataset.inspectionResultForm)return;
     event.preventDefault();
     var detail=state.detail,h=detail?.history.find(function(row){return row.id===form.dataset.inspectionResultForm;});
-    if(!h||!detail.request)return;
+    if(!h||!detail.request||detailLoading||detailError)return;
+    var error=form.querySelector('[role="alert"]');error.hidden=true;
     var data=await write('work_inspection_result_edit',{requestId:detail.request.id,historyId:h.id,
       baseRevision:detail.request.revision,baseHistoryRevision:h.revision,fields:Object.fromEntries(new FormData(form))},'inspection-result');
     if(data&&!data.success){
-      var error=form.querySelector('[role="alert"]');
       error.textContent=data.error;error.hidden=false;
     }
   };

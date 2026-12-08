@@ -69,7 +69,7 @@ replace('schema: 3, requestId: id2, revision: r.value.revision, attachment:', 's
 replace('historyId: h.id, attachment: { kind: a.kind, url: a.url,','historyId: h.id, attachment: { sourceRecordId:h.sourceRecordId,access:a.access,uploadId:a.uploadId,kind: a.kind, url: a.url,');
 replace('const records = (await history(r.id)).filter((h2) => h2.kind === "result"','const entries = await history(r.id); const attached = new Set(entries.filter(h=>!h.deletedAt && h.kind==="comment" && h.attachment?.kind==="inspection_pdf").map(h=>h.sourceRecordId));\n      const records = entries.filter((h2) => !h2.deletedAt && h2.kind === "result"');
 replace('hasPdf: !!h2.source.pdf','hasPdf: attached.has(h2.source.recordId)');
-replace('  async function notificationSources(requestId) {',`  const localInspectionResults=createInspectionServiceStore({get,request,mutate,bodyHash,workKind,historicalLinkDate});
+replace('  async function notificationSources(requestId) {',`  const localInspectionResults=createInspectionServiceStore({get,request,mutate,workKind,historicalLinkDate});
   async function notificationSources(requestId) {`);
 replace('    linkSheetInspection,','    linkSheetInspection,\n    ...localInspectionResults,');
 replace('      const incoming = copy(s);',`      if(s.recordId.startsWith(handoverArchiveRecordPrefix)&&(await kv.get(['inspection-sheet-only',s.recordId])).value)continue;

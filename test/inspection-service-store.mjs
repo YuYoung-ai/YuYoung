@@ -19,23 +19,28 @@ const api=createInspectionServiceStore({
     }
     return mutation.response;
   },
-  bodyHash:async()=> 'new-body-version',workKind:kind=>kind,historicalLinkDate:()=>false,
+  workKind:kind=>kind,historicalLinkDate:()=>false,
 });
 const job={recordId,requestId,actorName:who.name};
-const source={recordId,hospitalName:'병원',date:'2026-12-08',sn:'TEST',detail:'검사',gubun:'점검',origin:'inspection'};
+const source={recordId,hospitalName:'병원',date:'2026-12-08',sn:'TEST',detail:'검사',gubun:'점검',origin:'inspection',version:'published'};
 const result=await api.saveInspectionResult(job,source,who);
 assert.equal(result.request.status,'결과확인');
 assert.equal(writes.length,1);
 assert.equal((await api.saveInspectionResult(job,source,who)).success,true);
 assert.equal(writes.length,1);
-const change={requestId,historyId:result.history.id,baseRevision:2,baseHistoryRevision:1,fields:{detail:'처리 결과 수정',result:'완료'}};
+const change={requestId,historyId:result.history.id,baseRevision:2,baseHistoryRevision:1,fields:{gubun:'A/S',detail:'처리 결과 수정',result:'완료'}};
 assert.equal((await api.editInspectionResult({...change,baseHistoryRevision:0},who)).conflict,true);
 assert.equal((await api.editInspectionResult({...change,fields:{recordId:'other'}},who)).success,false);
 const saved=await api.editInspectionResult(change,who);
 assert.equal(saved.success,true);
-assert.equal(saved.history.source.recordId,recordId);
-assert.equal(saved.history.source.version,'new-body-version');
-assert.equal(saved.history.source.detail,'처리 결과 수정');
+assert.deepEqual(saved.history.source,source);
+assert.equal(saved.history.body,source.detail);
+assert.deepEqual(saved.history.detailEdit,change.fields);
+assert.deepEqual(saved.request,{...result.request,revision:3});
+assert.equal((await api.editInspectionResult(change,who)).conflict,true);
 assert.equal(writes.at(-1).kind,'inspection_result_edit');
 assert.equal(writes.length,2);
-console.log('PASS: independent result ownership and revision conflicts, editing stays in the CS record');
+const second=await api.editInspectionResult({...change,baseRevision:3,baseHistoryRevision:2,fields:{remark:'다시 저장'}},who);
+assert.deepEqual(second.history.detailEdit,{...change.fields,remark:'다시 저장'});
+assert.deepEqual(second.history.source,source);
+console.log('PASS: service-detail edits accumulate without changing the request summary or published source');
