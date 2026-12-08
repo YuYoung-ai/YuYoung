@@ -385,7 +385,7 @@ body.view-exec .wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:colu
 .ex-r2{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:8px;min-height:0}
 .ex-col{display:flex;flex-direction:column;gap:8px;min-height:0}
 .ex-grow{flex:1 1 auto}
-/* 우측 보고 흐름: VOC 변화는 내용만큼만, 특이사항은 남은 높이를 사용한다. */
+/* 우측 보고 흐름: VOC 발생 현황은 내용만큼만, 특이사항은 남은 높이를 사용한다. */
 .ex-voc-compact{flex:0 0 auto}
 /* 같은 열에 쌓인 두 추이 카드가 남은 높이를 정확히 반씩 나눠 갖는다(내용 높이에 끌리지 않도록 basis 0) */
 .ex-half{flex:1 1 0;min-height:0}
@@ -771,13 +771,15 @@ body.dark .yc-band{opacity:.26}
 .yc-note b.ex-up{color:var(--red)} .yc-note b.ex-down{color:var(--green)}
 .yc-note em{font-style:normal;color:var(--text-muted);font-size:10.5px}
 
-/* VOC 유형 변화 — 증가·감소를 같은 카드에서 균형 있게 본다 */
-.ex-change-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;height:100%;min-height:0}
-.ex-change-group{min-width:0;display:flex;flex-direction:column}
-.ex-change-group+.ex-change-group{border-left:1px solid var(--gray-line);padding-left:10px}
-.ex-change-group h4{margin:0 0 4px;font-size:11.5px;color:var(--red);font-weight:700}
-.ex-change-group.down h4{color:var(--green)}
-.ex-change-group .ex-li{padding:4px 0;font-size:11.5px}
+/* 메인 화면 VOC 발생 현황 */
+.ex-voc-compact .ex-voc-rank{grid-template-columns:minmax(0,1fr) auto;padding:3px 5px;gap:2px 8px}
+.ex-voc-rank .tr{grid-column:1/-1;height:3px}
+.ex-voc-rank .vl{white-space:nowrap;font-size:11px}
+.ex-voc-rank .vl strong{margin-left:5px;color:var(--teal);font-size:12px}
+.ex-voc-rank.is-top{background:var(--teal-soft);border-radius:6px}
+.ex-voc-rank.is-top .vl strong{font-size:17px}
+.ex-voc-rank:not(.is-top) .tr i{background:var(--bar-dim)}
+.ex-voc-basis{margin:5px 0 0;color:var(--text-muted);font-size:10.5px}
 
 /* 가로 막대 · 목록 */
 .ex-rows{flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column;gap:1px}
@@ -1504,7 +1506,6 @@ body.ex-narrow .ex-half{flex:0 0 auto}
 /* 모바일은 카드 높이를 내용에 맡겨 특이사항 전체를 자연스럽게 이어서 보여준다. */
 body.ex-narrow .ex-voc-compact,body.ex-narrow .ex-sumcard.ex-summary-side{flex:0 0 auto}
 body.ex-narrow .ex-sumcard.ex-summary-side .ex-sumlist{overflow:visible}
-body.ex-narrow .ex-change-cols{grid-template-columns:1fr;height:auto}
 body.ex-narrow .ex-change-group+.ex-change-group{border-left:0;border-top:1px solid var(--gray-line);padding:8px 0 0;margin-top:6px}
 body.ex-narrow .ex-kpi .lb{white-space:normal}   /* "오늘 기준" 배지가 잘리지 않도록 줄바꿈 허용 */
 body.ex-narrow .ex-kpi .vl{font-size:23px}
@@ -9336,6 +9337,34 @@ function exMonthTrendBody_(mt, mc, showCmp){
     }).join('')
     +'</div></div>';
 }
+/* 전체 서비스 중 정상 처리만 비중의 분모에서 제외한다.
+   정기점검·미분류 등은 기존 TOP 5 대상에서 빠지더라도 서비스 분모에는 남는다. */
+function buildExecutiveVocOccurrence_(rows){
+  var eligible=rows.filter(function(r){
+    var type=hpCleanKey_(r.type);
+    return !isOK(type) && !/^(무증상|증상없음)$/.test(type);
+  });
+  var total=eligible.length;
+  return {total:total, excluded:rows.length-total,
+    top:exVocTypeCompare_(eligible,null).slice(0,5).map(function(t){
+      return {name:t.k, count:t.cur, share:t.cur/total*100};
+    })};
+}
+function executiveVocOccurrenceHtml_(rows, period){
+  var voc=buildExecutiveVocOccurrence_(rows);
+  var basis='전체 '+exNum(rows.length)+'건 중 이상없음·무증상 '+exNum(voc.excluded)
+    +'건 제외 · '+exNum(voc.total)+'건 기준';
+  return exH3('VOC 발생 현황 TOP 5',period)
+    +'<div class="ex-cbody">'
+    +(voc.top.length?'<div class="ex-rows">'+voc.top.map(function(t,i){
+      return '<button type="button" class="ex-brow ex-row-btn ex-voc-rank'+(i===0?' is-top':'')+'"'
+        +' data-hist-dim="typeAll" data-hist-k="'+escAttr(t.name)+'" title="처리 이력 보기">'
+        +'<span class="nm"><span title="'+escAttr(t.name)+'">'+esc(t.name)+'</span></span>'
+        +'<span class="vl">'+exNum(t.count)+'건<strong>'+t.share.toFixed(1)+'%</strong></span>'
+        +'<span class="tr" aria-hidden="true"><i style="width:'+t.share.toFixed(1)+'%"></i></span></button>';
+    }).join('')+'</div>':'<div class="ex-empty">표시할 VOC 유형이 없습니다.</div>')
+    +'<p class="ex-voc-basis">'+esc(basis)+'</p></div>';
+}
 function renderExecutiveSummary(x){
   var k=x.kpi.cur, p=x.kpi.prev, cmp=x.cmp, per=exPeriodLabel();
   var K=x.skill, U=x.nozUn;
@@ -9396,26 +9425,7 @@ function renderExecutiveSummary(x){
     exH3('월별 A/S·점검 처리 추이', '처리일 기준 · 최근 6개월 · 월 단위 장기 추이 · 기간 외 필터 반영')
     +'<div class="ex-cbody">'+exMonthTrendBody_(mt, mc, EX_CMP)+'</div>';
 
-  /* ── 이전 기간 대비 VOC 유형 변화: 증가·감소를 함께 표시 ── */
-  var vc=buildExecutiveVocChange(x), up=vc.up, down=vc.down;
-  function changeGroup(title, items, cls){
-    return '<div class="ex-change-group '+cls+'"><h4>'+title+'</h4>'
-      +(items.length?'<div class="ex-rows">'+items.map(function(t){
-          /* TOP5 카드와 같은 data-* / 같은 위임 핸들러를 쓴다 — 현재 0건인 감소 유형도 누를 수 있다 */
-          return '<button type="button" class="ex-li ex-row-btn"'
-            +' data-hist-dim="typeAll" data-hist-k="'+escAttr(t.k)+'" title="처리 이력 보기">'
-            +'<span class="nm" title="'+escAttr(t.k)+'">'+esc(t.k)+'</span>'
-            +'<span class="rt">'+t.prev+' → <b>'+t.cur+'</b> '+exDeltaSmall(t.d)+'</span></button>';
-        }).join('')+'</div>':'<div class="ex-empty">해당 유형 없음</div>')
-      +'</div>';
-  }
-  document.getElementById('exVocUpCard').innerHTML=
-    exH3('VOC 유형 변화', (cmp?cmp.label:'이전 기간')+' 대비 · A/S·점검 통합 · 이상 없음 제외 · '+per)
-    +'<div class="ex-cbody">'
-    +(!x.prev
-      ? '<div class="ex-empty">비교 데이터 없음</div>'
-      : '<div class="ex-change-cols">'+changeGroup('증가 TOP 3 ↑',up,'up')+changeGroup('감소 TOP 3 ↓',down,'down')+'</div>')
-    +'</div>';
+  document.getElementById('exVocUpCard').innerHTML=executiveVocOccurrenceHtml_(x.rows,per);
 
   /* ── 금주 관리 신호 4 ── */
   var repeatCount=buildRepeatIssues(x.rows).length;
@@ -9435,7 +9445,7 @@ function renderExecutiveSummary(x){
 
   /* ── 특이사항 (사실 기반 문장만) ──
      문장은 buildExecutiveNotes() 한 곳에서만 만든다 — 1페이지 보고서 PPT가 같은 결과를 쓴다. */
-  var s=buildExecutiveNotes(x, {up:up, monthNote:mNote});
+  var s=buildExecutiveNotes(x, {monthNote:mNote});
   document.getElementById('exSummaryCard').innerHTML=
     exH3('특이사항', per+' · 사실 기반')
     +'<ul class="ex-sumlist">'+s.map(function(t){ return '<li>· '+t+'</li>'; }).join('')+'</ul>';
