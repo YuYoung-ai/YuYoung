@@ -21,7 +21,7 @@ function sourceFrom(pattern) {
   return matches[0][0];
 }
 
-const exports = ['createInspectionSourceReader', 'inspectionSourceReply', 'isInspectionSourceSheetsUrl'].join(', ');
+const exports = ['createInspectionSourceReader', 'inspectionSourceReply', 'isInspectionSourceSheetsUrl', 'readInspectionLinkSource'].join(', ');
 const config = sourceFrom(/^const readInspectionSource = [^;]+;/gm);
 const route = sourceFrom(/^  if \(action === 'work_inspection_pdf_source'\) [^;]+;/gm);
 const sheetsOpen = 'dashboardSheetsUrls, createDashboardSheetsReader } = (() => {';
@@ -35,6 +35,16 @@ const dashboardHandler = '  async function dashboardRefresh(';
 replace(dashboardHandler, config.split('\n').map(line => '  ' + line).join('\n') + '\n' + dashboardHandler);
 const workRoute = '    if (action.startsWith("work_")) return workForward(action, p);';
 replace(workRoute, '  ' + route + '\n' + workRoute);
+
+// The production-only link handler already validates the caller, request, and
+// returned source version. Replace its read callback, retaining those checks.
+const oldLinkReader = /return response\(await store\.linkSheetInspection\(p,actor,async \(\{recordId,hospitalName,date,sn\}\)=>\{[\s\S]*?\n            \}\)\);/g;
+const [oldLink] = [...worker.matchAll(oldLinkReader)];
+if (!oldLink || !oldLink[0].includes('action:"inspection_pdf_job_source"')) throw new Error('Missing GAS-backed inspection link reader');
+replace(oldLink[0], `return response(await store.linkSheetInspection(p,actor,
+              context=>readInspectionLinkSource(readInspectionSource,context)));`);
+const oldLinkError = 'return response({success:false,error:error.message||"시트 원본과 접수 연결을 확인해 주세요."});';
+replace(oldLinkError, 'return response({success:false,code:error.code,retryable:error.retryable===true,sourceStage:error.sourceStage,sourceFailure:error.sourceFailure,error:error.message||"시트 원본과 접수 연결을 확인해 주세요."});');
 
 const transport = 'function liveTransport(gasUrl, network, qrSurveyUrl = "", sheetsUrls = new Set()) {';
 replace(transport, transport.replace('Set())', 'Set(), inspectionSheetId = "")'));

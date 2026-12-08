@@ -6,6 +6,7 @@ const recordLabels = ['기록 ID', '기록ID', 'recordId'];
 const serialLabels = ['장비SN', '장비 SN', '장비 S/N', 'S/N(장비)', 'SN'];
 const pdfLink = 'PDF 링크', pdfInfo = 'PDF 정보';
 const recordPattern = /^[A-Za-z0-9_-]{8,90}$/;
+const currentIdRange = 'AD3:AD';
 const normalizeHeader = value => String(value ?? '').replace(/\s+/g, '').toLowerCase();
 const normalizeDate = value => {
   const match = String(value ?? '').match(/(\d{4})[-.\/]\s*(\d{1,2})[-.\/]\s*(\d{1,2})/);
@@ -58,6 +59,14 @@ class InspectionSourceError extends Error {
     super(message);
     Object.assign(this, { code, status, retryable });
   }
+}
+
+function sourceReadError(stage, error) {
+  const kind = error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'deadline' : 'upstream';
+  const failure = new InspectionSourceError('SOURCE_UNAVAILABLE', '시트 원본 조회 연결이 지연되고 있습니다. 보관된 PDF로 다시 확인해 주세요.', 502, true);
+  failure.sourceStage = stage;
+  failure.sourceFailure = kind;
+  return failure;
 }
 
 async function digest(value) {
@@ -138,15 +147,18 @@ async function receiptForRow(headers, cells, context) {
 export function createInspectionSourceReader({ spreadsheetId, readValues }) {
   const headersUrl = sourceUrl(spreadsheetId, headerRange);
   if (!readValues || !headersUrl) return null;
-  return async context => {
+  return async (context, { coherent = false } = {}) => {
     const { recordId, hospital, date, sn = '' } = context;
     if (typeof recordId !== 'string' || !recordPattern.test(recordId) || typeof hospital !== 'string' || !hospital.trim() ||
         typeof date !== 'string' || !normalizeDate(date) || typeof sn !== 'string') {
       throw new InspectionSourceError('SOURCE_REQUIRED', 'Handover 기록 ID와 병원·처리일·S/N을 확인하세요.', 400);
     }
     const signal = AbortSignal.timeout(8000);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const top = await readValues(headersUrl, { signal });
+    async function read(range, stage) {
+      try { return await readValues(sourceUrl(spreadsheetId, range), { signal }); }
+      catch (error) { throw sourceReadError(stage, error); }
+    }
+    function findHeader(top) {
       const headerIndex = top.slice(0, 6).findIndex(row => {
         const names = row.map(normalizeHeader);
         return names.includes('처리일') && names.includes('병원명');
@@ -156,22 +168,57 @@ export function createInspectionSourceReader({ spreadsheetId, readValues }) {
       if (idIndex < 0 || !label(headers.filter(Boolean), [pdfLink]) || !label(headers.filter(Boolean), [pdfInfo])) {
         throw new InspectionSourceError('SOURCE_INVALID', 'Handover 기록 ID 또는 PDF 열을 확인하세요.', 409);
       }
-      const first = headerIndex + 2, column = columnName(idIndex);
-      const ids = await readValues(sourceUrl(spreadsheetId, column + first + ':' + column), { signal });
-      const matches = [];
-      ids.forEach(([id], index) => {
-        if (String(id ?? '').toLowerCase() === recordId.toLowerCase()) matches.push({ id: String(id), row: first + index });
-      });
+      return {headerIndex, headers, idIndex};
+    }
+    function requireUnique(matches) {
       if (matches.length !== 1) {
         throw new InspectionSourceError('SOURCE_CHANGED', matches.length ? 'Handover 기록 ID가 중복되어 있습니다.' :
           '해당 Handover 기록이 없습니다. 먼저 현장 처리 내용을 시트에 기록하세요.', 409);
       }
+    }
+    if (coherent) {
+      // Linking a previously rendered PDF needs a fresh source. Fetch the same
+      // Handover values range already used by the dashboard in one request.
+      let rows;
+      try { rows = await readValues(googleSheetsValuesUrl(spreadsheetId, sheet, 'FORMATTED_VALUE'), { signal }); }
+      catch (error) { throw sourceReadError('sheet-snapshot', error); }
+      const {headerIndex, headers, idIndex} = findHeader(rows);
+      const matches = rows.slice(headerIndex + 1).filter(cells => String(cells[idIndex] ?? '').toLowerCase() === recordId.toLowerCase());
+      requireUnique(matches);
+      return receiptForRow(headers, matches[0], {recordId, hospital, date, sn});
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // Read the current production layout in parallel. Use the actual header
+      // to select the column if somebody has moved it or moved the header row.
+      const headerRead = read(headerRange, 'headers');
+      const hintedIds = read(currentIdRange, 'record-id').catch(() => null);
+      const top = await headerRead;
+      const {headerIndex, headers, idIndex} = findHeader(top);
+      const first = headerIndex + 2, column = columnName(idIndex);
+      const idsRange = column + first + ':' + column;
+      const hinted = idsRange === currentIdRange ? await hintedIds : null;
+      const ids = hinted || await read(idsRange, 'record-id');
+      const matches = [];
+      ids.forEach(([id], index) => {
+        if (String(id ?? '').toLowerCase() === recordId.toLowerCase()) matches.push({ id: String(id), row: first + index });
+      });
+      requireUnique(matches);
       const [{ row, id }] = matches;
-      const [cells] = await readValues(sourceUrl(spreadsheetId, row + ':' + row), { signal });
+      const [cells] = await read(row + ':' + row, 'record-row');
       if (String(cells?.[idIndex] ?? '') === id) return receiptForRow(headers, cells, { recordId, hospital, date, sn });
     }
     throw new InspectionSourceError('SOURCE_BUSY', 'Handover 행이 이동 중입니다. 원본을 다시 확인하고 있습니다.', 503, true);
   };
+}
+
+export async function readInspectionLinkSource(readSource, { recordId, hospitalName, date, sn }) {
+  if (!readSource) throw new InspectionSourceError('SOURCE_UNAVAILABLE', '직접 원본 조회를 사용할 수 없습니다.', 503, true);
+  try {
+    return (await readSource({ recordId, hospital: hospitalName, date, sn }, { coherent: true })).source;
+  } catch (error) {
+    if (error instanceof InspectionSourceError) throw error;
+    throw new InspectionSourceError('SOURCE_UNAVAILABLE', '시트 원본 조회 연결이 지연되고 있습니다. 보관된 PDF로 다시 확인해 주세요.', 502, true);
+  }
 }
 
 export async function inspectionSourceReply(payload, verifyToken, readSource, json) {

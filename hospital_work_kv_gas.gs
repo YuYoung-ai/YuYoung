@@ -1,5 +1,5 @@
 /** Deno KV migration and durable Sheet/Handover bridge. Same existing GAS project. */
-var HW_KV_URL='https://yuyoung.yuyoung-ai.deno.net';
+var HW_KV_URL='https://yuyoung-production.coaptation.workers.dev';
 var HW_KV_LOG='업무KV변경로그',HW_KV_CONTROL='업무연동관리',HW_KV_QUEUE='업무Handover대기';
 function hwKvMode_(){return !!PropertiesService.getScriptProperties().getProperty('HOSPITAL_WORK_KV_STAGE');}
 function hwKvSign_(body){

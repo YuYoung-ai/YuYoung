@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { googleSheetsValuesUrl } from '../deno-auth/hospital-sheets.mjs';
-import { createInspectionSourceReader, inspectionSourceReply, isInspectionSourceSheetsUrl } from '../deno-auth/inspection-source-sheets.mjs';
+import { createInspectionSourceReader, inspectionSourceReply, isInspectionSourceSheetsUrl, readInspectionLinkSource } from '../deno-auth/inspection-source-sheets.mjs';
 
 const spreadsheetId = 'fixture-handover-spreadsheet';
 const tab = "'현장 처리 현황(handover)'";
@@ -23,10 +23,12 @@ let afterIds, calls = [];
 const readSource = createInspectionSourceReader({ spreadsheetId, readValues: async (input, { signal }) => {
   const url = new URL(input);
   const a1 = decodeURIComponent(url.pathname.split('/values/')[1]);
-  assert.ok(isInspectionSourceSheetsUrl(url, spreadsheetId));
+  assert.ok(isInspectionSourceSheetsUrl(url, spreadsheetId) || a1 === tab);
   assert.ok(signal instanceof AbortSignal);
   calls.push(a1);
+  if (a1 === tab) return grid;
   if (a1 === tab + '!1:6') return grid.slice(0, 6);
+  if (a1 === tab + '!AD3:AD') return [];
   if (a1 === tab + '!R3:R') {
     const ids = grid.slice(2).map(cells => cells[17] ? [cells[17]] : []);
     afterIds?.();
@@ -54,7 +56,7 @@ function omitTimestamps(receipt) {
 
 const first = await readSource(context);
 assert.deepEqual(omitTimestamps(first), omitTimestamps(expected(row)));
-assert.deepEqual(calls, [tab + '!1:6', tab + '!R3:R', tab + '!5:5']);
+assert.deepEqual(calls, [tab + '!1:6', tab + '!AD3:AD', tab + '!R3:R', tab + '!5:5']);
 assert.equal(first.pdfRevision, 3);
 assert.notEqual(first.basis.standard.fingerprint, first.basis.simplified.fingerprint);
 
@@ -63,7 +65,7 @@ afterIds = () => { grid.splice(2, 1); afterIds = null; };
 grid.push(previous);
 calls = [];
 assert.deepEqual(omitTimestamps(await readSource(context)), omitTimestamps(first));
-assert.deepEqual(calls, [tab + '!1:6', tab + '!R3:R', tab + '!5:5', tab + '!1:6', tab + '!R3:R', tab + '!4:4']);
+assert.deepEqual(calls, [tab + '!1:6', tab + '!AD3:AD', tab + '!R3:R', tab + '!5:5', tab + '!1:6', tab + '!AD3:AD', tab + '!R3:R', tab + '!4:4']);
 
 row[9] = '시트에서 직접 수정한 내용';
 row[20] = '';
@@ -71,6 +73,13 @@ const edited = await readSource(context);
 assert.deepEqual(omitTimestamps(edited), omitTimestamps(expected(row)));
 assert.notEqual(edited.version, first.version);
 assert.equal(edited.pdfRevision, 0);
+const linkContext={ ...context,hospitalName:context.hospital };
+calls=[];
+assert.deepEqual(await readInspectionLinkSource(readSource,linkContext),edited.source);
+assert.deepEqual(calls,[tab]);
+await assert.rejects(readInspectionLinkSource(null,linkContext),{code:'SOURCE_UNAVAILABLE',retryable:true});
+await assert.rejects(readInspectionLinkSource(() => { throw new Error('network'); },linkContext),{code:'SOURCE_UNAVAILABLE',retryable:true});
+await assert.rejects(readInspectionLinkSource(readSource,{...linkContext,sn:'OTHER-DEVICE'}),{code:'SOURCE_CHANGED',retryable:false});
 await assert.rejects(readSource({...context, sn:'OTHER-DEVICE'}), { code:'SOURCE_CHANGED' });
 await assert.rejects(readSource({...context, hospital:'다른 병원'}), { code:'SOURCE_CHANGED' });
 await assert.rejects(readSource({...context, date:'2026-12-08'}), { code:'SOURCE_CHANGED' });
