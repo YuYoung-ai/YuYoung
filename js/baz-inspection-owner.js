@@ -26,7 +26,12 @@
    const context={requestId,taskId:'owner:'+taskId},key=JSON.stringify([owner,context.taskId,requestId]);
    let job=await findJob(owner,requestId,taskId);
    if(job&&JSON.stringify(job.fields)!==JSON.stringify(fields))throw Error('발행을 시작할 때 보관한 현장 입력으로 이어서 전송하세요.');
-   if(job?.completed){stages?.({rendered:true,drive:true,comment:true,sheet:true});return {finish:async()=>job.completed};}
+   if(job?.completed){
+     const saved=job.completed;
+     stages?.({rendered:true,drive:true,comment:true,recordId:saved.recordId,
+       sheet:!saved.separateSheet||saved.sheetDone,sheetInBackground:saved.separateSheet&&!saved.sheetDone});
+     return {finish:async()=>saved};
+   }
    const identityKey=JSON.stringify([requestId,fields.date,fields.sn.normalize('NFKC').toUpperCase()]);
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identityKey));
    const operationId=job?.operationId||'cfi_'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -52,7 +57,8 @@
      const begin=await send('work_inspection_begin',metadata);
      checkError(begin);
      update(begin);
-     if(begin.success&&begin.parallel&&!begin.sheetDone)wakeSheet();
+     if(begin.success&&begin.parallel&&!begin.separateSheet&&!begin.sheetDone)wakeSheet();
+     if(begin.separateSheet&&!begin.sheetDone)stages?.({sheetInBackground:true});
      return begin;
    })();
    // Begin sheet work while the browser draws the PDF. Surface any begin
@@ -102,6 +108,7 @@
      if(!lookup || result.code==='NOT_FOUND' || result.success){
        base64??=await readBase64(job.blob);
        if(!job.recovery){job.recovery=true;await store().put(job);}
+       progress?.('Drive 저장과 접수 댓글 첨부를 진행하고 있습니다.');
        result=await send('work_inspection_accept',{...metadata,filename:job.filename,base64});
        update(result);
        if(result.success && (result.accepted||result.state==='complete'))break;
@@ -114,7 +121,7 @@
    base64=null;
    return {finish:async()=>{
      delay=1000;
-     while(result.state!=='complete'||result.parallel&&!result.sheetDone){
+     while(result.state!=='complete'||result.parallel&&!result.separateSheet&&!result.sheetDone){
        if(result.state==='complete'&&result.sheetTerminal)
          throw Error('PDF 댓글을 첨부했습니다. 시트 기록은 저장 상태를 확인해 주세요.');
        if(Date.now()>deadline)throw Error('서버에서 발행을 확인 중입니다. 진행 상태는 같은 발행에 보관됩니다.');
@@ -122,7 +129,7 @@
        result=await send('work_inspection_progress');
        update(result);
        checkError(result);
-       if(result.success&&result.parallel&&!result.sheetDone)wakeSheet();
+       if(result.success&&result.parallel&&!result.separateSheet&&!result.sheetDone)wakeSheet();
        if(result.success&&result.accepted&&result.state!=='complete'&&!begin.parallel)
          void send('work_inspection_advance').then(update,()=>{});
        delay=Math.min(delay*1.5,5000);

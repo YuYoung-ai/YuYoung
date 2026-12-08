@@ -34,7 +34,7 @@ export async function writeInspectionHandover(network,token,{recordId,rowOnly,cr
   const notice=[...(Array.isArray(data.warnings)?data.warnings:[]),data.inv?.pending||data.inv?.review?data.inv.msg:''].filter(Boolean).join(' · ').slice(0,600);
   return {recordId,sourceVersion:await sourceVersion(fields),notice,recordedAt:data.recordedAt};
 }
-export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,accounts,signPublication,readPublicationSheet}){
+export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,accounts,signPublication,readPublicationSheet,appendNotification}){
   let access,pending;
   const setting=name=>env('INSPECTION_'+name)||'';
   async function token(){
@@ -72,6 +72,16 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
   function publisher(kv,store,userToken,actor){
     return createWorkInspectionPublisher(kv,{
       bridge:store.bridge,
+      async sheetNotice(tx,job,fields,ok){
+        const current=await store.request(job.requestId).catch(()=>null);
+        if(!current?.value||current.value.deletedAt||current.value.purgedAt||!appendNotification)return {tx,notify:false};
+        const r=current.value;
+        return {tx:appendNotification(tx.check(current),{
+          schema:2,id:'sheet_'+job.sheetRecordId,kind:ok?'sheet_saved':'sheet_failed',audience:'uid',recipientUid:job.actorId,
+          requestId:r.id,revision:r.revision,hospitalName:fields.hospitalName,visitAt:fields.date,gubun:fields.gubun,
+          createdAt:new Date().toISOString(),
+        }),notify:true};
+      },
       async validateInspectionPublication(requestId,source,actor,slot,op,existingRecordId){
         await store.checkAccess(actor);
         if(![0,1,2].includes(slot))throw providerFailure('INVALID_PUBLICATION');
@@ -98,9 +108,10 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
       },
       async linkInspectionPublication(job,source,actor){
         const version=job.sheet?.sourceVersion||await sourceVersion(source);
+        const local={...source,recordId:job.recordId,version,bodyVersion:version,createdAt:job.createdAt,originalAuthor:job.actorName,publicationAuthority:true};
+        if(job.sheetRecordId)return store.saveInspectionResult(job,{...local,origin:'inspection'},actor);
         return store.linkSheetInspection({requestId:job.requestId,recordId:job.recordId,operationId:'cfbind_'+job.recordId,
-          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>job.sheet?.source||({...source,recordId:job.recordId,
-          version,bodyVersion:version,createdAt:job.createdAt,originalAuthor:job.actorName,publicationAuthority:true}));
+          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>job.sheet?.source||local);
       },
     },{folderId:setting('PDF_FOLDER_ID'),driveRequest:request,
       ensureSheetRecord:(job,fields)=>writeInspectionHandover(network,userToken,job,fields,payload=>signPublication(payload,actor)),
@@ -115,13 +126,14 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
           console.warn('inspection-owner-operation',{action:'sheetReceiptRecovery',code:error.code||'SHEET_RECOVERY_PENDING',stage:error.sourceStage});
           return null;
         }
-      }},{gasWrite:true,rowOnly:setting('SHEET_ROW_ONLY')==='true'});
+      }},{gasWrite:true,rowOnly:setting('SHEET_ROW_ONLY')==='true',independent:setting('SEPARATE_RESULTS')==='true'});
   }
   const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
   async function progress(kv,job) {
     const work=job.parallel&&!job.sheet?(await kv.get(['inspection-publication-sheet',job.requestId,job.operationId])).value:null;
     const receipt=job.sheet||work?.receipt;
     return {success:true,state:job.state,accepted:!!job.queueKey,parallel:!!job.parallel,requestId:job.requestId,recordId:job.recordId,
+      separateSheet:!!job.sheetRecordId,
       sheetDone:!!receipt,sheetRecordedAt:receipt?.recordedAt,driveSavedAt:job.driveSavedAt,commentAttachedAt:job.commentAttachedAt,
       sheetError:work?.lastError,sheetTerminal:!!work?.terminal,notice:receipt?.notice,lastError:job.lastError,...(job.state==='complete'?{pdf:job.pdf}:{})};
   }
@@ -134,6 +146,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
     if(action==='work_inspection_publication_config')return reply({success:true,enabled:configured});
     try{
       if(!id.test(p.requestId||''))return reply({success:false,error:'접수 ID를 확인하세요.'},400);
+      if(action==='work_inspection_result_edit')return reply(await store.editInspectionResult(p,who));
       if(action==='work_inspection_private_pdf'){
         if(!id.test(p.recordId||''))return reply({success:false},400);
         const s=await store.handle({action:'work_document_status',requestId:p.requestId,recordId:p.recordId},who);
@@ -152,7 +165,9 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
       if(action==='work_inspection_begin'){
         await publisher(kv,store,null,who).prepare(p,who);
         const {value}=await kv.get(['inspection-publication-v1',p.requestId,p.operationId]);
-        return reply(await progress(kv,value));
+        const response=reply(await progress(kv,value));
+        if(value.sheetRecordId)response.headers.set('X-Inspection-Accepted','1');
+        return response;
       }
       if(['work_inspection_progress','work_inspection_advance','work_inspection_sheet'].includes(action)){
         if(!/^cfi_[a-f0-9]{64}$/.test(p.operationId))return reply({success:false},400);
@@ -160,12 +175,15 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         if(!job)return reply({success:false,code:'NOT_FOUND'},404);
         const target=await store.request(p.requestId);
         if(!target?.value||target.value.deletedAt||target.value.status==='취소')return reply({success:false},409);
+        let notify=false;
         if(action==='work_inspection_sheet'&&job.actorId===who.uid){
-          await publisher(kv,store,null,who).runParallelSheet(job);
+          notify=await publisher(kv,store,null,who).runParallelSheet(job);
         }else if(action==='work_inspection_advance' && job.actorId===who.uid && job.submission && job.state!=='complete'){
           await publisher(kv,store,null,who).resume(job,who);
         }
-        return reply(await progress(kv,(await kv.get(['inspection-publication-v1',p.requestId,p.operationId])).value));
+        const response=reply(await progress(kv,(await kv.get(['inspection-publication-v1',p.requestId,p.operationId])).value));
+        if(notify)response.headers.set('X-YuYoung-Notify','1');
+        return response;
       }
       if(!p.operationId?.startsWith('cfi_')||typeof p.base64!=='string'||p.base64.length>Math.ceil(7*1024*1024/3)*4)return reply({success:false},400);
       const pdfBytes=Uint8Array.from(atob(p.base64),c=>c.charCodeAt(0));
@@ -189,14 +207,14 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
     for await(const e of kv.list({start:['inspection-publication-due',0],end:['inspection-publication-due',Date.now()+1]},{limit:3}))due.push(e);
     if(!due.length&&!sheets.length)return;
     const [store,staff]=await Promise.all([getStore(kv),accounts(kv)]);
-    await Promise.all([...sheets.map(async item=>{
+    const processed=await Promise.allSettled([...sheets.map(async item=>{
       const [,,requestId,op]=item.key;
       const job=(await kv.get(['inspection-publication-v1',requestId,op])).value;
       const actor=job&&staff.find(a=>a.uid===job.actorId);
       if(!actor)return;
-      const target=await store.request(requestId);
+      const target=await store.request(requestId).catch(()=>null);
       if(!target?.value||target.value.deletedAt||target.value.status==='취소')return;
-      await publisher(kv,store,null,actor).runParallelSheet(job);
+      return publisher(kv,store,null,actor).runParallelSheet(job);
     }),...due.map(async item=>{
       const [, ,requestId,op]=item.key;
       const current=await kv.get(['inspection-publication-v1',requestId,op]),job=current.value;
@@ -214,6 +232,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
           await kv.atomic().check(latest).set(current.key,{...latest.value,failures:(job.failures||0)+1,lastError:error.code||'PROVIDER_PENDING'}).commit();
       }
     })]);
+    return processed.some(item=>item.status==='fulfilled'&&item.value===true);
   };
   return handle;
 }

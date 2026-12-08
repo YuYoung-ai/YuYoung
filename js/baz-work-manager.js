@@ -701,6 +701,33 @@
     var fields=[['원본 병원',s.hospitalName],['처리일',s.date],['실제 처리자',s.engineer],['장비 S/N',s.sn],['처리 구분',s.gubun],['처리 항목',[s.cat,s.type].filter(Boolean).join(' / ')],['처리 내용',s.detail],['처리 결과',s.result],['교체품',s.part],['교체비용',s.cost],['특이사항',s.remark],['노즐 재사용',reuseText]];
     return '<dl class="result-fields">'+fields.map(function(x){var wide=x[0]==='처리 내용'||x[0]==='특이사항',kind=wide?' class="result-wide"':x[0]==='처리 결과'?' class="result-outcome"':'';return '<dt'+kind+'>'+esc(x[0])+'</dt><dd'+kind+'>'+esc(x[1]||'미기록')+'</dd>';}).join('')+'</dl><h4>사용자 숙련도 평가</h4><dl class="result-fields">'+[['NS 충진 여부',assessment.nsFill],['NS 충진량',assessment.nsAmt],['젯 분사 판단',assessment.jet]].map(function(x){return '<dt>'+x[0]+'</dt><dd>'+esc(x[1]||'미기록')+'</dd>';}).join('')+'</dl>';
   }
+  function isInspectionResult(h){return h.source?.origin==='inspection'||h.source?.publicationAuthority===true;}
+  function inspectionResultEditor(h,r){
+    var s=h.source;
+    var controls=[['engineer','실제 처리자',80],['cat','대분류',200],['type','유형',300],['part','교체품',1000],
+      ['cost','교체비용',100],['result','처리 결과',2000],['nozzleReuse','노즐 재사용',10],['nsFill','NS 충진 여부',80],
+      ['nsAmt','NS 충진량',80],['jet','젯 분사 판단',300],['detail','처리 내용',8000],['remark','특이사항',4000]];
+    return '<details class="inspection-result-editor"><summary>처리 결과 수정</summary><form class="form-grid" data-inspection-result-form="'+esc(h.id)+'">'+
+      '<label>처리 구분<select name="gubun">'+['A/S','점검'].map(function(kind){return '<option'+(s.gubun===kind?' selected':'')+'>'+kind+'</option>';}).join('')+'</select></label>'+
+      controls.map(function(field){
+       var name=field[0], label=field[1], limit=field[2], value=esc(s[name]||''), long=limit>=2000;
+       return '<label'+(long?' class="inspection-editor-wide"':'')+'>'+label+(long?'<textarea name="'+name+'" maxlength="'+limit+'" rows="3"'+(name==='detail'?' required':'')+'>'+value+'</textarea>':
+        '<input name="'+name+'" maxlength="'+limit+'" value="'+value+'">')+'</label>';
+      }).join('')+
+      '<p class="hint inspection-editor-wide">수정 내용은 CS 서비스현황에 저장합니다. 발행한 PDF는 발행 당시 문서로 보관합니다.</p>'+
+      '<p class="notice inspection-editor-wide" role="alert" hidden></p><div class="inspection-editor-wide"><button class="primary" type="submit">처리 결과 저장</button></div></form></details>';
+  }
+  function resultArticle(h,r){
+    var independent=isInspectionResult(h),flowResult=h.source.origin==='flow';
+    var review=flowResult?'<span class="result-origin">Flow 이전 기록</span>':independent?'':
+      '<p class="review-label">'+(h.source.reviewVersion?'검수 완료 v'+esc(h.source.reviewVersion)+' · '+esc(h.source.reviewedBy):'미검수')+'</p>'+
+      ((editMode&&window.BazHandoverReview&&!r.deletedAt)?'<button type="button" data-review-record="'+esc(h.source.recordId)+'" data-review-request="'+esc(r.id)+'">Handover 본문 검수</button>':'')+
+      (window.BazSourceReview?window.BazSourceReview.markup(h,!!r.deletedAt):'');
+    var memo=h.memo?(flowResult?'<details class="result-memo"><summary>Flow 원문 보기</summary><p class="entry-body">'+esc(h.memo)+'</p></details>':
+      '<div class="result-memo"><strong>고객센터 보완</strong><p class="entry-body">'+esc(h.memo)+'</p></div>'):'';
+    return '<article class="detail-result">'+review+resultFields(h.source,h.memo)+memo+
+      (independent&&!r.deletedAt&&r.status!=='취소'?inspectionResultEditor(h,r):'')+'</article>';
+  }
   function detailMarkup(d,r,results,comments){
     var back='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
     var home='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg>';
@@ -724,7 +751,7 @@
       !d.preview?'<section class="detail-content read-receipts-section" aria-label="알림 읽음 현황">'+receiptButton(r)+'</section>':'',
       '<section class="receipt-section detail-content"><h3>접수 내용</h3><p class="entry-body">'+editable(r,'symptom',r.symptom)+'</p>'+ (editMode?inlineActions(r):'')+'</section>',
       '<section class="results-section" aria-labelledby="as-result-heading"><h3 id="as-result-heading" class="section-divider">처리 결과</h3><div class="detail-content"><div class="result-list">',
-      d.preview?'<p class="result-empty hint">처리 결과를 불러오는 중…</p>':results.length?results.map(function(h){return '<article class="detail-result">'+(h.source.origin==='flow'?'<span class="result-origin">Flow 이전 기록</span>':'')+(h.source.origin!=='flow'?'<p class="review-label">'+(h.source.reviewVersion?'검수 완료 v'+esc(h.source.reviewVersion)+' · '+esc(h.source.reviewedBy):'미검수')+'</p>'+((editMode&&window.BazHandoverReview&&!r.deletedAt)?'<button type="button" data-review-record="'+esc(h.source.recordId)+'" data-review-request="'+esc(r.id)+'">Handover 본문 검수</button>':''):'')+(window.BazSourceReview?window.BazSourceReview.markup(h,!!r.deletedAt):'')+resultFields(h.source,h.memo)+(h.memo?(h.source.origin==='flow'?'<details class="result-memo"><summary>Flow 원문 보기</summary><p class="entry-body">'+esc(h.memo)+'</p></details>':'<div class="result-memo"><strong>고객센터 보완</strong><p class="entry-body">'+esc(h.memo)+'</p></div>'):'')+'</article>';}).join(''):'<div class="result-empty"><strong>등록된 처리 결과가 없습니다.</strong></div>',
+      d.preview?'<p class="result-empty hint">처리 결과를 불러오는 중…</p>':results.length?results.map(function(h){return resultArticle(h,r);}).join(''):'<div class="result-empty"><strong>등록된 처리 결과가 없습니다.</strong></div>',
       '</div>'+((d.historyCursor||d.auditCursor)?'<button data-action="more-history">이력 더 보기</button>':'')+'</div></section>',
       '<section class="detail-section comments-section"><h3>댓글 <span class="muted">'+(d.preview?'확인 중':comments.length)+'</span></h3><div class="timeline">',
       d.preview?'<p class="hint">댓글을 불러오는 중…</p>':comments.map(function(h){return '<article class="entry"><div class="entry-meta"><strong>'+esc(h.author)+'</strong><span>'+esc(time(h.createdAt))+'</span>'+(h.revision>1?'<span>수정됨 '+esc(time(h.updatedAt))+'</span>':'')+'</div><div class="entry-body">'+(h.attachment&&h.attachment.kind==='inspection_pdf'?(window.BazWorkComments&&window.BazWorkComments.renderPdf?window.BazWorkComments.renderPdf(h.attachment,h.requestId||r.id,h.sourceRecordId)+'<p class="pdf-review" data-pdf-review="'+esc(h.id)+'">원본 비교 중…</p>':esc('AS/점검 내역서')):(window.BazWorkComments?window.BazWorkComments.render(h.body):commentMarkup(h.body)))+'</div>'+((!h.attachment&&(h.author===account||BazAuth.cachedLevel()>=3))?'<div class="comment-controls"><button data-comment="'+esc(h.id)+'">댓글 수정</button><button data-comment-delete="'+esc(h.id)+'">댓글 삭제</button></div><div class="comment-delete-confirm" hidden><span>이 댓글을 삭제할까요? 삭제 후 복원할 수 있습니다.</span><button class="danger" data-comment-confirm="'+esc(h.id)+'">삭제 확인</button><button data-comment-cancel>취소</button></div>':'')+'</article>';}).join(''),
@@ -735,14 +762,17 @@
       '<p id="detail-checked" class="hint">최신 상세 확인 '+esc(time(d.updatedAt))+'</p><p class="hint">Handover 연동 확인 '+esc(time(sourceCheckedAt))+'</p><div class="detail-buttons"><button data-action="edit">기본 정보 수정</button><button data-action="refresh-detail">최신 내용 확인</button></div>',
       (r.deletedAt?'<p class="notice">휴지통 · '+esc(r.deletedBy)+' · '+esc(time(r.deletedAt))+'</p>'+((r.createdBy===account||BazAuth.cachedLevel()>=3)?'<button data-action="restore">접수 복원</button>':''):(r.createdBy===account||BazAuth.cachedLevel()>=3)?'<button class="danger" data-action="delete">접수 삭제</button>':''),
       '<details class="request-extra"><summary>기본 정보 더 보기</summary><dl class="result-fields"><dt>CS 접수</dt><dd>'+esc(csLabel(r))+'</dd><dt>영업 담당</dt><dd>'+esc(r.sales||'미기록')+'</dd><dt>등록일시</dt><dd>'+esc(time(r.registeredAt))+'</dd></dl></details>',
-      '<div class="result-link-tools"><h4>Handover 연결 관리</h4><p class="hint">같은 병원·방문일의 서로 다른 장비 S/N은 처리 내역에 각각 연결됩니다. 같은 S/N 중복 또는 S/N 미기록은 원본을 직접 선택하세요.</p>',
-      results.map(function(h){return '<div class="result-link"><strong>'+esc(h.source.date||'처리일 미기록')+' · '+esc(h.source.engineer||'처리자 미기록')+'</strong>'+(h.source.origin==='flow'?'<span class="result-origin">Flow 이전 기록</span>':h.auto?'<span class="result-origin">자동 연결</span>':'')+'<div class="entry-meta">연결: '+esc(h.author)+' · '+esc(time(h.createdAt))+(h.revision>1?' · 수정 '+esc(time(h.updatedAt)):'')+'</div>'+(h.source.origin==='flow'?'<p class="hint">엑셀 원문을 보존한 기록입니다. 이후 처리 내용은 댓글 또는 Handover 결과로 추가하세요.</p>':'<button data-result="'+esc(h.id)+'">원본 비교·갱신</button>')+'</div>';}).join(''),
-      '<div class="result-actions"><button data-action="import">Handover 결과 불러오기</button>'+(r.status!=='완료'?'<button class="primary" data-action="complete">완료 처리</button>':'')+'<a href="handover.html">Handover 열기</a></div></div>',
+      results.length&&results.every(isInspectionResult)
+       ?(r.status!=='완료'?'<div class="result-actions"><button class="primary" data-action="complete">완료 처리</button></div>':'')
+       :'<div class="result-link-tools"><h4>Handover 연결 관리</h4><p class="hint">같은 병원·방문일의 서로 다른 장비 S/N은 처리 내역에 각각 연결됩니다. 같은 S/N 중복 또는 S/N 미기록은 원본을 직접 선택하세요.</p>'+
+        results.filter(function(h){return !isInspectionResult(h);}).map(function(h){return '<div class="result-link"><strong>'+esc(h.source.date||'처리일 미기록')+' · '+esc(h.source.engineer||'처리자 미기록')+'</strong>'+(h.source.origin==='flow'?'<span class="result-origin">Flow 이전 기록</span>':h.auto?'<span class="result-origin">자동 연결</span>':'')+'<div class="entry-meta">연결: '+esc(h.author)+' · '+esc(time(h.createdAt))+(h.revision>1?' · 수정 '+esc(time(h.updatedAt)):'')+'</div>'+(h.source.origin==='flow'?'<p class="hint">엑셀 원문을 보존한 기록입니다. 이후 처리 내용은 댓글 또는 Handover 결과로 추가하세요.</p>':'<button data-result="'+esc(h.id)+'">원본 비교·갱신</button>')+'</div>';}).join('')+
+        '<div class="result-actions"><button data-action="import">Handover 결과 불러오기</button>'+(r.status!=='완료'?'<button class="primary" data-action="complete">완료 처리</button>':'')+'<a href="handover.html">Handover 열기</a></div></div>',
       '<details class="detail-records"><summary>이 병원의 다른 접수 · '+(d.requests||[]).filter(function(x){return !x.purgedAt;}).length+'건</summary>'+(d.requests||[]).filter(function(x){return !x.purgedAt;}).map(function(x){return '<button class="history-request" data-open="'+esc(x.id)+'">'+esc(time(x.registeredAt))+' · '+esc(x.status)+'<br>'+esc(String(x.symptom||'').slice(0,100))+'</button>';}).join('')+'</details>',
       '<details class="detail-records"><summary>변경 이력 · 이전 내용 확인</summary>'+d.logs.slice().reverse().map(function(log){return '<div class="audit-item">'+esc(auditText(log))+'<br><small>'+esc(log.actor)+' · '+esc(time(log.at))+'</small></div>';}).join('')+'</details></div></details>'
     ].join('');
   }
   function auditText(log){
+    if(log.kind==='inspection_result_edit')return 'CS 처리 결과 수정 · '+log.actor;
     if(log.kind==='handover_review')return 'Handover 본문 검수 저장 · '+log.actor;
     if(log.kind==='result_source_review')return 'Handover 변경 내용 확인 · '+log.actor;
     if(log.kind==='pdf_attachment')return 'AS/점검 내역서 자동 첨부';
@@ -1199,7 +1229,20 @@
   $('lifecycle-dialog').addEventListener('cancel',function(event){if(bulkWorking)event.preventDefault();});
   $('lifecycle-form').onsubmit=submitLifecycle;
   $('detail').oninput=function(event){var form=event.target.closest('[data-inline-form]');if(event.target.dataset?.inlineField&&form)captureInline(form,event.target.dataset.inlineField);};
-  $('detail').onsubmit=function(event){if(event.target.closest('[data-inline-form]')&&event.target.dataset.inlineForm)saveInline(event);};
+  $('detail').onsubmit=async function(event){
+    var form=event.target;
+    if(form.dataset.inlineForm){saveInline(event);return;}
+    if(!form.dataset.inspectionResultForm)return;
+    event.preventDefault();
+    var detail=state.detail,h=detail?.history.find(function(row){return row.id===form.dataset.inspectionResultForm;});
+    if(!h||!detail.request)return;
+    var data=await write('work_inspection_result_edit',{requestId:detail.request.id,historyId:h.id,
+      baseRevision:detail.request.revision,baseHistoryRevision:h.revision,fields:Object.fromEntries(new FormData(form))},'inspection-result');
+    if(data&&!data.success){
+      var error=form.querySelector('[role="alert"]');
+      error.textContent=data.error;error.hidden=false;
+    }
+  };
   $('list').oninput=function(event){var form=event.target.closest('[data-inline-form]');if(event.target.dataset?.inlineField&&form)captureInline(form,event.target.dataset.inlineField);};
   $('list').onsubmit=saveInline;
   $('list').ondblclick=$('detail').ondblclick=beginEdit;

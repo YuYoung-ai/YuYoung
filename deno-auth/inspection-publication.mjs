@@ -1,4 +1,5 @@
 const space = 'inspection-publication-v1';
+export const handoverArchiveRecordPrefix='000000ca-';
 const idPattern = /^[A-Za-z0-9_-]{8,90}$/;
 const hashPattern = /^[a-f0-9]{64}$/;
 const isId = value => typeof value === 'string' && idPattern.test(value);
@@ -15,7 +16,7 @@ function fail(code, message) {
 
 // The adapters operate on one record or one reserved file. An adapter must
 // return the existing receipt if its previous write succeeded without an ACK.
-export function createInspectionPublication(kv, adapters, { now = Date.now, leaseMs = 180000, gasWrite = false, rowOnly = false } = {}) {
+export function createInspectionPublication(kv, adapters, {now=Date.now,leaseMs=180000,gasWrite=false,rowOnly=false,independent=false}={}) {
   const keyFor = (requestId, operationId) => [space, requestId, operationId];
   const sequenceKey = [space, 'sheet-marker-sequence'];
   const cleanupPrefix = [space, 'sheet-marker-cleanup'];
@@ -56,11 +57,14 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
         ...(input.existingSheet?{recordId:input.existingSheet.source.recordId,sheet:input.existingSheet,sourceLinked:true}:{}),
         ...(prepare?{parallel:true,sheetInputHash,deviceSlot:input.deviceSlot,...(rowOnly?{rowOnly:true}:{})}:{}),
       };
+      if(prepare&&rowOnly&&independent&&!created.sheet)
+        created.sheetRecordId=handoverArchiveRecordPrefix+crypto.randomUUID().slice(9);
       const tx=kv.atomic().check(current).set(key,created);
       if(prepare&&!created.sheet){
         const sheetKey=['inspection-publication-sheet',requestId,operationId];
-        const dueKey=['inspection-publication-sheet-due',now()+25000,requestId,operationId];
+        const dueKey=['inspection-publication-sheet-due',now()+(created.sheetRecordId?0:25000),requestId,operationId];
         tx.set(sheetKey,{fields:input.sheetFields,dueKey}).set(dueKey,true);
+        if(created.sheetRecordId)tx.set(['inspection-sheet-only',created.sheetRecordId],true);
       }
       if(sequence)tx.check(sequence).set(sequenceKey,sheetMarkerId);
       if ((await tx.commit()).ok) {
@@ -78,29 +82,34 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
     const lease=crypto.randomUUID();
     if(!(await kv.atomic().check(entry).set(key,{...work,lease,leaseUntil:now()+(job.rowOnly?35000:110000),attempted:true}).commit()).ok)return;
     let receipt, error;
-    const ids={recordId:job.recordId,requestId:job.requestId,createdAt:job.createdAt,actorName:job.actorName,rowOnly:job.rowOnly};
+    const ids={recordId:job.sheetRecordId||job.recordId,requestId:job.requestId,createdAt:job.createdAt,actorName:job.actorName,rowOnly:job.rowOnly};
     try{
       if(work.attempted&&!job.rowOnly)receipt=await adapters.recoverSheetRecord?.(ids,work.fields);
       if(!receipt){
         try{receipt=await adapters.ensureSheetRecord(ids,work.fields);}
         catch(e){if(!job.rowOnly)receipt=await adapters.recoverSheetRecord?.(ids,work.fields);if(!receipt)throw e;}
       }
-      if(receipt?.recordId!==job.recordId || !receipt.sourceVersion)
+      if(receipt?.recordId!==ids.recordId || !receipt.sourceVersion)
         throw fail('SHEET_RECEIPT_MISMATCH','같은 발행의 시트 저장 결과를 확인하지 못했습니다.');
     }catch(e){error=typeof e.code==='string'?e.code:'SHEET_WRITE_PENDING';}
     const latest=await kv.get(key);
     if(latest.value?.lease!==lease)return;
-    const tx=kv.atomic().check(latest).delete(work.dueKey);
+    let tx=kv.atomic().check(latest).delete(work.dueKey);
+    let notify=false;
     if(receipt && !error){
-      tx.set(key,{receipt:{recordedAt:receipt.recordedAt||new Date(now()).toISOString(),notice:receipt.notice}});
-    }else if(job.rowOnly&&['SHEET_WRITE_CONFLICT','SHEET_COLUMNS_CHANGED','INVALID_PUBLICATION','SHEET_MODE_UNAVAILABLE'].includes(error)){
+      const result={recordedAt:receipt.recordedAt||new Date(now()).toISOString(),notice:receipt.notice};
+      tx.set(key,{receipt:result});
+      if(job.sheetRecordId&&adapters.sheetNotice)({tx,notify}=await adapters.sheetNotice(tx,job,work.fields,true));
+    }else if(job.rowOnly&&(['SHEET_WRITE_CONFLICT','SHEET_COLUMNS_CHANGED','INVALID_PUBLICATION','SHEET_MODE_UNAVAILABLE'].includes(error)||
+      job.sheetRecordId&&(work.attempts||0)>=9)){
       tx.set(key,{terminal:true,lastError:error});
+      if(job.sheetRecordId&&adapters.sheetNotice)({tx,notify}=await adapters.sheetNotice(tx,job,work.fields,false));
     }else{
       const attempts=(work.attempts||0)+1;
       const dueKey=['inspection-publication-sheet-due',now()+Math.min(60000,5000*attempts),job.requestId,job.operationId];
       tx.set(key,{fields:work.fields,dueKey,attempts,attempted:true,lastError:error}).set(dueKey,true);
     }
-    await tx.commit();
+    return (await tx.commit()).ok&&notify;
   }
 
   async function run(input) {

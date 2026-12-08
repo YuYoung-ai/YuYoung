@@ -16,6 +16,7 @@ const base='http://localhost:8256';
 const request={id:'request_combined_multiple',hospitalName:'합성 병원',sn:'BWA101',engineer:'검증 담당자',
   registeredAt:'2026-11-19T09:00',visitAt:'2026-11-20T12:00',gubun:'점검',revision:1};
 const serials=process.env.INSPECTION_SINGLE?['BWA101']:['BWA101','BX102'];
+const separate=process.env.INSPECTION_SEPARATE_SHEET==='1';
 const jobs=new Map(),uploads=[],legacy=[],sheetStarts=new Set();
 const photoNotes=serial=>[serial+'-photo'];
 const media={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css'};
@@ -40,11 +41,12 @@ try{
     if(p.action==='work_inspection_begin'){
       const sn=p.sheetFields.sn;
       const existing=jobs.get(p.operationId);
-      const job=existing||{success:true,parallel:true,requestId:request.id,recordId:'fixture_record_'+sn,state:'pending',sheetDone:false};
+      const job=existing||{success:true,parallel:true,separateSheet:separate,requestId:request.id,recordId:'fixture_record_'+sn,state:'pending',sheetDone:false};
       jobs.set(p.operationId,job);
       return json(job);
     }
     if(p.action==='work_inspection_sheet'){
+      assert.equal(separate,false,'the browser must leave independent Sheet work to the Worker');
       const job=jobs.get(p.operationId);assert.ok(job);
       sheetStarts.add(job.recordId);
       await new Promise(resolve=>setTimeout(resolve,1800));
@@ -54,7 +56,7 @@ try{
     if(p.action==='work_inspection_accept'){
       const sn=p.sheetFields.sn;assert.ok(Buffer.from(p.base64,'base64').toString().includes(sn));
       const job=jobs.get(p.operationId);assert.ok(job);uploads.push(sn);
-      assert.ok(sheetStarts.has(job.recordId),'sheet starts before PDF submission');
+      if(!separate)assert.ok(sheetStarts.has(job.recordId),'sheet starts before PDF submission');
       Object.assign(job,{state:'complete',pdf:{fileId:'fixture_file_'+sn,url:'https://drive.google.com/file/d/fixture_file_'+sn+'/view'}});
       if(sn===serials[0])return route.abort('failed');
       return json(job);
@@ -115,8 +117,11 @@ try{
   await progress.waitFor({state:'visible'});
   await progress.getByText('시트 기록',{exact:false}).first().waitFor();
   await progress.getByText('PDF 댓글 첨부',{exact:false}).first().waitFor();
+  const labels=await progress.locator('li').evaluateAll(nodes=>nodes.map(node=>({width:node.clientWidth,content:node.scrollWidth,style:getComputedStyle(node).whiteSpace})));
+  assert.ok(labels.every(item=>item.style==='nowrap'&&item.content<=item.width+1),'stage names fit the mobile cards');
   try{await page.waitForURL('**/hospital-work.html?*',{timeout:33000});}
   catch(e){throw Error(JSON.stringify({uploads,legacy,errors,status:await panel.locator('[role=status]').textContent(),url:page.url()}));}
   assert.deepEqual(uploads,serials);assert.deepEqual(legacy,[]);assert.deepEqual(errors,[]);
+  if(separate)assert.ok([...jobs.values()].every(job=>job.state==='complete'&&!job.sheetDone));
   console.log(engine,serials.length,'devices, one click, first upload acknowledgement lost, receipt recovered, no duplicate send or GAS PDF call');
 }finally{await browser.close();}

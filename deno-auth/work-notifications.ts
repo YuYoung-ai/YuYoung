@@ -68,6 +68,10 @@ export function requestNotifications(ev:Obj){
 }
 function category(e:Obj){return e.kind==='assignment'?'receipt':e.kind;}
 export function notificationText(e:Obj){
+ if(e.kind==='sheet_saved'||e.kind==='sheet_failed')return {
+  title:e.kind==='sheet_saved'?'Handover 시트 기록 완료':'Handover 시트 기록 확인 필요',
+  body:String(e.hospitalName+' · '+e.visitAt).slice(0,280),
+ };
  const titles:Obj={receipt:e.audience==='all'?'병원 A/S 접수가 등록되었습니다.':'새 접수가 배정되었습니다',assignment:'담당자가 변경되었습니다',visit:'방문 일정이 확정되었습니다',status:'업무 상태가 변경되었습니다',handover:'AS 처리 현황 작성이 완료되었습니다',pdf:'AS/점검 내역서·댓글 등록이 완료되었습니다',roster:'오늘의 휴무·당직 안내'};
  return {title:titles[e.kind]||'업무 알림',body:String(e.kind==='roster'?e.summary:e.hospitalName+' · '+(e.kind==='status'?e.previousStatus+' → '+e.status:e.kind==='pdf'?'AS/점검 내역서':e.gubun+' · '+(e.visitAt?e.visitAt.replace('T',' '):'방문일 미정'))).slice(0,280)};
 }
@@ -118,6 +122,7 @@ export function createWorkNotifications(kv:any,options:Obj){
   try{const r=(await options.store.request(e.requestId)).value;return live(r)&&norm(r.engineer)===norm(e.engineer)&&(await get('latest',e.requestId)).value===e.id;}catch{return false;}
  }
  function eligible(e:Obj,a:Obj,d:Obj){
+  if(e.audience==='uid')return e.recipientUid===a.uid;
   if(e.kind==='roster'&&(e.offPeople||[]).some((name:string)=>norm(name)===norm(a.engineer)||norm(name)===norm(a.name)))return false;
   if(a.level>=3&&e.schema===2)return a.preferences?.[category(e)]!==false;
   // Work ownership is the authenticated account name. A staff member may have

@@ -17,20 +17,24 @@ const checkGrant=vm.runInNewContext('(function(payload,e,actName){'+gas.slice(ga
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const request={id:'test_request',hospitalName:'합성 병원',visitAt:'2026-12-08',sn:'FIRST'};
 const bytes=Buffer.from('%PDF-fixture'),token='synthetic-login',folder='folder_fixture',file='file_fixture';
-let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached,rowOnly=false;
+let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached,rowOnly=false,independent=false;
 const timestamps={};
 const route=createInspectionOwnerRoutes({
   verify:async t=>({...actor,ok:t===token}),getKv:async()=>kv,
   accounts:async()=>[actor],
+  appendNotification:(tx,notice)=>tx.set(['test-inbox',notice.id],notice),
   signPublication:async(payload,who)=>{
     const at=Date.now(),message='handover-publication-v1\n'+JSON.stringify([at,who.name,who.uid,payload]);
     return {at,actor:who.name,uid:who.uid,signature:createHmac('sha256',secret).update(message).digest('base64url')};
   },
   env:k=>({INSPECTION_OWNER_OAUTH:'{"client_id":"fixture","client_secret":"fixture","refresh_token":"fixture"}',
-    INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true',INSPECTION_SHEET_ROW_ONLY:String(rowOnly)})[k],
+    INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true',INSPECTION_SHEET_ROW_ONLY:String(rowOnly),
+    INSPECTION_SEPARATE_RESULTS:String(independent)})[k],
   getStore:async()=>({
-    checkAccess:async()=>{},request:async()=>({value:request}),handle:async()=>({success:true,request,records:existing?[existing]:[]}),
+    checkAccess:async()=>{},request:async()=>{const entry=await kv.get(['fixture-request',request.id]);return entry.value?entry:{value:request};},
+    handle:async()=>({success:true,request,records:existing?[existing]:[]}),
     async linkSheetInspection(p,actor,read){assert.equal((await read()).recordId,recordId);calls.push('link');return {success:true};},
+    async saveInspectionResult(job,source){assert.equal(source.origin,'inspection');assert.notEqual(job.recordId,job.sheetRecordId);calls.push('local');return {success:true};},
     async bridge(verb,p){calls.push('comment');assert.equal(verb,'inspection_complete');pdfAttached?.();return {complete:true,
       requestId:request.id,recordId:p.recordId,fileId:p.document.pdf.fileId,sha256:p.sha256};}
   }),
@@ -140,3 +144,31 @@ assert.equal(confirmedSheet.sheetDone,true);
 assert.equal(confirmedSheet.recordId,reserved.recordId);
 assert.deepEqual(calls,['gas','gas']);
 console.log('PASS: row-only publication retries its immutable write receipt and never reads Sheets or sends a PDF');
+
+independent=true;
+recordId=null;
+calls.length=0;
+request.id='independent_record_request';
+await kv.set(['fixture-request',request.id],{...request,revision:1});
+payload.requestId=request.id;
+payload.operationId='cfi_'+digest(JSON.stringify([request.id,request.visitAt,'SECOND']));
+const started=await route('work_inspection_begin',payload);
+assert.equal(started.headers.get('X-Inspection-Accepted'),'1');
+const cfRecord=await started.json();
+assert.equal(cfRecord.separateSheet,true);
+const job=(await kv.get(['inspection-publication-v1',request.id,payload.operationId])).value;
+assert.notEqual(job.sheetRecordId,cfRecord.recordId);
+assert.equal((await kv.get(['inspection-sheet-only',job.sheetRecordId])).value,true);
+const completed=await (await route('work_inspection_accept',payload)).json();
+assert.equal(completed.state,'complete');
+assert.equal(completed.sheetDone,false);
+assert.deepEqual(calls,['reserve','pdf','local','comment']);
+assert.equal(await route.drain(),true);
+assert.equal(recordId,job.sheetRecordId);
+assert.equal(await route.drain(),undefined);
+const notification=(await kv.get(['test-inbox','sheet_'+job.sheetRecordId])).value;
+assert.equal(notification.kind,'sheet_saved');
+assert.equal(notification.recipientUid,actor.uid);
+assert.equal(notification.requestId,request.id);
+assert.deepEqual(calls,['reserve','pdf','local','comment','gas']);
+console.log('PASS: distinct CS and Sheet records, PDF publication completes first, background Sheets work creates one private notice');

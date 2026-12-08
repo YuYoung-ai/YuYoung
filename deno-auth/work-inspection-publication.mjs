@@ -16,6 +16,7 @@ export function createWorkInspectionPublisher(kv,store,google,options){
   const publisher=createInspectionPublication(kv,{
     ...writers,
     background:options?.gasWrite===true,
+    sheetNotice:store.sheetNotice,
     async linkSource(job,input){
       const linked=await store.linkInspectionPublication(job,input.source,{...input.actor,name:job.actorName});
       if(!linked?.success)throw fail(linked?.code||'PUBLICATION_TARGET',linked?.error||'기존 접수의 현장 기록 연결을 확인해 주세요.');

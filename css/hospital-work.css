@@ -266,3 +266,11 @@ html[data-theme=dark] .roster-chip.off,html[data-theme=dark] .calendar-person.of
 #source-list .source-dates{font-variant-numeric:tabular-nums}
 #source-list .source-button.selected{outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:560px){#source-list .source-button{grid-template-columns:minmax(0,1fr) minmax(90px,.7fr);gap:6px 12px}#source-list .source-summary{grid-column:1/-1}}
+
+.inspection-result-editor{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.inspection-result-editor summary{color:var(--accent);font-weight:650;cursor:pointer}
+.inspection-result-editor .form-grid{margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.inspection-result-editor label{display:grid;gap:4px;align-content:start;font-size:12px}
+.inspection-result-editor .inspection-editor-wide{grid-column:1/-1}
+.inspection-result-editor .notice[hidden]{display:none}
+@media(max-width:480px){.inspection-result-editor .form-grid{grid-template-columns:1fr}}

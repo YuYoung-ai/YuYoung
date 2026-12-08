@@ -6,7 +6,8 @@ let code=(await readFile(input,'utf8')).replaceAll('\r\n','\n');
 const oldRelease='a0568a9154554900663fa247211832567b154a72a04b36afaf8973416ff4a12d';
 function replace(a,b){if(code.split(a).length!==2)throw Error('Unexpected Worker baseline: '+a);code=code.replace(a,()=>b);}
 const modules=[
- ['inspection-publication','createInspectionPublication'],
+ ['inspection-publication','createInspectionPublication,handoverArchiveRecordPrefix'],
+ ['inspection-service-store','createInspectionServiceStore'],
  ['inspection-publication-google','createInspectionGoogleWriters,createInspectionDriveWriter,inspectionSourceFields,inspectionSheetFields,inspectionSha256'],
  ['work-inspection-publication','createWorkInspectionPublisher'],
  ['inspection-owner-worker','createInspectionOwnerRoutes'],
@@ -26,20 +27,46 @@ replace('var phases = ["indexes",','var phases = ["inspectionPublication","index
 const app='function createApplication(runtime) {';
 const wake='      const customerPush = result.headers.get(customerPushHeader);';
 replace(wake,`      if(result.ok && result.headers.get('X-Inspection-Accepted')==='1' && ctx?.waitUntil)
-        ctx.waitUntil(app(env).background('inspectionPublication').catch(()=>console.warn('inspection_publication_deferred')));
+        ctx.waitUntil(runInspectionBackground(env).catch(()=>console.warn('inspection_publication_deferred')));
 `+wake);
+replace('var live_worker_default = {',`async function runInspectionBackground(env) {
+  if (env.CUTOVER_STATE === "live" && await app(env).background("inspectionPublication")) await kickNotificationBurst(env);
+}
+var live_worker_default = {`);
+replace('  scheduled(_event, env, ctx) {\n    ctx.waitUntil(dispatchCycle(env));',`  scheduled(event, env, ctx) {
+    ctx.waitUntil(event.cron==="*/1 * * * *"?runInspectionBackground(env):dispatchCycle(env));`);
 replace('cached.value?.schema === 3 && cached.value?.revision','cached.value?.schema === 4 && cached.value?.revision');
 replace('schema: 3, requestId: id2, revision: r.value.revision, attachment:', 'schema: 4, requestId: id2, revision: r.value.revision, attachment:');
 replace('historyId: h.id, attachment: { kind: a.kind, url: a.url,','historyId: h.id, attachment: { sourceRecordId:h.sourceRecordId,access:a.access,uploadId:a.uploadId,kind: a.kind, url: a.url,');
 replace('const records = (await history(r.id)).filter((h2) => h2.kind === "result"','const entries = await history(r.id); const attached = new Set(entries.filter(h=>!h.deletedAt && h.kind==="comment" && h.attachment?.kind==="inspection_pdf").map(h=>h.sourceRecordId));\n      const records = entries.filter((h2) => !h2.deletedAt && h2.kind === "result"');
 replace('hasPdf: !!h2.source.pdf','hasPdf: attached.has(h2.source.recordId)');
+replace('  async function notificationSources(requestId) {',`  const localInspectionResults=createInspectionServiceStore({get,request,mutate,bodyHash,workKind,historicalLinkDate});
+  async function notificationSources(requestId) {`);
+replace('    linkSheetInspection,','    linkSheetInspection,\n    ...localInspectionResults,');
+replace('      const incoming = copy(s);',`      if(s.recordId.startsWith(handoverArchiveRecordPrefix)&&(await kv.get(['inspection-sheet-only',s.recordId])).value)continue;
+      const incoming = copy(s);`);
+replace('        const previousName = index.value?.hospitalName',`        if(linkedHistory?.value?.source?.origin==="inspection")break;
+        const previousName = index.value?.hospitalName`);
+replace('old.value.source?.origin !== "flow" && old.value.source?.version !== src.value.version','!["flow","inspection"].includes(old.value.source?.origin) && old.value.source?.version !== src.value.version');
+replace('const pointer = await get("sourceIndex", recordId), source = (await get("source", pointer.value?.hospitalName || h.source.hospitalName, recordId)).value;',
+  'const pointer = await get("sourceIndex", recordId), source = h.source.origin==="inspection" ? h.source : (await get("source", pointer.value?.hospitalName || h.source.hospitalName, recordId)).value;');
+replace('      return { success: true, request: r, source: { ...(await get("source", doc.context.hospitalName, recordId)).value || doc.context, recordId, pdf: pdf2 },',
+  `      const linked=owner.entry.value?.requestId===r.id?await get("history",r.id,owner.entry.value.historyId):null;
+      const current=linked?.value?.source?.origin==="inspection"?linked.value.source:null;
+      return { success: true, request: r, source: { ...current || (await get("source", doc.context.hospitalName, recordId)).value || doc.context, recordId, pdf: pdf2 },`);
+replace('  function eligible(e, a, d, ignoreCurejetPreference = false) {',
+  '  function eligible(e, a, d, ignoreCurejetPreference = false) {\n    if(e.audience==="uid")return e.recipientUid===a.uid;');
+replace('function notificationText(e) {',`function notificationText(e) {
+  if(e.kind==="sheet_saved"||e.kind==="sheet_failed")
+    return {title:e.kind==="sheet_saved"?"Handover 시트 기록 완료":"Handover 시트 기록 확인 필요",
+      body:String(e.hospitalName+" · "+e.visitAt).slice(0,280)};`);
 replace(app,parts.join('\n')+'\n'+app);
 const route='    if (action.startsWith("sales_")) return salesForward(action, p, clientIp);';
-replace(route,`    if (["work_inspection_publication_config","work_inspection_begin","work_inspection_sheet","work_inspection_publish","work_inspection_accept","work_inspection_progress","work_inspection_advance","work_inspection_private_pdf"].includes(action)) {
+replace(route,`    if (["work_inspection_publication_config","work_inspection_begin","work_inspection_sheet","work_inspection_publish","work_inspection_accept","work_inspection_progress","work_inspection_advance","work_inspection_private_pdf","work_inspection_result_edit"].includes(action)) {
       return ownerRoutes(action,p);
     }
 `+route);
-replace('  async function runtimeStore(kv) {',`  const ownerRoutes=createInspectionOwnerRoutes({env:n=>Deno.env.get(n),verify:verifyToken,getKv,getStore:runtimeStore,network:runtime.ownerGoogleNetwork,accounts:notificationAccounts,readPublicationSheet:readInspectionSource,
+replace('  async function runtimeStore(kv) {',`  const ownerRoutes=createInspectionOwnerRoutes({env:n=>Deno.env.get(n),verify:verifyToken,getKv,getStore:runtimeStore,network:runtime.ownerGoogleNetwork,accounts:notificationAccounts,readPublicationSheet:readInspectionSource,appendNotification,
     async signPublication(payload,actor){
       const grant={at:Date.now(),actor:actor.name,uid:actor.uid};
       grant.signature=await hmacB64u('handover-publication-v1\\n'+JSON.stringify([grant.at,grant.actor,grant.uid,payload]));
