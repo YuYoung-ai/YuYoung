@@ -571,6 +571,9 @@ function doPost(e){
     var denied = publicationActor ? null : requireWrite_(payload);
       if(denied) return json_(denied);
     }
+    if(publicationActor && payload.sheetMode==='row-only'){
+      return json_(hvWritePublicationRow_(payload,publicationActor,lock));
+    }
 
     /* action 이 비어 있는 요청만 handover 행 기록이다. 알 수 없는 action 이
        아래 공통 기록 경로로 흘러 사진 없는 행을 만드는 것을 차단한다. */
@@ -986,6 +989,72 @@ function doPost(e){
   }
 }
 
+/** Signed inspection publications write the Handover row under the legacy writer's lock. */
+function hvWritePublicationRow_(payload,actor,lock){
+  var reqId=payload.reqId, started=Number(payload.publicationStartedAt);
+  if(!Number.isSafeInteger(started)||started>Date.now()+120000)
+    return {success:false,code:'INVALID_PUBLICATION',error:'발행 시작 시각이 유효하지 않습니다.'};
+  var checked=hvValidate_(payload), p=checked.clean;
+  if(!checked.ok||!p.sn||!p.gubun||!p.detail)
+    return {success:false,code:'INVALID_PUBLICATION',error:checked.errors.join(' · ')||'장비와 처리 내용을 확인하세요.'};
+  var fingerprint=syncRevOf_(payload);
+  if(!lock.tryLock(3000))return {success:false,code:'LOCK_BUSY'};
+  try{
+    var props=PropertiesService.getScriptProperties(),key=reqKey_(reqId);
+    var prior=JSON.parse(props.getProperty(key)||'null');
+    if(prior&&prior.fingerprint!==fingerprint)return {success:false,code:'SHEET_WRITE_CONFLICT'};
+    if(prior&&prior.result)return prior.result;
+    if(Date.now()-started>REQ_TTL_MS)return {success:false,code:'SHEET_WRITE_CONFLICT'};
+    var sh=sheet_(CONFIG.SHEET_NAME), hdr=sh&&findHeader_(sh);
+    if(!hdr)return {success:false,code:'SHEET_COLUMNS_CHANGED'};
+    var m=hdr.map, start=m['처리일'], idCol=colBy_(hdr,REC_ID_COLS);
+    if(!start||!idCol||idCol<start||idCol-start>64)return {success:false,code:'SHEET_COLUMNS_CHANGED'};
+    var fields={
+      '처리일':p.date,'병원명':p.hosp,'CS 담당자':p.fse,'점검/AS':p.gubun,'대분류':p.cat,'유형':p.type,
+      '교체품':p.part,'교체비용':p.cost,'내용':p.detail,'HP_SN(IN)':p.hpIn,'__VER_IN':p.uVer,
+      'HP_SN(OUT)':p.hpOut,'__VER_OUT':p.wVer,'노즐 재사용':p.nozzleReuse,
+    };
+    var cellValues={};
+    Object.keys(fields).forEach(function(name){if(m[name])cellValues[m[name]]=fields[name];});
+    var checks=[['장비SN','장비 SN','장비 S/N','S/N(장비)'],['NS 충진 여부','NS충진여부','NS충진'],
+      ['NS 충진량','NS충진량'],['젯 분사 판단','젯분사 판단','젯 분사']];
+    var data=[p.sn,p.nsFill,p.nsAmt,p.jet];
+    checks.forEach(function(names,i){var col=colBy_(hdr,names);if(col)cellValues[col]=data[i];});
+    p.authUser=actor===p.fse?'':actor;
+    Object.keys(HANDOVER_FIELD_COLS).forEach(function(field){
+      var col=colBy_(hdr,HANDOVER_FIELD_COLS[field]);if(col)cellValues[col]=p[field];
+    });
+    cellValues[idCol]=reqId;
+    if(!m['병원명']||!m['내용']||!colBy_(hdr,checks[0])||
+       Object.keys(cellValues).some(function(col){return Number(col)<start||Number(col)>idCol;}))
+      return {success:false,code:'SHEET_COLUMNS_CHANGED'};
+    var row=prior?prior.row:lastDataRow_(sh,hdr,true)+1;
+    if(!Number.isSafeInteger(row)||row<=hdr.row)return {success:false,code:'SHEET_WRITE_CONFLICT'};
+    if(row>sh.getMaxRows())sh.insertRowAfter(sh.getMaxRows());
+    var range=sh.getRange(row,start,1,idCol-start+1), values=range.getValues()[0];
+    var savedId=String(values[idCol-start]||'');
+    if(savedId===reqId&&prior){
+      // The previous row write succeeded but the response or receipt was interrupted.
+      var previous={success:true,rowOnly:true,row:row,recordId:reqId,recordedAt:prior.recordedAt,warnings:checked.warnings};
+      props.setProperty(key,JSON.stringify({ts:Date.now(),row:row,fingerprint:fingerprint,result:previous}));
+      return previous;
+    }
+    if(savedId||values[0]||values[m['병원명']-start])return {success:false,code:'SHEET_WRITE_CONFLICT'};
+    var formulas=range.getFormulas()[0];
+    Object.keys(cellValues).forEach(function(col){values[col-start]=cellValues[col];formulas[col-start]='';});
+    var recordedAt=new Date().toISOString();
+    // Keep the row reservation so any ambiguous retry targets the same row.
+    props.setProperty(key,JSON.stringify({ts:Date.now(),row:row,fingerprint:fingerprint,recordedAt:recordedAt}));
+    range.setValues([values.map(function(value,i){return formulas[i]||safeCell_(value);})]);
+    SpreadsheetApp.flush();
+    var result={success:true,rowOnly:true,row:row,recordId:reqId,recordedAt:new Date().toISOString(),warnings:checked.warnings};
+    props.setProperty(key,JSON.stringify({ts:Date.now(),row:row,fingerprint:fingerprint,result:result}));
+    return result;
+  }finally{
+    lock.releaseLock();
+  }
+}
+
 /* ================= GET: 조회 ================= */
 function doGet(e){
   _readAllMemo = null;          /* 전역 변수는 실행 컨테이너 사이에 남을 수 있으므로 매 요청 초기화 */
@@ -1013,7 +1082,7 @@ function doGet(e){
          늦었다. 여기서 기록 대상 시트를 한 번 여는 것만으로 첫 실데이터 요청의 시트 지연이 사라진다. */
       var warmed = false;
       if(p.warm){ try{ ss_().getSheetByName(CONFIG.SHEET_NAME); warmed = true; }catch(_){} }
-      return json_({success:true, ver:'3.9.0', reviewSchema:2, documentRegistry:1, inspectionBatchLockMs:4000, inspectionBatchTiming:1, inspectionBatchQueueLookup:1,
+      return json_({success:true, ver:'3.9.0', reviewSchema:2, documentRegistry:1, inspectionBatchLockMs:4000, inspectionBatchTiming:1, inspectionBatchQueueLookup:1, inspectionRowOnly:1,
         inventorySchema:typeof INV_REPLACEMENT!=='undefined'?INV_REPLACEMENT.VERSION:0,
         warmed:warmed, pong:new Date().toISOString()});
     }

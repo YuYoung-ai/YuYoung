@@ -6,18 +6,19 @@ const id=/^[A-Za-z0-9_-]{8,90}$/;
 const providerFailure=code=>Object.assign(new Error(code),{code});
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 const gasWriteUrl='https://script.google.com/macros/s/AKfycbwhf3fnxQPSM4cDLVEls0gtGgVGIpNOP83gMiBn-7JZmWciIsAlxyf4cYmPRiA2Ct0/exec?inspectionBatch=1';
-function sheetPayload(recordId,fields){
+function sheetPayload(recordId,fields,rowOnly=false,createdAt){
   const ordered=Object.fromEntries(inspectionSheetFields.filter(k=>Object.hasOwn(fields,k)).map(k=>[k,fields[k]]));
   const {hospitalName:hosp,engineer:fse,...rest}=ordered;
+  if(rowOnly)return {...rest,hosp,fse,reqId:recordId,sheetMode:'row-only',publicationStartedAt:Date.parse(createdAt)};
   return {...rest,hosp,fse,nozzle:fields.nozzleReuse,snPhoto:'',photos:[],photoRequired:false,reqId:recordId};
 }
 const sourceVersion=async source=>(await hash(new TextEncoder().encode(JSON.stringify({
   ...Object.fromEntries(inspectionSourceFields.map(name=>[name,source[name]||''])),schemaVersion:2,
 })))).slice(0,24);
-export async function writeInspectionHandover(network,token,{recordId},fields,delegate){
-  const payload=sheetPayload(recordId,fields);
+export async function writeInspectionHandover(network,token,{recordId,rowOnly,createdAt},fields,delegate){
+  const payload=sheetPayload(recordId,fields,rowOnly,createdAt);
   const body=JSON.stringify(token?{...payload,token}:{...payload,publicationGrant:await delegate(payload)});
-  const signal=AbortSignal.timeout(90000);
+  const signal=AbortSignal.timeout(rowOnly?25000:90000);
   let r=await network(gasWriteUrl,{method:'POST',redirect:'manual',signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body});
   if([301,302,303].includes(r.status)){
     const redirect=new URL(r.headers.get('Location')||'',gasWriteUrl);
@@ -25,8 +26,11 @@ export async function writeInspectionHandover(network,token,{recordId},fields,de
     r=await network(redirect.href,{method:'GET',redirect:'manual',signal});
   }
   const data=r.ok?await r.json():null;
+  if(rowOnly&&['SHEET_WRITE_CONFLICT','SHEET_COLUMNS_CHANGED','INVALID_PUBLICATION','LOCK_BUSY'].includes(data?.code))
+    throw providerFailure(data.code);
   if(!data?.success||data.recordId!==recordId||!Number.isSafeInteger(data.row)||data.row<3)
     throw Object.assign(Error('시트 기록 응답을 확인하세요.'),{code:'SHEET_WRITE_PENDING'});
+  if(rowOnly&&data.rowOnly!==true)throw providerFailure('SHEET_MODE_UNAVAILABLE');
   const notice=[...(Array.isArray(data.warnings)?data.warnings:[]),data.inv?.pending||data.inv?.review?data.inv.msg:''].filter(Boolean).join(' · ').slice(0,600);
   return {recordId,sourceVersion:await sourceVersion(fields),notice,recordedAt:data.recordedAt};
 }
@@ -111,7 +115,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
           console.warn('inspection-owner-operation',{action:'sheetReceiptRecovery',code:error.code||'SHEET_RECOVERY_PENDING',stage:error.sourceStage});
           return null;
         }
-      }},{gasWrite:true});
+      }},{gasWrite:true,rowOnly:setting('SHEET_ROW_ONLY')==='true'});
   }
   const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
   async function progress(kv,job) {
@@ -119,7 +123,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
     const receipt=job.sheet||work?.receipt;
     return {success:true,state:job.state,accepted:!!job.queueKey,parallel:!!job.parallel,requestId:job.requestId,recordId:job.recordId,
       sheetDone:!!receipt,sheetRecordedAt:receipt?.recordedAt,driveSavedAt:job.driveSavedAt,commentAttachedAt:job.commentAttachedAt,
-      sheetError:work?.lastError,notice:receipt?.notice,lastError:job.lastError,...(job.state==='complete'?{pdf:job.pdf}:{})};
+      sheetError:work?.lastError,sheetTerminal:!!work?.terminal,notice:receipt?.notice,lastError:job.lastError,...(job.state==='complete'?{pdf:job.pdf}:{})};
   }
   async function handle(action,p){
     const who=await verify(String(p.token||''));

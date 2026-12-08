@@ -3038,7 +3038,7 @@ async function publishLinkedInspection(){
   const button=document.getElementById('generateBtn');if(button.disabled)return;
   button.disabled=true;
   try{
-    await import('./js/baz-inspection-owner.js?v=412');
+    await import('./js/baz-inspection-owner.js?v=413');
     const status=await BazWorkAPI.get('work_document_status',{requestId,recordId});check();
     if(!status.success||!status.sourceLinked||status.commentDeleted||status.source?.recordId!==recordId||
         !BazWorkFlow.sameInspectionIdentity(view,status.source))throw Error('기존 시트 기록과 접수 연결을 확인하세요.');
@@ -3165,7 +3165,7 @@ async function startOwnerPublication(){
   const clickedAt=performance.now();
   const run=async()=>{
     try{
-      await import('./js/baz-inspection-owner.js?v=412');
+      await import('./js/baz-inspection-owner.js?v=413');
       const publish=async()=>{
         const ui=ownerPublicationProgress();
         try{await combinedDeviceAction(()=>publishOwnerDevices(ui,clickedAt),true);}
@@ -3334,7 +3334,7 @@ window.BazInspectionQrBridge={
     const name=meta.filename;
     const signedRequest=combinedRequest||ref.requestId;
     if(signedRequest){
-      await import('./js/baz-inspection-owner.js?v=412');
+      await import('./js/baz-inspection-owner.js?v=413');
       await BazInspectionOwner.saveSigned(_storageIdentity,signedRequest,taskId,meta.id,blob,name);
       if(taskId===_currentTaskId){
         if(combinedFlow)await startOwnerPublication();

@@ -115,6 +115,8 @@
    return {finish:async()=>{
      delay=1000;
      while(result.state!=='complete'||result.parallel&&!result.sheetDone){
+       if(result.state==='complete'&&result.sheetTerminal)
+         throw Error('PDF 댓글을 첨부했습니다. 시트 기록은 저장 상태를 확인해 주세요.');
        if(Date.now()>deadline)throw Error('서버에서 발행을 확인 중입니다. 진행 상태는 같은 발행에 보관됩니다.');
        await sleep(delay);
        result=await send('work_inspection_progress');

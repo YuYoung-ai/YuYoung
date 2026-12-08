@@ -17,7 +17,7 @@ const checkGrant=vm.runInNewContext('(function(payload,e,actName){'+gas.slice(ga
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const request={id:'test_request',hospitalName:'합성 병원',visitAt:'2026-12-08',sn:'FIRST'};
 const bytes=Buffer.from('%PDF-fixture'),token='synthetic-login',folder='folder_fixture',file='file_fixture';
-let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached;
+let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached,rowOnly=false;
 const timestamps={};
 const route=createInspectionOwnerRoutes({
   verify:async t=>({...actor,ok:t===token}),getKv:async()=>kv,
@@ -27,7 +27,7 @@ const route=createInspectionOwnerRoutes({
     return {at,actor:who.name,uid:who.uid,signature:createHmac('sha256',secret).update(message).digest('base64url')};
   },
   env:k=>({INSPECTION_OWNER_OAUTH:'{"client_id":"fixture","client_secret":"fixture","refresh_token":"fixture"}',
-    INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true'})[k],
+    INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true',INSPECTION_SHEET_ROW_ONLY:String(rowOnly)})[k],
   getStore:async()=>({
     checkAccess:async()=>{},request:async()=>({value:request}),handle:async()=>({success:true,request,records:existing?[existing]:[]}),
     async linkSheetInspection(p,actor,read){assert.equal((await read()).recordId,recordId);calls.push('link');return {success:true};},
@@ -49,12 +49,16 @@ const route=createInspectionOwnerRoutes({
       }else assert.equal(p.token,token);assert.equal(p.hosp,request.hospitalName);assert.equal(p.sn,'SECOND');
       assert.ok(!('url' in p)&&!('base64' in p)&&!('action' in p));assert.equal(init.redirect,'manual');
       if(recordId)assert.equal(p.reqId,recordId);recordId=p.reqId;
+      if(rowOnly){
+        assert.equal(p.sheetMode,'row-only');
+        assert.ok(Number.isSafeInteger(p.publicationStartedAt)&&!('photos' in p)&&!('snPhoto' in p));
+      }
       return new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?test=1'}});
     }
     assert.equal(url,'https://script.googleusercontent.com/macros/echo?test=1');assert.equal(init.method,'GET');assert.equal(init.body,undefined);
     if(loseReply){loseReply=false;throw Error('lost reply');}
     if(waitForSheet)await waitForSheet;
-    return Response.json({success:true,recordId,row:3,recordedAt:timestamps.sheet,inv:{pending:true,msg:'재고 반영대기'}});
+    return Response.json({success:true,recordId,row:3,recordedAt:timestamps.sheet,rowOnly,inv:{pending:true,msg:'재고 반영대기'}});
   }
 });
 const payload={token,requestId:request.id,filename:'fixture.pdf',base64:bytes.toString('base64'),deviceSlot:1,
@@ -119,3 +123,20 @@ assert.equal(finished.sheetRecordedAt,timestamps.sheet);
 assert.equal(finished.recordId,begun.recordId);
 assert.equal((await route('work_inspection_begin',{...payload,sheetFields:{...payload.sheetFields,detail:'changed'}})).status,409);
 console.log('PASS: signed sheet starts before PDF upload; PDF comment finishes with sheet reply blocked; immutable ID and timing');
+
+rowOnly=true;
+waitForSheet=null;
+recordId=null;
+loseReply=true;
+calls.length=0;
+request.id='row_only_request';
+payload.requestId=request.id;
+payload.operationId='cfi_'+digest(JSON.stringify([request.id,request.visitAt,'SECOND']));
+const reserved=await (await route('work_inspection_begin',payload)).json();
+const firstSheet=await (await route('work_inspection_sheet',payload)).json();
+assert.equal(firstSheet.sheetDone,false);
+const confirmedSheet=await (await route('work_inspection_sheet',payload)).json();
+assert.equal(confirmedSheet.sheetDone,true);
+assert.equal(confirmedSheet.recordId,reserved.recordId);
+assert.deepEqual(calls,['gas','gas']);
+console.log('PASS: row-only publication retries its immutable write receipt and never reads Sheets or sends a PDF');
