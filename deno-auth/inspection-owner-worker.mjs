@@ -77,7 +77,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         if(!current?.value||current.value.deletedAt||current.value.purgedAt||!appendNotification)return {tx,notify:false};
         const r=current.value;
         return {tx:appendNotification(tx.check(current),{
-          schema:2,id:'sheet_'+job.sheetRecordId,kind:ok?'sheet_saved':'sheet_failed',
+          schema:2,id:(ok?'sheet_saved_':'sheet_failed_')+job.sheetRecordId,kind:ok?'sheet_saved':'sheet_failed',
           ...(ok?{audience:'all'}:{audience:'uid',recipientUid:job.actorId}),
           requestId:r.id,revision:r.revision,hospitalName:fields.hospitalName,visitAt:fields.date,gubun:fields.gubun,
           createdAt:new Date().toISOString(),
@@ -208,15 +208,33 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
     for await(const e of kv.list({start:['inspection-publication-due',0],end:['inspection-publication-due',Date.now()+1]},{limit:3}))due.push(e);
     if(!due.length&&!sheets.length)return;
     const [store,staff]=await Promise.all([getStore(kv),accounts(kv)]);
-    const processed=await Promise.allSettled([...sheets.map(async item=>{
-      const [,,requestId,op]=item.key;
-      const job=(await kv.get(['inspection-publication-v1',requestId,op])).value;
-      const actor=job&&staff.find(a=>a.uid===job.actorId);
-      if(!actor)return;
-      const target=await store.request(requestId).catch(()=>null);
-      if(!target?.value||target.value.deletedAt||target.value.status==='취소')return;
-      return publisher(kv,store,null,actor).runParallelSheet(job);
-    }),...due.map(async item=>{
+    async function writeSheets(){
+      const deadline=Date.now()+12000;
+      let notify=false;
+      for(const item of sheets){
+        if(Date.now()>deadline)break;
+        const [,,requestId,op]=item.key;
+        const job=(await kv.get(['inspection-publication-v1',requestId,op])).value;
+        const actor=job&&staff.find(a=>a.uid===job.actorId);
+        let target;
+        if(actor){
+          try{target=await store.request(requestId,true);}
+          catch(error){if(!error.deleted)continue;}
+        }
+        if(!actor||!target?.value||target.value.deletedAt||target.value.status==='취소'){
+          const state=await kv.get(['inspection-publication-sheet',requestId,op]);
+          if(!state.value){await kv.atomic().check(item,state).delete(item.key).commit();continue;}
+          if(state.value.leaseUntil>Date.now()||state.value.dueKey?.[1]!==item.key[1])continue;
+          const {dueKey,lease,leaseUntil,...rest}=state.value;
+          await kv.atomic().check(item,state).delete(item.key).set(state.key,{...rest,terminal:true,
+            lastError:actor?'PUBLICATION_TARGET':'ACCOUNT_INACTIVE'}).commit();
+          continue;
+        }
+        notify=await publisher(kv,store,null,actor).runParallelSheet(job)||notify;
+      }
+      return notify;
+    }
+    const processed=await Promise.allSettled([writeSheets(),...due.map(async item=>{
       const [, ,requestId,op]=item.key;
       const current=await kv.get(['inspection-publication-v1',requestId,op]),job=current.value;
       if (!job || job.state==='complete') {await kv.atomic().check(item,current).delete(item.key).commit();return;}

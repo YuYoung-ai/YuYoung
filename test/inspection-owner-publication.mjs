@@ -17,7 +17,7 @@ const checkGrant=vm.runInNewContext('(function(payload,e,actName){'+gas.slice(ga
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const request={id:'test_request',hospitalName:'합성 병원',visitAt:'2026-12-08',sn:'FIRST'};
 const bytes=Buffer.from('%PDF-fixture'),token='synthetic-login',folder='folder_fixture',file='file_fixture';
-let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached,rowOnly=false,independent=false;
+let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached,rowOnly=false,independent=false,failSheet=false;
 const timestamps={};
 const route=createInspectionOwnerRoutes({
   verify:async t=>({...actor,ok:t===token}),getKv:async()=>kv,
@@ -61,6 +61,7 @@ const route=createInspectionOwnerRoutes({
     }
     assert.equal(url,'https://script.googleusercontent.com/macros/echo?test=1');assert.equal(init.method,'GET');assert.equal(init.body,undefined);
     if(loseReply){loseReply=false;throw Error('lost reply');}
+    if(failSheet)return Response.json({success:false,code:'LOCK_BUSY'});
     if(waitForSheet)await waitForSheet;
     return Response.json({success:true,recordId,row:3,recordedAt:timestamps.sheet,rowOnly,inv:{pending:true,msg:'재고 반영대기'}});
   }
@@ -166,10 +167,26 @@ assert.deepEqual(calls,['reserve','pdf','local','comment']);
 assert.equal(await route.drain(),true);
 assert.equal(recordId,job.sheetRecordId);
 assert.equal(await route.drain(),undefined);
-const notification=(await kv.get(['test-inbox','sheet_'+job.sheetRecordId])).value;
+const notification=(await kv.get(['test-inbox','sheet_saved_'+job.sheetRecordId])).value;
 assert.equal(notification.kind,'sheet_saved');
 assert.equal(notification.audience,'all');
 assert.equal(notification.recipientUid,undefined);
 assert.equal(notification.requestId,request.id);
 assert.deepEqual(calls,['reserve','pdf','local','comment','gas']);
 console.log('PASS: distinct CS and Sheet records, PDF publication completes first, background Sheets work creates one broadcast notice');
+
+failSheet=true;
+recordId=null;
+request.id='transient_retry_request';
+await kv.set(['fixture-request',request.id],{...request,revision:1});
+payload.requestId=request.id;
+payload.operationId='cfi_'+digest(JSON.stringify([request.id,request.visitAt,'SECOND']));
+await route('work_inspection_begin',payload);
+for(let attempt=0;attempt<12;attempt++)await route('work_inspection_sheet',payload);
+const retry=(await kv.get(['inspection-publication-sheet',request.id,payload.operationId])).value;
+assert.equal(retry.attempts,12);
+assert.equal(retry.terminal,undefined);
+assert.equal(retry.fields.sn,'SECOND');
+assert.ok(retry.dueKey[1]>Date.now());
+assert.equal((await kv.get(['inspection-publication-sheet-writer'])).value,null);
+console.log('PASS: contention leaves its input and retry schedule intact beyond ten retries');

@@ -77,10 +77,13 @@ export function createInspectionPublication(kv, adapters, {now=Date.now,leaseMs=
   async function runParallelSheet(job) {
     if (!job.parallel || job.sheet) return;
     const key=['inspection-publication-sheet',job.requestId,job.operationId];
-    const entry=await kv.get(key), work=entry.value;
-    if(!work || work.receipt || work.terminal || work.leaseUntil>now()) return;
+    const writerKey=['inspection-publication-sheet-writer'];
+    const [entry,writer]=await Promise.all([kv.get(key),kv.get(writerKey)]),work=entry.value;
+    if(!work||work.receipt||work.terminal||work.leaseUntil>now()||writer.value?.leaseUntil>now())return;
     const lease=crypto.randomUUID();
-    if(!(await kv.atomic().check(entry).set(key,{...work,lease,leaseUntil:now()+(job.rowOnly?35000:110000),attempted:true}).commit()).ok)return;
+    const leaseUntil=now()+(job.rowOnly?35000:110000);
+    if(!(await kv.atomic().check(entry,writer).set(writerKey,{lease,leaseUntil})
+      .set(key,{...work,lease,leaseUntil,attempted:true}).commit()).ok)return;
     let receipt, error;
     const ids={recordId:job.sheetRecordId||job.recordId,requestId:job.requestId,createdAt:job.createdAt,actorName:job.actorName,rowOnly:job.rowOnly};
     try{
@@ -92,21 +95,20 @@ export function createInspectionPublication(kv, adapters, {now=Date.now,leaseMs=
       if(receipt?.recordId!==ids.recordId || !receipt.sourceVersion)
         throw fail('SHEET_RECEIPT_MISMATCH','같은 발행의 시트 저장 결과를 확인하지 못했습니다.');
     }catch(e){error=typeof e.code==='string'?e.code:'SHEET_WRITE_PENDING';}
-    const latest=await kv.get(key);
-    if(latest.value?.lease!==lease)return;
-    let tx=kv.atomic().check(latest).delete(work.dueKey);
+    const [latest,currentWriter]=await Promise.all([kv.get(key),kv.get(writerKey)]);
+    if(latest.value?.lease!==lease||currentWriter.value?.lease!==lease)return;
+    let tx=kv.atomic().check(latest,currentWriter).delete(writerKey).delete(work.dueKey);
     let notify=false;
     if(receipt && !error){
       const result={recordedAt:receipt.recordedAt||new Date(now()).toISOString(),notice:receipt.notice};
       tx.set(key,{receipt:result});
       if(job.sheetRecordId&&adapters.sheetNotice)({tx,notify}=await adapters.sheetNotice(tx,job,work.fields,true));
-    }else if(job.rowOnly&&(['SHEET_WRITE_CONFLICT','SHEET_COLUMNS_CHANGED','INVALID_PUBLICATION','SHEET_MODE_UNAVAILABLE'].includes(error)||
-      job.sheetRecordId&&(work.attempts||0)>=9)){
-      tx.set(key,{terminal:true,lastError:error});
+    }else if(job.rowOnly&&['SHEET_WRITE_CONFLICT','SHEET_COLUMNS_CHANGED','INVALID_PUBLICATION','SHEET_MODE_UNAVAILABLE'].includes(error)){
+      tx.set(key,{terminal:true,lastError:error,fields:work.fields,attempts:work.attempts});
       if(job.sheetRecordId&&adapters.sheetNotice)({tx,notify}=await adapters.sheetNotice(tx,job,work.fields,false));
     }else{
       const attempts=(work.attempts||0)+1;
-      const dueKey=['inspection-publication-sheet-due',now()+Math.min(60000,5000*attempts),job.requestId,job.operationId];
+      const dueKey=['inspection-publication-sheet-due',now()+Math.min(300000,5000*attempts),job.requestId,job.operationId];
       tx.set(key,{fields:work.fields,dueKey,attempts,attempted:true,lastError:error}).set(dueKey,true);
     }
     return (await tx.commit()).ok&&notify;
