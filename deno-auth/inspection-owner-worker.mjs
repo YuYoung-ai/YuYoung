@@ -1,7 +1,9 @@
 import {createWorkInspectionPublisher} from './work-inspection-publication.mjs';
 import {inspectionSourceFields} from './inspection-publication-google.mjs';
+import {createInspectionSourceReader} from './inspection-source-sheets.mjs';
 
 const id=/^[A-Za-z0-9_-]{8,90}$/;
+const providerFailure=code=>Object.assign(new Error(code),{code});
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 const gasWriteUrl='https://script.google.com/macros/s/AKfycbwhf3fnxQPSM4cDLVEls0gtGgVGIpNOP83gMiBn-7JZmWciIsAlxyf4cYmPRiA2Ct0/exec?inspectionBatch=1';
 export async function writeInspectionHandover(network,token,{recordId},fields){
@@ -12,7 +14,7 @@ export async function writeInspectionHandover(network,token,{recordId},fields){
   if([301,302,303].includes(r.status)){
     const redirect=new URL(r.headers.get('Location')||'',gasWriteUrl);
     if(redirect.origin!=='https://script.googleusercontent.com'||redirect.pathname!=='/macros/echo'||redirect.username||redirect.password)throw Error('Invalid sheet redirect');
-    r=await network(redirect.href,{method:'GET',redirect:'error',signal});
+    r=await network(redirect.href,{method:'GET',redirect:'manual',signal});
   }
   const data=r.ok?await r.json():null;
   if(!data?.success||data.recordId!==recordId||!Number.isSafeInteger(data.row)||data.row<3)
@@ -28,14 +30,15 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network})
   async function token(){
     if(access&&access.until>Date.now())return access.token;
     pending??=(async()=>{
-      const config=JSON.parse(setting('OWNER_OAUTH')||'{}');
-      if(!config.refresh_token||!config.client_id||!config.client_secret)throw new Error('OWNER_NOT_CONFIGURED');
-      const res=await network('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',
+      let config;
+      try{config=JSON.parse(setting('OWNER_OAUTH')||'{}');}catch{throw providerFailure('OWNER_CONFIG_FORMAT');}
+      if(!config.refresh_token||!config.client_id||!config.client_secret)throw providerFailure('OWNER_NOT_CONFIGURED');
+      const res=await network('https://oauth2.googleapis.com/token',{method:'POST',redirect:'manual',
         signal:AbortSignal.timeout(10000),body:new URLSearchParams({grant_type:'refresh_token',client_id:config.client_id,
-          client_secret:config.client_secret,refresh_token:config.refresh_token})});
-      if(!res.ok)throw new Error('OWNER_AUTH_REQUIRED');
+          client_secret:config.client_secret,refresh_token:config.refresh_token})}).catch(()=>{throw providerFailure('OWNER_TOKEN_NETWORK');});
+      if(!res.ok)throw providerFailure('OWNER_AUTH_REQUIRED_'+res.status);
       const data=await res.json();
-      if(typeof data.access_token!=='string'||!data.access_token)throw new Error('OWNER_AUTH_REQUIRED');
+      if(typeof data.access_token!=='string'||!data.access_token)throw providerFailure('OWNER_AUTH_REQUIRED');
       access={token:data.access_token,until:Date.now()+Math.max(0,Number(data.expires_in)-60)*1000};
       return access.token;
     })().finally(()=>{pending=null;});
@@ -46,10 +49,16 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network})
     if(!['https://sheets.googleapis.com','https://www.googleapis.com'].includes(u.origin)||u.username||u.password)throw Error('Invalid Google destination');
     const current=await token();
     const headers=new Headers(init.headers);headers.set('Authorization','Bearer '+current);
-    const r=await network(u.href,{...init,redirect:'error',headers});
+    const r=await network(u.href,{...init,redirect:'manual',headers}).catch(()=>{throw providerFailure('GOOGLE_REQUEST_NETWORK');});
     if(r.status===401&&access?.token===current)access=null;
     return r;
   };
+  const spreadsheetId=env('DASHBOARD_HANDOVER_SPREADSHEET_ID');
+  const readSheet=spreadsheetId&&createInspectionSourceReader({spreadsheetId,async readValues(url,{signal}={}){
+    const r=await request(url,{method:'GET',signal:signal||AbortSignal.timeout(12000)});
+    if(!r.ok)throw providerFailure('SHEET_READ_'+r.status);
+    return (await r.json()).values||[];
+  }});
   function publisher(kv,store,userToken){
     return createWorkInspectionPublisher(kv,{
       bridge:store.bridge,
@@ -70,11 +79,22 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network})
       async linkInspectionPublication(job,source,actor){
         const version=job.sheet.sourceVersion;
         return store.linkSheetInspection({requestId:job.requestId,recordId:job.recordId,operationId:'cfbind_'+job.recordId,
-          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>({...source,recordId:job.recordId,
+          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>job.sheet.source||({...source,recordId:job.recordId,
           version,bodyVersion:version,createdAt:job.createdAt,originalAuthor:job.actorName,publicationAuthority:true}));
       },
     },{folderId:setting('PDF_FOLDER_ID'),driveRequest:request,
-      ensureSheetRecord:(job,fields)=>writeInspectionHandover(network,userToken,job,fields)},{gasWrite:true});
+      ensureSheetRecord:(job,fields)=>writeInspectionHandover(network,userToken,job,fields),
+      async recoverSheetRecord(job,fields){
+        if(!readSheet)return null;
+        try{
+          const receipt=await readSheet({recordId:job.recordId,hospital:fields.hospitalName,date:fields.date,sn:fields.sn});
+          if(receipt?.recordId!==job.recordId||!receipt.version||!receipt.source?.createdAt)return null;
+          return {recordId:job.recordId,sourceVersion:receipt.version,source:receipt.source,recordedAt:receipt.source.createdAt};
+        }catch(error){
+          console.warn('inspection-owner-operation',{action:'sheetReceiptRecovery',code:error.code||'SHEET_RECOVERY_PENDING',stage:error.sourceStage});
+          return null;
+        }
+      }},{gasWrite:true});
   }
   const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
   async function handle(action,p){
@@ -93,9 +113,11 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network})
         if(!s.success||!s.sourceLinked||!s.commentAttached||s.commentDeleted||s.request?.id!==p.requestId||
             !id.test(pdf?.fileId||'')||!Number.isSafeInteger(pdf.bytes)||pdf.bytes<1||pdf.bytes>7*1024*1024)return reply({success:false},404);
         const file=await request('https://www.googleapis.com/drive/v3/files/'+pdf.fileId+'?alt=media',{method:'GET',signal:AbortSignal.timeout(30000)});
-        if(!file.ok||Number(file.headers.get('content-length')||0)>7*1024*1024)throw Error('DRIVE_ACCESS');
+        if(!file.ok)throw providerFailure('DRIVE_READ_'+file.status);
+        if(Number(file.headers.get('content-length')||0)>7*1024*1024)throw providerFailure('DRIVE_FILE_SIZE');
         const bytes=await file.arrayBuffer();
-        if(bytes.byteLength!==pdf.bytes||await hash(bytes)!==pdf.sha256)throw Error('DRIVE_FILE_CHANGED');
+        if(bytes.byteLength!==pdf.bytes)throw providerFailure('DRIVE_FILE_SIZE');
+        if(await hash(bytes)!==pdf.sha256)throw providerFailure('DRIVE_FILE_CHANGED');
         return new Response(bytes,{headers:{'Content-Type':'application/pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
       }
       if(!configured)return reply({success:false,code:'OWNER_SETUP_REQUIRED',error:'소유자 계정의 발행 연결을 확인하세요.'},503);
@@ -105,7 +127,12 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network})
       return reply({success:true,...result});
     }catch(e){
       console.warn('inspection-owner-operation',{action,code:e.code||'PROVIDER_PENDING'});
-      return reply({success:false,code:e.code||'PROVIDER_PENDING',error:'접수 및 소유자 계정의 저장 상태를 확인한 뒤 같은 작업으로 다시 시도하세요.'},e.code==='PUBLICATION_CHANGED'?409:503);
+      const messages={SHEET_WRITE_PENDING:'PDF는 보관했습니다. 같은 발행에서 시트 기록을 다시 확인해 주세요.',
+        PUBLICATION_BUSY:'같은 발행을 확인 중입니다. 잠시 뒤 이어서 진행해 주세요.',
+        EXISTING_RECORD:'같은 장비의 현장 기록이 있습니다. 기존 접수에서 첨부를 확인해 주세요.',
+        COMMENT_PENDING:'시트 기록과 PDF를 저장했습니다. 같은 발행에서 댓글 첨부를 다시 확인해 주세요.',
+        PUBLICATION_CHANGED:'발행을 시작할 때 보관한 입력과 PDF로 다시 시도해 주세요.'};
+      return reply({success:false,code:e.code||'PROVIDER_PENDING',error:messages[e.code]||'발행이 끝나지 않았습니다. 보관된 내용으로 다시 시도해 주세요.'},e.code==='PUBLICATION_CHANGED'?409:503);
     }
   }
   return handle;

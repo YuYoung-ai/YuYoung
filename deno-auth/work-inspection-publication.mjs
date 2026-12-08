@@ -11,7 +11,8 @@ const fail=(code,message)=>Object.assign(new Error(message),{code});
 // Authentication and request parsing belong to the Worker. This is the entry
 // point for its verified actor and binary PDF, not a signed GAS bridge verb.
 export function createWorkInspectionPublisher(kv,store,google,options){
-  const writers=google.ensureSheetRecord?{...createInspectionDriveWriter(google),ensureSheetRecord:google.ensureSheetRecord}:createInspectionGoogleWriters(google);
+  const writers=google.ensureSheetRecord?{...createInspectionDriveWriter(google),ensureSheetRecord:google.ensureSheetRecord,
+    recoverSheetRecord:google.recoverSheetRecord}:createInspectionGoogleWriters(google);
   const publisher=createInspectionPublication(kv,{
     ...writers,
     async linkSource(job,input){

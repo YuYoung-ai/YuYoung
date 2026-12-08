@@ -29,7 +29,7 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
       const [current, sequence] = await Promise.all([kv.get(key), gasWrite ? null : kv.get(sequenceKey)]);
       const { value } = current;
       if (value) {
-        if (value.actorId !== actorId) throw fail('PUBLICATION_OWNER', '발행을 시작한 계정으로 확인하세요.');
+        if (!gasWrite && value.actorId !== actorId) throw fail('PUBLICATION_OWNER', '발행을 시작한 계정으로 확인하세요.');
         if (value.inputHash !== inputHash || value.pdfHash !== pdfHash) {
           throw fail('PUBLICATION_CHANGED', '같은 발행 작업의 시트 입력과 PDF는 변경할 수 없습니다.');
         }
@@ -78,13 +78,26 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
     }
     async function saveSource(){
       if (!job.sheet) {
-        const sheet = await adapters.ensureSheetRecord({ recordId: job.recordId, requestId: job.requestId, sheetMarkerId: job.sheetMarkerId,
-          createdAt: job.createdAt, actorName: job.actorName, inputHash: job.inputHash },
-          input.sheetFields);
+        const ids={recordId:job.recordId,requestId:job.requestId,sheetMarkerId:job.sheetMarkerId,
+          createdAt:job.createdAt,actorName:job.actorName,inputHash:job.inputHash};
+        let sheet;
+        if(gasWrite){
+          if(job.sheetAttempted||entry.value.pdf)sheet=await adapters.recoverSheetRecord?.(ids,input.sheetFields);
+          if(!sheet&&!job.sheetAttempted)await checkpoint({sheetAttempted:true});
+        }
+        if(!sheet){
+          try{sheet=await adapters.ensureSheetRecord(ids,input.sheetFields);}
+          catch(error){
+            if(!gasWrite)throw error;
+            sheet=await adapters.recoverSheetRecord?.(ids,input.sheetFields);
+            if(!sheet)throw error;
+          }
+        }
         if (sheet?.recordId !== job.recordId || !sheet.sourceVersion) {
           throw fail('SHEET_RECEIPT_MISMATCH', '같은 기록의 시트 저장을 확인하지 못했습니다.');
         }
-        await checkpoint({ state: 'sheet_saved', sheet: { sourceVersion: sheet.sourceVersion,...(sheet.notice?{notice:sheet.notice}:{}) } },!gasWrite);
+        await checkpoint({ state: 'sheet_saved', sheet: { sourceVersion: sheet.sourceVersion,...(sheet.notice?{notice:sheet.notice}:{}),
+          ...(sheet.source?{source:sheet.source}:{}),...(sheet.recordedAt?{recordedAt:sheet.recordedAt}:{}) } },!gasWrite);
       }
       if (!job.sourceLinked) {
         await adapters.linkSource(job,input);
