@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createWorkStore} from '../deno-auth/work-store.ts';
-import {createWorkNotifications,notificationKey as k,NOTIFICATION_TYPES} from '../deno-auth/work-notifications.ts';
+import {appendNotification,createWorkNotifications,notificationKey as k,NOTIFICATION_TYPES} from '../deno-auth/work-notifications.ts';
 
 // Real Deno atomic operations, isolated KV; no Google/Push/production writes.
 const kv=await Deno.openKv(':memory:');
@@ -35,6 +35,15 @@ try{
  await store.bridge('documents',{documents:[{recordId:source.recordId,context:{hospitalName:'검증 병원',date:source.date,sn:'SN1'},requestId:created.request.id,pdf}]});await flush();
  assert.equal((await inbox(bob)).filter(x=>x.kind==='pdf').length,1);assert.equal((await inbox(alice)).filter(x=>x.kind==='pdf').length,0);assert.equal((await inbox(admin)).filter(x=>x.kind==='pdf').length,1);
  await store.bridge('documents',{documents:[{recordId:source.recordId,context:{hospitalName:'검증 병원',date:source.date,sn:'SN1'},requestId:created.request.id,pdf}]});await flush();assert.equal((await inbox(bob)).filter(x=>x.kind==='pdf').length,1,'PDF retry does not create another completion');
+ const sheetEvent={schema:2,requestId:created.request.id,hospitalName:'검증 병원',visitAt:source.date,createdAt:new Date(clock).toISOString()};
+ let batch=appendNotification(kv.atomic(),{...sheetEvent,id:'sheet_success_fixture',kind:'sheet_saved',audience:'all'});
+ batch=appendNotification(batch,{...sheetEvent,id:'sheet_failure_fixture',kind:'sheet_failed',audience:'uid',recipientUid:bob.uid});
+ assert.equal((await batch.commit()).ok,true);
+ await flush();await flush();
+ for(const a of accounts)assert.equal((await inbox(a)).filter(x=>x.kind==='sheet_saved').length,1);
+ assert.deepEqual(sent.filter(x=>x.kind==='sheet_saved').map(x=>x.recipient).sort(),accounts.map(x=>x.uid).sort());
+ assert.deepEqual(sent.filter(x=>x.kind==='sheet_failed').map(x=>x.recipient),[bob.uid]);
+ assert.ok(!(await inbox(admin)).some(x=>x.kind==='sheet_failed'));
  // A person can use several authorized Google logins.
  const secondLogin={...bob,uid:'g:'+'D'.repeat(43)};accounts.push(secondLogin);
  await store.ingestSources([{...source,recordId:'source_dual_login',createdAt:new Date(clock+50).toISOString()}]);await flush();

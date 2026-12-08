@@ -77,7 +77,8 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         if(!current?.value||current.value.deletedAt||current.value.purgedAt||!appendNotification)return {tx,notify:false};
         const r=current.value;
         return {tx:appendNotification(tx.check(current),{
-          schema:2,id:'sheet_'+job.sheetRecordId,kind:ok?'sheet_saved':'sheet_failed',audience:'uid',recipientUid:job.actorId,
+          schema:2,id:'sheet_'+job.sheetRecordId,kind:ok?'sheet_saved':'sheet_failed',
+          ...(ok?{audience:'all'}:{audience:'uid',recipientUid:job.actorId}),
           requestId:r.id,revision:r.revision,hospitalName:fields.hospitalName,visitAt:fields.date,gubun:fields.gubun,
           createdAt:new Date().toISOString(),
         }),notify:true};
