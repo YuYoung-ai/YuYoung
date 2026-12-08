@@ -290,7 +290,8 @@ export function createWorkStore(kv:any,options:Obj={}){
    if(!(await tx.commit()).ok)throw new Error('삭제 정리를 다시 시도합니다.');
   }
   for await(const e of kv.list({prefix:key('audit',r.id)}))if(e.value.kind!=='purge')if(!(await kv.atomic().check(e).delete(e.key).commit()).ok)throw new Error('삭제 이력 정리를 다시 시도합니다.');
-  for(const table of ['operation','change','outbox'])for await(const e of kv.list({prefix:key(table)})){
+  for(const table of ['operation','change','outbox'])for await(const e of typeof kv.purgeRelated==='function'
+   ?await kv.purgeRelated(key(table),r.id):kv.list({prefix:key(table)})){
    const target=table==='operation'?e.value.response?.request:e.value.request;
    if(target?.id!==r.id||target.purgedAt)continue;
    const clean=table==='operation'?{...e.value,response:{success:false,deleted:true,purged:true,current:r,error:'영구 삭제된 접수입니다. 복원할 수 없습니다.'}}:table==='change'?{seq:e.value.seq,request:r}:{id:e.value.id,seq:e.value.seq,actor:e.value.actor,at:e.value.at,kind:'purge',request:r,response:{success:true,request:r}};
@@ -308,8 +309,13 @@ export function createWorkStore(kv:any,options:Obj={}){
    const now=new Date().toISOString(),marker={id:r.id,hospitalId:r.hospitalId,revision:r.revision+1,deletedAt:r.deletedAt,purgedAt:now,purgedBy:who.name,updatedAt:now};
    return {kind:'purge',request:marker,checks:[original],response:{success:true,request:marker,purged:true}};
   });
-  if(output.success)try{await cleanupPurge(output.request);}catch{output.cleanupPending=true;}
+  if(output.success&&typeof kv.purgeRelated!=='function')try{await cleanupPurge(output.request);}catch{output.cleanupPending=true;}
   return output;
+ }
+ async function drainPurgeCleanup(){
+  for(const r of await values(['purgeCleanup'],{limit:2})){
+   try{await cleanupPurge(r);}catch{console.warn('work_purge_cleanup_pending');}
+  }
  }
  async function detail(p:Obj){
   const e=await request(p.id,true),r=e.value;
@@ -866,6 +872,6 @@ export function createWorkStore(kv:any,options:Obj={}){
  }
  // Resolve through the committed result links, never by hospital name alone.
  async function notificationSources(requestId:string){return [...new Set((await history(requestId)).filter(h=>h.kind==='result'&&!h.deletedAt&&h.source?.origin!=='flow').map(h=>h.source?.recordId).filter(Boolean))];}
- return {handle,status,bridge,manifest,ingestSources,sources,request,handoverTarget,processPendingMatches,notificationSources,hospitalReferences,checkAccess:access,prepareIndexes:indexes.prepare,queryIndexReady:indexes.ready,NS};
+ return {handle,status,bridge,manifest,ingestSources,sources,request,handoverTarget,processPendingMatches,notificationSources,hospitalReferences,checkAccess:access,prepareIndexes:indexes.prepare,queryIndexReady:indexes.ready,drainPurgeCleanup,NS};
 }
 

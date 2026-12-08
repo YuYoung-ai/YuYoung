@@ -23,7 +23,33 @@ const readerEnd=code.indexOf('return { createInspectionSourceReader,',readerStar
 if(readerStart<0||readerEnd<0)throw Error('Source reader baseline missing');
 code=code.slice(0,readerStart)+reader.replace(/^import [^\n]+\n/gm,'').replace(/^export /gm,'')+'\n'+code.slice(readerEnd);
 replace('  }, async background(phase) {','  }, async background(phase) {\n    if(phase==="inspectionPublication")return ownerRoutes.drain();');
-replace('var phases = ["indexes",','var phases = ["inspectionPublication","indexes",');
+replace('var phases = ["indexes",','var phases = ["inspectionPublication","purgeCleanup","indexes",');
+replace('    if (phase === "indexes") return indexes.prepare(1);',
+  '    if (phase === "purgeCleanup") return drainPurgeCleanup();\n    if (phase === "indexes") return indexes.prepare(1);');
+replace('    for (const table of ["operation", "change", "outbox"]) for await (const e of kv.list({ prefix: key7(table) })) {',
+  '    for (const table of ["operation", "change", "outbox"]) for (const e of await kv.purgeRelated(key7(table),r.id)) {');
+const purgeCleanupStart='    if (output.success) try {\n      await cleanupPurge(output.request);\n    } catch {\n      output.cleanupPending = true;\n    }\n    return output;\n  }\n  __name(purge, "purge");';
+replace(purgeCleanupStart,`    return output;
+  }
+  __name(purge, "purge");
+  async function drainPurgeCleanup(){
+    for (const r of await values(["purgeCleanup"], { limit: 2 })) {
+      try { await cleanupPurge(r); } catch { console.warn("work_purge_cleanup_pending"); }
+    }
+  }`);
+const getManyMethod='  async getMany(keys) {\n    if (!Array.isArray(keys) || keys.length > 10)';
+replace(getManyMethod,`  async purgeRelated(key,requestId) {
+    const prefix=keyHex(key);
+    const response="(SELECT json_extract(f.value, '$[1]') FROM json_each(kv_entries.value, '$[1]') f WHERE json_extract(f.value, '$[0]')='response')";
+    const container=key[1]==="operation"?response:"kv_entries.value";
+    const sql="SELECT key_json,value,version FROM kv_entries WHERE k>? AND k<? AND (expires IS NULL OR expires>?) "+
+      "AND EXISTS (SELECT 1 FROM json_each("+container+", '$[1]') r, "+
+      "json_each(CASE WHEN json_type(r.value, '$[1][1]')='array' THEN json_extract(r.value, '$[1][1]') ELSE '[]' END) f "+
+      "WHERE json_extract(r.value, '$[0]')='request' AND json_extract(f.value, '$[0]')='id' AND json_extract(f.value, '$[1][1]')=?) ORDER BY k";
+    const {results}=await this.db.prepare(sql).bind(prefix,prefixEnd(prefix),this.now(),requestId).all();
+    return results.map(r=>({key:unpack(r.key_json),value:unpack(r.value),versionstamp:r.version}));
+  }
+`+getManyMethod);
 const app='function createApplication(runtime) {';
 const wake='      const customerPush = result.headers.get(customerPushHeader);';
 replace(wake,`      if(result.ok && result.headers.get('X-Inspection-Accepted')==='1' && ctx?.waitUntil)
@@ -34,7 +60,10 @@ replace('var live_worker_default = {',`async function runInspectionBackground(en
 }
 var live_worker_default = {`);
 replace('  scheduled(_event, env, ctx) {\n    ctx.waitUntil(dispatchCycle(env));',`  scheduled(event, env, ctx) {
-    ctx.waitUntil(event.cron==="*/1 * * * *"?runInspectionBackground(env):dispatchCycle(env));`);
+    if(event.cron==="*/1 * * * *"){
+      ctx.waitUntil(runInspectionBackground(env));
+      if(env.CUTOVER_STATE==="live")ctx.waitUntil(app(env).background("purgeCleanup"));
+    }else ctx.waitUntil(dispatchCycle(env));`);
 replace('cached.value?.schema === 3 && cached.value?.revision','cached.value?.schema === 4 && cached.value?.revision');
 replace('schema: 3, requestId: id2, revision: r.value.revision, attachment:', 'schema: 4, requestId: id2, revision: r.value.revision, attachment:');
 replace('historyId: h.id, attachment: { kind: a.kind, url: a.url,','historyId: h.id, attachment: { sourceRecordId:h.sourceRecordId,access:a.access,uploadId:a.uploadId,kind: a.kind, url: a.url,');

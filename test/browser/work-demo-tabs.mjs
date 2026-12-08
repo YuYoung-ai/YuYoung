@@ -25,9 +25,11 @@ const requests=[
  receipt('demo_live','demo-space'),
  receipt('demo_review','demo-joined',{status:'결과확인',handoverReviewCount:1}),
  receipt('clinic_trash','clinic',{deletedAt:stamp}),
+ receipt('clinic_trash_two','clinic',{deletedAt:stamp}),
  receipt('demo_trash','demo-joined',{deletedAt:stamp})
 ];
 let qrEnabled=false,lastWrite=null;
+const purges=[];
 const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'});
 try{
  const context=await browser.newContext({viewport:{width:1440,height:980},serviceWorkers:'block'});
@@ -50,6 +52,21 @@ try{
    if(p.action==='notification_config')return json({admin:true,engineer:'테스트 엔지니어'});
    if(p.action==='work_bootstrap')return json({requests,hospitals,engineers:['테스트 엔지니어'],updatedAt:stamp});
    if(p.action==='work_detail')return json({request:requests.find(r=>r.id===p.id),requests:[],history:[],logs:[],updatedAt:stamp});
+   if(p.action==='work_purge'){
+    const previous=purges.find(x=>x.requestId===p.requestId);
+    purges.push(p);
+    const request=requests.find(r=>r.id===p.requestId);
+    assert.equal(p.confirmPermanentDelete,true);
+    if(previous){
+     assert.equal(previous.operationId,p.operationId);
+     return json({request});
+    }
+    assert.equal(p.baseRevision,request.revision);
+    request.purgedAt=stamp;
+    request.revision++;
+    if(purges.length===1)return route.abort('failed');
+    return json({request});
+   }
    if(p.action==='work_status'){
     lastWrite=p;
     const request=requests.find(r=>r.id===p.requestId);
@@ -128,7 +145,15 @@ try{
  assert.match(await page.locator('#lifecycle-list').textContent(),/데모장비 2호/);
  await page.locator('#cancel-lifecycle').click();
  await service.click();
- assert.deepEqual(await rows(),['clinic_trash']);
+ assert.deepEqual(await rows(),['clinic_trash','clinic_trash_two']);
+ await page.locator('#empty-trash').click();
+ await page.locator('#lifecycle-dialog[open]').waitFor();
+ await page.locator('#purge-confirm').check();
+ await page.locator('#confirm-lifecycle').click();
+ await page.locator('#lifecycle-dialog').waitFor({state:'hidden'});
+ assert.deepEqual(await rows(),[]);
+ assert.equal(purges.length,3,'same operation retried once before continuing to the second record');
+ assert.equal(new Set(purges.map(x=>x.requestId)).size,2);
  await page.locator('#trash-toggle').click();
  await demo.click();
  await page.locator('#new').click();

@@ -1219,6 +1219,7 @@
   $('restore-selected').onclick=function(){openLifecycle('restore',shownRequests.filter(function(r){return checkedRequests.has(r.id);}));};
   $('empty-trash').onclick=async function(){
     if(busy||syncing||bulkWorking||pending||window.BazAuth.cachedLevel()<3)return;
+    if(rosterLoading){notify('일정 동기화가 끝난 뒤 휴지통을 비워 주세요.');return;}
     var view=equipmentView;
     await sync();if($('sync-state').dataset.state!=='done'||view!==equipmentView||state.filter!=='trash')return;
     openLifecycle('purge',state.requests.filter(function(r){return r.deletedAt&&!r.purgedAt&&inEquipmentView(r);}));
@@ -1326,6 +1327,10 @@
       for(var i=0;i<plan.items.length;i++){
         var r=plan.items[i];$('lifecycle-progress').textContent=(i+1)+' / '+plan.items.length+'건 처리 중…';
         var data=await write('work_'+plan.action,{requestId:r.id,baseRevision:r.revision,acknowledgeDuplicates:ack,confirmPermanentDelete:plan.action==='purge'},'bulk-'+plan.action);
+        if(!data&&plan.action==='purge'&&pending?.action==='work_purge'&&pending.payload.requestId===r.id){
+          $('lifecycle-progress').textContent=(i+1)+' / '+plan.items.length+'건 · 같은 삭제 요청의 결과 확인 중…';
+          data=await sendPending();
+        }
         if(data&&data.success){completed++;checkedRequests.delete(r.id);}
         else {errors.push(r.hospitalName+' · '+(data?data.error:'저장 결과 확인 필요'));if(!data)break;}
       }
