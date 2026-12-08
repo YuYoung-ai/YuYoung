@@ -121,3 +121,16 @@ const unavailable = await inspectionSourceReply(context, verify, () => {throw ne
 assert.equal(unavailable.status, 502);
 assert.equal((await unavailable.json()).retryable, true);
 console.log('PASS: GAS source/receipt parity, changed data and PDF revision, row movement, identity, allowlisted reads and access control');
+
+grid=[[],headers,previous,[],[...row]];
+const confirmed=grid[4];
+const fp='7'.repeat(24);
+confirmed[18]=JSON.stringify({recordId:context.recordId,operationFingerprint:fp,committed:false});
+await assert.rejects(readSource(context,{publicationFingerprint:fp}),{code:'SHEET_UNCONFIRMED'});
+const headerOnly=[...headers];headerOnly[19]='';headerOnly[20]='';grid[1]=headerOnly;
+const meta={recordId:context.recordId,operationFingerprint:fp,committed:true,createdAt:'2026-12-07T00:00:00Z',snapshot:{recordId:context.recordId,version:edited.version}};
+confirmed[18]=JSON.stringify(meta);
+const recovered=await readSource(context,{publicationFingerprint:fp});
+assert.equal(recovered.version,edited.version);
+await assert.rejects(readSource(context,{publicationFingerprint:'8'.repeat(24)}),{code:'SHEET_UNCONFIRMED'});
+console.log('PASS: committed row only, original fingerprint, no legacy PDF columns needed');

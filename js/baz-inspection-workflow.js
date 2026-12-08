@@ -81,7 +81,7 @@
    button('중단된 전송 복구',async function(){try{if(!inspectionIsCurrent(viewContext))return;if(!await restorePendingPdf()&&inspectionIsCurrent(viewContext))showToast('현재 작업에 맞는 미완료 전송이 없습니다.');}catch(e){if(inspectionIsCurrent(viewContext))showToast(e.message);}});
    if(reference?.recordId)button('저장된 PDF·댓글 복구',function(){if(!inspectionIsCurrent(viewContext))return;document.getElementById('doneOverlay').classList.add('show');pdfPublisher.recover(viewContext);});
    if(uploadedPdfDocument){
-    var url=new URL(uploadedPdfDocument.url);if(url.origin==='https://drive.google.com'&&/^\/file\/d\/[A-Za-z0-9_-]+\/view$/.test(url.pathname)){var a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='저장된 내역서 열기';actions.prepend(a);}
+    var url=new URL(uploadedPdfDocument.url);if(url.origin==='https://drive.google.com'&&/^\/file\/d\/[A-Za-z0-9_-]+\/view$/.test(url.pathname)){var a=document.createElement('a');a.href=(uploadedPdfDocument.access==='request'||String(uploadedPdfDocument.uploadId||'').startsWith('cfi_'))&&reference?.requestId?'inspection-pdf.html?'+new URLSearchParams({request:reference.requestId,record:reference.recordId}):url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='저장된 내역서 열기';actions.prepend(a);}
     if(reference?.recordId)button('저장·댓글 연결 확인',function(){if(!inspectionIsCurrent(viewContext))return;document.getElementById('doneOverlay').classList.add('show');pdfPublisher.resume({success:true,recordId:reference.recordId,pdf:uploadedPdfDocument},viewContext);});
    }
   }
@@ -96,9 +96,8 @@
     var status=await api.get('work_document_status',{requestId:target.requestId,recordId:target.recordId});if(!status.success||status.request?.id!==target.requestId||status.source?.recordId!==target.recordId)throw new Error(status.error||'접수와 원본 연결 정보가 다릅니다.');
     if(BazAuth.name()!==account)throw new Error('로그인 계정이 변경되었습니다.');
     const source=status.source,reference={recordId:source.recordId,requestId:target.requestId};
-    const receipt=await pdfPublisher.source({recordId:source.recordId,hospital:source.sourceHospitalName||source.hospitalName,date:source.date,sn:source.sn});
-    const formSource=receipt?.source||source;
-    const sourceReference=receipt?BazInspectionSession.sourceReference(reference,receipt,source,flow):{...reference,sourceSnapshot:source,sourcePdfRevision:source.pdf?.revision||0};
+    const formSource=source;
+    const sourceReference={...reference,sourceSnapshot:source,sourcePdfRevision:source.pdf?.revision||0};
     async function apply(){
      var existing=loadTasks().filter(function(t){return t.data?.handover?.recordId===target.recordId&&(!t.data.handover.requestId||t.data.handover.requestId===target.requestId);}).sort(function(a,b){return b.updatedAt-a.updatedAt;})[0];
      if(existing){if(!await openTask(existing.id))throw new Error('현재 작업을 보관하지 못했습니다.');handoverReference=existing.data.handover?.deliveryReceipt?{...handoverReference,requestId:target.requestId}:{...handoverReference,...sourceReference};if(!String(existing.data?.basic?.receiver||'').trim()&&status.request.sales)document.getElementById('receiver').value=status.request.sales;else fillInspectionSales(status.request.sales);if(!await saveCurrentTask())throw new Error('초안 저장에 실패했습니다.');message.textContent='이 현장 기록의 기존 내역서를 이어서 열었습니다. 작성 중인 내용·사진·서명을 유지하며 비어 있는 영업 담당자는 접수·병원 DB에서 보완합니다.';}

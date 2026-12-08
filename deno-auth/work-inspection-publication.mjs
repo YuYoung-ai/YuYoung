@@ -15,6 +15,7 @@ export function createWorkInspectionPublisher(kv,store,google,options){
     recoverSheetRecord:google.recoverSheetRecord}:createInspectionGoogleWriters(google);
   const publisher=createInspectionPublication(kv,{
     ...writers,
+    background:options?.gasWrite===true,
     async linkSource(job,input){
       const linked=await store.linkInspectionPublication(job,input.source,{...input.actor,name:job.actorName});
       if(!linked?.success)throw fail(linked?.code||'PUBLICATION_TARGET',linked?.error||'기존 접수의 현장 기록 연결을 확인해 주세요.');
@@ -30,7 +31,7 @@ export function createWorkInspectionPublisher(kv,store,google,options){
       return complete;
     },
   },options);
-  async function publish({requestId,operationId,filename,sheetFields,pdfBytes,deviceSlot},actor){
+  async function publish({requestId,operationId,filename,sheetFields,pdfBytes,deviceSlot,acceptOnly=false,existingRecordId},actor){
     if(!actor?.uid||typeof actor.name!=='string'||!actor.name.trim()||actor.name.length>80){
       throw fail('PUBLICATION_AUTH','로그인 계정을 확인하세요.');
     }
@@ -51,12 +52,20 @@ export function createWorkInspectionPublisher(kv,store,google,options){
         /[\u0000-\u001f/\\]/.test(safeName)||!/\.pdf$/i.test(safeName))throw fail('INVALID_PUBLICATION','PDF 파일을 확인하세요.');
     writers.validateSheetColumns?.(fields);
     const source={...Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]])),schemaVersion:2};
-    await store.validateInspectionPublication(requestId,source,actor,deviceSlot,operationId);
+    const existingSheet=await store.validateInspectionPublication(requestId,source,actor,deviceSlot,operationId,existingRecordId);
     const [inputHash,pdfHash]=await Promise.all([
       inspectionSha256(encoder.encode(JSON.stringify({fields,filename:safeName}))),inspectionSha256(pdfBytes),
     ]);
     return publisher.run({requestId,operationId,actorId:actor.uid,actorName:actor.name,actor,filename:safeName,
-      sheetFields:fields,source,pdfBytes,inputHash,pdfHash});
+      sheetFields:fields,source,pdfBytes,inputHash,pdfHash,deviceSlot,acceptOnly,existingSheet});
   }
-  return {publish,cleanupSheetMarkers:publisher.cleanupSheetMarkers};
+  async function resume(job,actor){
+    if (!job.pdf || !job.submission || job.actorId!==actor.uid) throw fail('INVALID_PUBLICATION','발행 작업을 확인하세요.');
+    const fields=job.submission.fields,slot=job.submission.slot;
+    const source={...Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]||''])),schemaVersion:2};
+    await store.validateInspectionPublication(job.requestId,source,actor,slot,job.operationId);
+    return publisher.run({requestId:job.requestId,operationId:job.operationId,actorId:job.actorId,actorName:job.actorName,
+      actor,source,sheetFields:fields,inputHash:job.inputHash,pdfHash:job.pdfHash});
+  }
+  return {publish,resume,cleanupSheetMarkers:publisher.cleanupSheetMarkers};
 }

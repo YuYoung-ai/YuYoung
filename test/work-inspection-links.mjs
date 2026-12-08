@@ -45,7 +45,7 @@ await result('result-2',{gubun:'A/S',cost:'0',sn:'B'});
 await kv.set(['hospitalwork-v2','request','r1'],{...request,revision:14});
 assert.equal((await read()).items[0].payment,'free','explicit zero cost is distinct from a blank cost');
 await kv.set(['hospitalwork-v2','inspectionLinks','r1'],{requestId:'r1',revision:14,attachment:null});
-assert.equal((await read()).items[0].schema,3,'legacy projection is refreshed even at the same request revision');
+assert.equal((await read()).items[0].schema,4,'legacy projection is refreshed even at the same request revision');
 await kv.set(['hospitalwork-v2','request','r1'],{...request,revision:4,purgedAt:'now'});
 assert.equal((await read()).items[0].attachment,null,'purged receipt cannot expose previously cached link');
 assert.equal((await store.handle({action:'work_inspection_links',requestIds:['r1']},{name:'outsider',level:0})).success,false);

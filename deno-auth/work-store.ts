@@ -449,7 +449,9 @@ export function createWorkStore(kv:any,options:Obj={}){
  async function documentStatus(p:Obj){
   const r=(await request(p.requestId)).value;
   if(!p.recordId){
-   const records=(await history(r.id)).filter(h=>h.kind==='result'&&h.source?.origin!=='flow').map(h=>({recordId:h.source.recordId,sn:h.source.sn||'',date:h.source.date||'',hasPdf:!!h.source.pdf}));
+   const entries=await history(r.id);
+   const attached=new Set(entries.filter(h=>!h.deletedAt&&h.kind==='comment'&&h.attachment?.kind==='inspection_pdf').map(h=>h.sourceRecordId));
+   const records=entries.filter(h=>!h.deletedAt&&h.kind==='result'&&h.source?.origin!=='flow').map(h=>({recordId:h.source.recordId,sn:h.source.sn||'',date:h.source.date||'',hasPdf:attached.has(h.source.recordId)}));
    if(records.length>100)throw new Error('연결된 현장 기록이 많습니다. 처리 이력에서 해당 장비를 선택하세요.');
    return {success:true,request:r,records};
   }

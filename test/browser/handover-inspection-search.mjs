@@ -38,7 +38,7 @@ try{
    if(p.action==='work_document_status')return json({success:true,request:requests.find(r=>r.id===p.requestId),records:attached?[{recordId:'already_linked_fixture'}]:[]});
    if(p.action==='work_detail')return json({success:true,request:requests.find(r=>r.id===p.id),history:[],logs:[],requests:[]});
    if(p.action==='work_inspection_links')return json({success:true,items:requests.filter(r=>p.requestIds.includes(r.id)).map(r=>({
-    requestId:r.id,revision:r.revision,schema:3,attachment:attached&&r.id===requests[0].id?
+    requestId:r.id,revision:r.revision,schema:4,attachment:attached&&r.id===requests[0].id?
      {fileId:'test_pdf',url:'https://drive.google.com/file/d/test_pdf/view',filename:'test.pdf',sha256:'a'.repeat(64),revision:1}:null
    }))});
    return json({success:true,engineer:'담당자',roster:[]});

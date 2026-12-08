@@ -125,6 +125,16 @@ async function receiptForRow(headers, cells, context) {
       source.createdAt = saved.createdAt || '';
     } catch { /* Older records can lack original save metadata. */ }
   }
+  if (context.publicationFingerprint) {
+    let meta;
+    try { meta=JSON.parse(original); } catch {}
+    if (!meta?.committed || meta.recordId!==recordId || meta.operationFingerprint!==context.publicationFingerprint ||
+        meta.snapshot?.recordId!==recordId || meta.snapshot?.version!==source.version) {
+      throw new InspectionSourceError('SHEET_UNCONFIRMED','시트 원본의 확정 정보를 확인 중입니다.',503,true);
+    }
+    source.recordId=recordId;
+    return {recordId,source,version:source.version};
+  }
   const pdf = storedPdf(read(pdfInfo));
   if (pdf) source.pdf = pdf;
   source.recordId = recordId;
@@ -147,7 +157,7 @@ async function receiptForRow(headers, cells, context) {
 export function createInspectionSourceReader({ spreadsheetId, readValues }) {
   const headersUrl = sourceUrl(spreadsheetId, headerRange);
   if (!readValues || !headersUrl) return null;
-  return async (context, { coherent = false } = {}) => {
+  return async (context, { coherent = false,publicationFingerprint } = {}) => {
     const { recordId, hospital, date, sn = '' } = context;
     if (typeof recordId !== 'string' || !recordPattern.test(recordId) || typeof hospital !== 'string' || !hospital.trim() ||
         typeof date !== 'string' || !normalizeDate(date) || typeof sn !== 'string') {
@@ -165,7 +175,7 @@ export function createInspectionSourceReader({ spreadsheetId, readValues }) {
       });
       const headers = (top[headerIndex] || []).map(value => String(value ?? '').trim());
       const idIndex = headers.indexOf(label(headers.filter(Boolean), recordLabels));
-      if (idIndex < 0 || !label(headers.filter(Boolean), [pdfLink]) || !label(headers.filter(Boolean), [pdfInfo])) {
+      if (idIndex < 0 || (!publicationFingerprint && (!label(headers.filter(Boolean), [pdfLink]) || !label(headers.filter(Boolean), [pdfInfo])))) {
         throw new InspectionSourceError('SOURCE_INVALID', 'Handover 기록 ID 또는 PDF 열을 확인하세요.', 409);
       }
       return {headerIndex, headers, idIndex};
@@ -185,7 +195,7 @@ export function createInspectionSourceReader({ spreadsheetId, readValues }) {
       const {headerIndex, headers, idIndex} = findHeader(rows);
       const matches = rows.slice(headerIndex + 1).filter(cells => String(cells[idIndex] ?? '').toLowerCase() === recordId.toLowerCase());
       requireUnique(matches);
-      return receiptForRow(headers, matches[0], {recordId, hospital, date, sn});
+      return receiptForRow(headers, matches[0], {recordId, hospital, date, sn,publicationFingerprint});
     }
     for (let attempt = 0; attempt < 2; attempt++) {
       // Read the current production layout in parallel. Use the actual header
@@ -205,7 +215,7 @@ export function createInspectionSourceReader({ spreadsheetId, readValues }) {
       requireUnique(matches);
       const [{ row, id }] = matches;
       const [cells] = await read(row + ':' + row, 'record-row');
-      if (String(cells?.[idIndex] ?? '') === id) return receiptForRow(headers, cells, { recordId, hospital, date, sn });
+      if (String(cells?.[idIndex] ?? '') === id) return receiptForRow(headers, cells, { recordId, hospital, date, sn,publicationFingerprint });
     }
     throw new InspectionSourceError('SOURCE_BUSY', 'Handover 행이 이동 중입니다. 원본을 다시 확인하고 있습니다.', 503, true);
   };

@@ -553,7 +553,22 @@ function doPost(e){
         : {success:false,error:'hospital_work_gas.gs 추가 및 웹앱 새 버전 배포가 필요합니다.'});
     }
     if(actName !== 'menu_save' && actName !== 'weeklyauto_save'){
-      var denied = requireWrite_(payload);
+      var publicationActor = '';
+    if (payload.publicationGrant) {
+      var grant = payload.publicationGrant;
+      delete payload.publicationGrant;
+      if (actName || payload.token || !e.parameter || e.parameter.inspectionBatch !== '1' || !/^[a-f0-9-]{36}$/.test(payload.reqId || '') || !Number.isSafeInteger(grant.at) || Math.abs(Date.now()-grant.at)>120000 || !grant.actor || typeof grant.actor !== 'string' || !/^g:[A-Za-z0-9_-]{43}$/.test(grant.uid || '')) return json_({success:false,error:'Invalid publication grant'});
+      var secret = bazTokenConf_().secret;
+      if (!secret) return json_({success:false,error:'Publication signing unavailable'});
+      var message = 'handover-publication-v1\n'+JSON.stringify([grant.at,grant.actor,grant.uid,payload]);
+      var signature = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(message,secret,Utilities.Charset.UTF_8)).replace(/=+$/,'');
+      var diff=0, supplied=String(grant.signature||'');
+      if(supplied.length!==signature.length)return json_({success:false,error:'Invalid publication signature'});
+      for(var i=0;i<signature.length;i++)diff|=signature.charCodeAt(i)^supplied.charCodeAt(i);
+      if(diff)return json_({success:false,error:'Invalid publication signature'});
+      publicationActor=grant.actor;
+    }
+    var denied = publicationActor ? null : requireWrite_(payload);
       if(denied) return json_(denied);
     }
 
@@ -754,7 +769,7 @@ function doPost(e){
     var row = lastDataRow_(sh, hdr) + 1;
     if(row > sh.getMaxRows()) sh.insertRowAfter(sh.getMaxRows());
     writeSheet = sh; writeRow = row;
-    if(isHandover&&typeof hwKvMode_==='function'&&hwKvMode_())hwKvPrepareField_(reqId,row);
+    if(isHandover&&!publicationActor&&typeof hwKvMode_==='function'&&hwKvMode_())hwKvPrepareField_(reqId,row);
 
     written = [];   /* 롤백 대상 열 */
     function put_(col, value){
@@ -803,7 +818,7 @@ function doPost(e){
 
     /* [v3.1] 화면에는 있는데 시트에 저장되지 않던 필드들 —
        열이 있으면 저장하고, 없으면 warnings 로 알린다(프런트가 '저장됨'이라 하지 않게). */
-    var authUser = authName_(payload && payload.token);
+    var authUser = publicationActor || authName_(payload && payload.token);
     if(isHandover){var originalCol=colBy_(hdr,['원본 저장 정보']);if(!originalCol){originalCol=sh.getLastColumn()+1;if(typeof sh.getMaxColumns==='function'&&originalCol>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),originalCol-sh.getMaxColumns());sh.getRange(hdr.row,originalCol).setValue('원본 저장 정보');}put_(originalCol,JSON.stringify({recordId:reqId,createdAt:new Date().toISOString(),createdBy:authUser||P.fse,operationFingerprint:requestFingerprint}));}
     var extras = {
       eqKind:P.eqKind, verUI:P.verUI, verHP:P.verHP, nozzleDate:P.nozzleDate,
@@ -905,7 +920,7 @@ function doPost(e){
                fseMismatch: !!(authUser && authUser !== P.fse), authUser: authUser,
                inv:inv, msg:msg, error:''};
     // 원본 저장 성공과 자동 연결 성공은 분리한다. 보조 작업 실패로 원본을 재저장하지 않는다.
-    if(isHandover && typeof hospitalWorkHandoverSaved_==='function'){
+    if(isHandover && !publicationActor && typeof hospitalWorkHandoverSaved_==='function'){
       if(batchTiming)phaseStarted=Date.now();
       try{
         var savedSource=batchTiming&&committedMeta?Object.assign({},committedMeta.snapshot,{

@@ -1106,7 +1106,7 @@
       var previous=state.detail.history.find(function(h){return h.kind==='result'&&h.source.recordId===data.source.recordId;});state.resultExisting=previous||null;
       var draft=read(scope+'_result_'+state.detail.request.id);
       $('result-memo').value=draft&&draft.recordId===data.source.recordId?draft.memo:previous?previous.memo||'':'';
-      $('source-preview').innerHTML='<strong>선택한 현장 결과</strong>'+resultFields(data.source)+(data.source.pdf&&window.BazWorkComments?window.BazWorkComments.renderPdf(data.source.pdf):'')+(previous?'<details><summary>이전에 등록한 원본과 비교</summary>'+resultFields(previous.source)+'</details>':'')+'<p class="hint">결과 등록 시 이 기록의 저장된 PDF·Drive 링크도 댓글 첨부를 확인합니다. 고객센터 접수 담당자와 예정 방문 일시는 유지됩니다.</p>';
+      $('source-preview').innerHTML='<strong>선택한 현장 결과</strong>'+resultFields(data.source)+(data.source.pdf&&window.BazWorkComments?window.BazWorkComments.renderPdf(data.source.pdf,requestId,data.source.recordId):'')+(previous?'<details><summary>이전에 등록한 원본과 비교</summary>'+resultFields(previous.source)+'</details>':'')+'<p class="hint">결과 등록 시 이 기록의 저장된 PDF·Drive 링크도 댓글 첨부를 확인합니다. 고객센터 접수 담당자와 예정 방문 일시는 유지됩니다.</p>';
       $('source-preview').hidden=false;resultStatus('선택 확인 완료 · '+data.source.date+' · '+(data.source.engineer||'처리자 미기록')+' · 결과 등록을 누르면 적용됩니다.',false);
       var r=state.detail.request,warnings=[];
       if(r.engineer&&r.engineer!==data.source.engineer)warnings.push('배정 엔지니어와 실제 처리자가 다릅니다.');

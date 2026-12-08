@@ -400,6 +400,10 @@
   if(root.addEventListener)root.addEventListener('pageshow',resume);
   if(root.addEventListener)root.addEventListener('online',resume);
   return {
+   async previousJob(context){
+     const token=options.token();const job=outbox&&await outbox.find(await ownerKey(token),context);
+     checkAccount(token);return job;
+   },
    retry:retryCurrent,
    batchResult(taskId){
     if(current?.context.taskId!==taskId||!current.context.batchDevice)return null;

@@ -14,7 +14,7 @@ export function createInspectionLinks(kv:any){
    const r=await kv.get(key('request',id));
    if(!r.value||r.value.purgedAt)return {requestId:id,revision:r.value?.revision||0,attachment:null};
    const cached=await kv.get(key('inspectionLinks',id));
-   if(cached.value?.schema===3&&cached.value?.revision===r.value.revision)return cached.value;
+   if(cached.value?.schema===4&&cached.value?.revision===r.value.revision)return cached.value;
    let latest:Obj|null=null;
    const results:Obj[]=[];
    for await(const entry of kv.list({prefix:key('history',id)})){
@@ -22,7 +22,7 @@ export function createInspectionLinks(kv:any){
     if(!h.deletedAt&&h.kind==='result'&&h.source)results.push(h);
     if(h.deletedAt||h.kind!=='comment'||a?.kind!=='inspection_pdf'||!/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?resourcekey=[A-Za-z0-9_-]+)?$/.test(String(a.url||'')))continue;
     const at=String(h.updatedAt||h.createdAt||'');
-    if(!latest||at>latest.at||at===latest.at&&String(h.id)>latest.historyId)latest={at,historyId:h.id,attachment:{kind:a.kind,url:a.url,filename:a.filename||'',uploadedAt:a.uploadedAt||''}};
+    if(!latest||at>latest.at||at===latest.at&&String(h.id)>latest.historyId)latest={at,historyId:h.id,attachment:{sourceRecordId:h.sourceRecordId,access:a.access,uploadId:a.uploadId,kind:a.kind,url:a.url,filename:a.filename||'',uploadedAt:a.uploadedAt||''}};
    }
    // A linked official result supersedes an imported copy of the same device/day.
    const current=results.filter(h=>h.source.origin!=='flow'||!h.source.sn||!results.some(other=>other.source.origin!=='flow'&&other.source.sn===h.source.sn&&other.source.date===h.source.date));
@@ -34,7 +34,7 @@ export function createInspectionLinks(kv:any){
    }));
    const payments=[...new Set(resultItems.map(item=>item.payment))];
    const payment=payments.length===1?payments[0]:payments.length?'mixed':'unknown';
-   const value={schema:3,requestId:id,revision:r.value.revision,attachment:latest?.attachment||null,treatment,payment,resultItems};
+   const value={schema:4,requestId:id,revision:r.value.revision,attachment:latest?.attachment||null,treatment,payment,resultItems};
    if((await kv.atomic().check(r,cached).set(key('inspectionLinks',id),value,{expireIn:7*86400000}).commit()).ok)return value;
   }
   throw new Error('내역서가 변경되었습니다. 다시 확인해 주세요.');

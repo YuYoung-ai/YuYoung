@@ -2,24 +2,29 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createInspectionOwnerRoutes} from '../deno-auth/inspection-owner-worker.mjs';
 
-const data=new Map(),calls=[];
-const kv={
-  async get(key){const item=data.get(JSON.stringify(key));return {key,value:item?.value,versionstamp:item?.stamp??null};},
-  atomic(){
-    const checks=[],writes=[];
-    return {check(...items){checks.push(...items);return this;},set(key,value){writes.push([key,value]);return this;},async commit(){
-      if(checks.some(x=>(data.get(JSON.stringify(x.key))?.stamp??null)!==x.versionstamp))return {ok:false};
-      for(const [key,value] of writes){const k=JSON.stringify(key);data.set(k,{value:structuredClone(value),stamp:(data.get(k)?.stamp||0)+1});}
-      return {ok:true};
-    }};
-  }
-};
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createHmac} from 'node:crypto';
+const fixture=fs.readFileSync(new URL('./work-kv.mjs',import.meta.url),'utf8');
+const Kv=vm.runInNewContext(fixture.slice(fixture.indexOf('class Kv{'),fixture.indexOf('\nconst kv='))+'\nKv;', {structuredClone});
+const kv=new Kv(),calls=[];
+const actor={ok:true,uid:'g:'+'a'.repeat(43),name:'테스트',level:2};
+const secret='fixture-only';
+const gas=fs.readFileSync(new URL('../handover_gas.gs',import.meta.url),'utf8');
+const checkGrant=vm.runInNewContext('(function(payload,e,actName){'+gas.slice(gas.indexOf("var publicationActor = ''"),gas.indexOf('if(denied) return json_(denied);'))+'return publicationActor;})',{
+ Date,Number,bazTokenConf_:()=>({secret}),json_:x=>x,requireWrite_:()=>({success:false}),Utilities:{Charset:{UTF_8:'utf8'},
+ computeHmacSha256Signature:(message,key)=>createHmac('sha256',key).update(message).digest(),base64EncodeWebSafe:x=>x.toString('base64url')}});
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const request={id:'test_request',hospitalName:'합성 병원',visitAt:'2026-12-08',sn:'FIRST'};
 const bytes=Buffer.from('%PDF-fixture'),token='synthetic-login',folder='folder_fixture',file='file_fixture';
 let loseReply=true,recordId,existing=null;
 const route=createInspectionOwnerRoutes({
-  verify:async t=>({ok:t===token,uid:'fixture',level:2,name:'테스트'}),getKv:async()=>kv,
+  verify:async t=>({...actor,ok:t===token}),getKv:async()=>kv,
+  accounts:async()=>[actor],
+  signPublication:async(payload,who)=>{
+    const at=Date.now(),message='handover-publication-v1\n'+JSON.stringify([at,who.name,who.uid,payload]);
+    return {at,actor:who.name,uid:who.uid,signature:createHmac('sha256',secret).update(message).digest('base64url')};
+  },
   env:k=>({INSPECTION_OWNER_OAUTH:'{"client_id":"fixture","client_secret":"fixture","refresh_token":"fixture"}',
     INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true'})[k],
   getStore:async()=>({
@@ -34,7 +39,13 @@ const route=createInspectionOwnerRoutes({
     if(url.includes('/upload/drive/')){calls.push('pdf');return Response.json({id:file,parents:[folder],mimeType:'application/pdf',size:bytes.length,sha256Checksum:digest(bytes)});}
     if(url.startsWith('https://script.google.com/macros/s/')){
       calls.push('gas');const p=JSON.parse(init.body);
-      assert.equal(p.token,token);assert.equal(p.hosp,request.hospitalName);assert.equal(p.sn,'SECOND');
+      if(p.publicationGrant){
+        const e={parameter:{inspectionBatch:'1'}};
+        assert.equal(checkGrant({...p,sn:'changed'},e,'').success,false);
+        assert.equal(checkGrant({...p},e,'photo_add').success,false);
+        assert.equal(checkGrant({...p,publicationGrant:{...p.publicationGrant,at:0}},e,'').success,false);
+        assert.equal(checkGrant({...p},e,''),actor.name);
+      }else assert.equal(p.token,token);assert.equal(p.hosp,request.hospitalName);assert.equal(p.sn,'SECOND');
       assert.ok(!('url' in p)&&!('base64' in p)&&!('action' in p));assert.equal(init.redirect,'manual');
       if(recordId)assert.equal(p.reqId,recordId);recordId=p.reqId;
       return new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?test=1'}});
@@ -56,5 +67,24 @@ existing={date:request.visitAt,sn:'SECOND',recordId};
 assert.equal((await send(payload)).status,200);assert.equal(calls.length,6);
 existing.recordId='different_record';
 assert.equal((await (await send(payload)).json()).code,'EXISTING_RECORD');assert.equal(calls.length,6);
-assert.ok(!JSON.stringify([...data]).includes(token));
+assert.ok(!JSON.stringify([...kv.data]).includes(token));
 console.log('PASS: PDF first, one immutable sheet record across lost ACK, no GAS lookup or second upload, attached comment and inventory notice');
+
+existing=null;
+calls.length=0;
+recordId=null;
+request.id='second_request';
+payload.requestId=request.id;
+payload.operationId='cfi_'+digest(JSON.stringify([request.id,request.visitAt,'SECOND']));
+const accepted=await route('work_inspection_accept',payload);
+assert.equal(accepted.headers.get('X-Inspection-Accepted'),'1');
+assert.equal((await accepted.json()).state,'drive_saved');
+assert.deepEqual(calls,['reserve','pdf']);
+assert.ok(!JSON.stringify([...kv.data]).includes(token));
+await route.drain();
+await route.drain();
+const stored=(await kv.get(['inspection-publication-v1',request.id,payload.operationId])).value;
+assert.equal(stored.state,'complete');
+assert.equal(stored.submission,undefined);
+assert.deepEqual(calls,['reserve','pdf','gas','link','comment']);
+console.log('PASS: browser closed after acceptance, signed sheet write validated by GAS code, one PDF and one comment');

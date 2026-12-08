@@ -326,7 +326,7 @@
   .task-actions .ta-cloud-tag{flex:1.2;justify-content:center;padding:8px 4px;}
   .task-cloud-note{font-size:11.5px;color:var(--text-muted);text-align:center;padding:4px 0 8px;}
 </style>
-<script src="auth.js?v=251"></script><link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=407"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-work-cache.js"></script><script src="js/baz-inspection-relink.js?v=396"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-inspection-workflow.js?v=352"></script>
+<script src="auth.js?v=251"></script><link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=407"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-work-cache.js"></script><script src="js/baz-inspection-relink.js?v=396"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-inspection-workflow.js?v=411"></script>
 <style>.inspection-relink .work-flow-records button[aria-pressed=true]{outline:2px solid var(--teal);outline-offset:1px;font-weight:700}#pdfOpenLink[hidden],#pdfUploadRetry[hidden]{display:none!important}#pdfUploadStatus{font-size:13px;line-height:1.65;white-space:pre-wrap}#pdfOpenLink{display:inline-block;margin:5px 0 12px;color:#1b5da8;font-weight:700}#pdfUploadRetry{margin:5px 0 12px;padding:10px 15px;border:1px solid #c9d7e5;border-radius:9px;cursor:pointer}</style>
 <link rel="stylesheet" href="css/baz-theme.css?v=307">
 <link rel="stylesheet" href="css/baz-dark-inspection.css?v=295">
@@ -534,7 +534,7 @@
           <option value="simplified">간소화 양식 — 예정일·담당자·서명 제외</option>
         </select>
         <p class="pdf-format-hint" id="pdfFormatHint">기본 양식은 CS 담당자 이름과 서명이 필요합니다.</p>
-        <p class="pdf-format-hint">PDF 생성 시 Drive에 자동 저장하고 Handover에 연결합니다. 링크를 받은 사람이 열 수 있습니다. 최대 7MB.</p>
+        <p class="pdf-format-hint">접수에서 발행한 PDF는 해당 접수를 열람할 수 있는 사용자가 댓글에서 열 수 있습니다. 최대 7MB.</p>
       </div>
     </div>
 
@@ -651,7 +651,7 @@
 
 <script src="js/baz-perf.js?v=401"></script><script src="js/baz-inspection-media.js?v=302"></script><script src="js/baz-inspection-pdf.js?v=401"></script><script src="js/baz-inspection-share.js"></script>
 <script src="js/baz-browser-storage.js?v=342"></script><script src="js/baz-inspection-repository.js?v=352"></script><script src="js/baz-inspection-storage-ui.js?v=342"></script>
-<script src="js/baz-inspection-outbox.js?v=342"></script><script src="js/baz-inspection-upload.js?v=407"></script>
+<script src="js/baz-inspection-outbox.js?v=342"></script><script src="js/baz-inspection-upload.js?v=411"></script>
 <script src="js/baz-inspection-hospitals.js?v=360"></script><script src="js/baz-autocomplete.js?v=257"></script>
 <script src="js/baz-handover-parts.js?v=385"></script>
 
@@ -1813,7 +1813,7 @@ async function storeInspectionPdf(saved,context){
   if(context.batchDevice)task.status='completed';
   if(!await saveTask(task))throw new Error('PDF는 저장되었지만 기기의 작업 보관 공간이 부족합니다. 저장된 PDF를 확인하고 다시 시도하세요.');
   if(cloudConfigured()&&!combinedDeviceBusy)cloudSyncTask(task,{silent:true});
-  if(inspectionIsCurrent(context)){handoverReference={...task?.data?.handover,recordId:saved.recordId,requestId:context.requestId||'',identity,sourceBasis:context.sourceBasis,sourcePdfRevision:saved.pdf.revision};uploadedPdfDocument=saved.pdf;if(window.BazInspectionFlow)window.BazInspectionFlow.refresh(handoverReference);}
+  if(inspectionIsCurrent(context)){handoverReference={...task?.data?.handover,recordId:saved.recordId,requestId:context.requestId||'',identity,sourceBasis:context.sourceBasis,sourcePdfRevision:saved.pdf.revision};uploadedPdfDocument={...saved.pdf,commentAttached:true};if(window.BazInspectionFlow)window.BazInspectionFlow.refresh(handoverReference);}
   refreshCombinedDevices();
 }
 let combinedFlow=null,combinedRequestData=null,combinedDevicePanel=null,combinedDeviceBusy=false;
@@ -1877,7 +1877,7 @@ function combinedDeviceInfo(slot){
   const active=slot===combinedActiveSlot;
   const pdf=task?.data?.pdfDocument;
   const ref=task?.data?.handover;
-  const complete=!!(pdf?.url&&ref?.recordId&&ref.requestId===combinedRequest&&(entry?.id===ref.recordId||pdf.access==='request'));
+  const complete=!!(pdf?.url&&ref?.recordId&&ref.requestId===combinedRequest&&pdf.commentAttached===true);
   return {index:slot,sn:(active?v('serialNo'):task?.serial)||entry?.payload?.sn||'',complete,
     progress:combinedProgress.get(id)||(entry?.pdfStarted?'PDF 확인 대기':entry?.linkedVersion?'시트 기록·접수 연결 완료 · PDF 대기':entry?.state==='confirmed'?'시트 기록 완료':entry?'시트 확인 대기':''),
     pdfUrl:complete&&pdf.access==='request'?'inspection-pdf.html?'+new URLSearchParams({request:combinedRequest,record:ref.recordId}):
@@ -2202,7 +2202,7 @@ function publishCombinedDevices(){
 function combinedPublishLock(){return 'baz-inspection:'+draftRepository.owner+':'+combinedRequest;}
 
 function resumeCombinedBatch(){
-  if(inspectionPhase==='ready'&&combinedFlow?.slots().length>1&&combinedFlow.batchActive()&&navigator.onLine&&!document.hidden){
+  if(inspectionPhase==='ready'&&combinedFlow&&combinedFlow.batchActive()&&navigator.onLine&&!document.hidden){
     clearTimeout(combinedReconnectTimer);
     if(combinedBatchRequest){
       combinedResumeRequested=true;
@@ -2870,7 +2870,11 @@ async function renderInspectionPdf(arg,deliveryStarted){
   pdfGenerationStatus('현재 내용을 고정했습니다. PDF 생성 중…');
   const totalDone=window.BazPerf.start('pdf_total');_pdfBusy=true;
   let stage='준비';
-  async function step(label,metric,run,details){stage=label;showLoading(label+' 중…');await new Promise(r=>setTimeout(r,0));const end=window.BazPerf.start(metric);let result;try{result=await run();return result;}finally{end(result&&details?details(result):undefined);}}
+  function renderProgress(message){
+    if(opts.ownerCapture)pdfGenerationStatus(message);
+    showLoading(message);
+  }
+  async function step(label,metric,run,details){stage=label;renderProgress(label+' 중…');await new Promise(r=>setTimeout(r,0));const end=window.BazPerf.start(metric);let result;try{result=await run();return result;}finally{end(result&&details?details(result):undefined);}}
   showLoading(blank?'수기 양식 생성 중...':(preview?'미리보기 생성 중...':'PDF 생성 중...'));
   await new Promise(r=>setTimeout(r,50));
 
@@ -2902,7 +2906,7 @@ async function renderInspectionPdf(arg,deliveryStarted){
       qrSlots=window.BazInspectionQr.placements(position,Math.round(SHEET_WIDTH*PDF_SCALE));
       return pages;
     });
-    const generated=await step('사진·최종 파일 생성','pdf_assemble',()=>window.BazInspectionPdf.assemble(mainPages,photoSnapshot,{logo:_logoDataUrl,docNo,genAt,footers:addPdfFooters,progress:showLoading}),r=>({count:photoSnapshot.length,bytes:r.blob.size,pass:r.passes}));
+    const generated=await step('사진·최종 파일 생성','pdf_assemble',()=>window.BazInspectionPdf.assemble(mainPages,photoSnapshot,{logo:_logoDataUrl,docNo,genAt,footers:addPdfFooters,progress:renderProgress}),r=>({count:photoSnapshot.length,bytes:r.blob.size,pass:r.passes}));
     // Keep only final bytes, releasing the large jsPDF image buffers.
     generated.pdf=null;
     if(opts.ownerCapture){hideLoading();return {blob:generated.blob,filename};}
@@ -2969,7 +2973,8 @@ async function renderInspectionPdf(arg,deliveryStarted){
       return true;
     }
   }catch(e){
-    if(opts.batchPreparation||opts.ownerCapture)throw e;
+    if(opts.ownerCapture)throw new Error(stage+' 실패 · '+e.message,{cause:e});
+    if(opts.batchPreparation)throw e;
     hideLoading();
     const linked=e.code==='PDF_BODY_TIMEOUT'&&combinedFlow?.entry(taskId)?.linkedVersion;
     pdfGenerationStatus(linked?'시트 기록·접수 연결 완료 · PDF 발행 재시도\n현재 입력을 유지했습니다.':stage+' 실패: '+e.message+'\n현재 입력을 유지했습니다. 다시 생성할 수 있습니다.');
@@ -2980,8 +2985,48 @@ async function renderInspectionPdf(arg,deliveryStarted){
 }
 let _lastPreviewUrl=null;
 
+async function publicationFile(requestId,taskId,draft,existingRecordId){
+  if(customerQrDocument){
+    if(!await BazInspectionQrBridge.beforeGenerate())throw Error('서명이 변경되었습니다. 서명 상태를 확인하세요.');
+    const signed=await BazInspectionOwner.signedFile(_storageIdentity,requestId,taskId,customerQrDocument.id);
+    if(signed?.blob)return signed;
+  }
+  const old=await pdfPublisher.previousJob({taskId,recordId:existingRecordId,requestId});
+  if(old?.uploadAttempted||old?.saved)throw Error('기존 PDF 전송의 수신 여부가 불명확합니다. 같은 파일의 저장 결과를 확인하세요.');
+  if(old?.blob && old.context?.taskId===taskId && (!existingRecordId||old.context.recordId===existingRecordId)
+      && BazWorkFlow.sameInspectionIdentity({hospital:v('hospital'),date:v('inspectDate'),sn:v('serialNo')},old.context))return old;
+  if(customerQrDocument)throw Error('이 기기에 서명 원본이 없습니다. 고객 서명 PDF를 복원해야 합니다.');
+  return renderInspectionPdf({ownerCapture:true,batchDraft:draft,batchDevice:(combinedFlow?.slots().length||0)>1});
+}
+
+async function publishLinkedInspection(){
+  const {requestId,recordId}=handoverReference,taskId=_currentTaskId,view=inspectionContext();
+  const check=()=>{checkStorageAccount();if(!inspectionIsCurrent(view))throw Error('현재 작성 중인 기록이 변경됐습니다.');};
+  const button=document.getElementById('generateBtn');if(button.disabled)return;
+  button.disabled=true;
+  try{
+    await import('./js/baz-inspection-owner.js?v=411');
+    const status=await BazWorkAPI.get('work_document_status',{requestId,recordId});check();
+    if(!status.success||!status.sourceLinked||status.commentDeleted||status.source?.recordId!==recordId||
+        !BazWorkFlow.sameInspectionIdentity(view,status.source))throw Error('기존 시트 기록과 접수 연결을 확인하세요.');
+    if(status.pdfStored){
+      const done=status.commentAttached?status:await BazWorkAPI.post('work_document_retry',{requestId,recordId,sha256:status.source.pdf.sha256});
+      check();if(!done.commentAttached||done.source?.pdf?.sha256!==status.source.pdf.sha256)throw Error('기존 파일의 댓글 첨부를 확인할 수 없습니다.');
+    }else{
+      const fields={};
+      for(const k of ['date','hospitalName','engineer','sn','gubun','cat','type','part','cost','detail','result','remark','nozzleReuse','nsFill','nsAmt','jet'])fields[k]=String(status.source[k]??'');
+      const accepted=await BazInspectionOwner.publish({owner:_storageIdentity,requestId,taskId,existingRecordId:recordId,deviceSlot:1,fields,check,progress:pdfGenerationStatus,
+        capture:()=>publicationFile(requestId,taskId,null,recordId)});
+      pdfGenerationStatus('서버가 접수했습니다. PDF 댓글을 첨부하고 있습니다.');
+      const saved=await accepted.finish();if(saved.recordId!==recordId)throw Error('기존 기록 ID가 변경됐습니다.');
+    }
+    openPublishedRequest(requestId);
+  }catch(e){pdfGenerationStatus(e.message);showToast(e.message);}
+  finally{button.disabled=false;}
+}
 async function publishOwnerDevices(){
-  const devices=[],serials=new Set(),notices=[];
+  const devices=[],serials=new Set(),notices=[],submissions=[];
+  const clickedAt=performance.now();
   for(const slot of combinedFlow.slots()){
     if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
     const taskId=_currentTaskId;
@@ -2993,17 +3038,25 @@ async function publishOwnerDevices(){
     if(pending){
       if(!BazWorkFlow.sameInspectionIdentity({hospital:v('hospital'),date:v('inspectDate'),sn:sn[0]},pending.fields))
         throw Error('이 장비의 발행을 시작할 때 보관한 병원·처리일·S/N을 확인하세요.');
-      devices.push({slot,taskId,fields:pending.fields});
+      devices.push({slot,taskId,fields:pending.fields,existingRecordId:pending.existingRecordId});
       continue;
     }
     const prior=combinedFlow.entry(taskId);
+    let existingRecordId,original;
     if(prior){
-      const status=await combinedFlow.pdfStatus({recordId:prior.id,hospital:v('hospital'),date:v('inspectDate'),sn:sn[0]}).catch(()=>null);
-      if(status?.sourceLinked&&status.pdfStored&&status.commentAttached&&!status.commentDeleted)continue;
-      const link=document.getElementById('combinedFallback');
-      link.href=BazWorkFlow.url('inspection.html',combinedRequest,prior.id);
-      link.hidden=false;
-      throw Error('저장된 현장 기록이 있습니다. ‘기존 내역서에서 이어쓰기’에서 PDF를 확인하세요.');
+      const status=await combinedFlow.pdfStatus({recordId:prior.id,hospital:v('hospital'),date:v('inspectDate'),sn:sn[0]});
+      if(!status.sourceLinked||status.commentDeleted)throw Error('기존 현장 기록의 접수 연결 또는 삭제 이력을 확인하세요.');
+      if(status.pdfStored){
+        const saved=status.commentAttached?status:await BazWorkAPI.post('work_document_retry',{requestId:combinedRequest,recordId:prior.id,sha256:status.source.pdf.sha256});
+        if(!saved.success||!saved.commentAttached||saved.source?.pdf?.sha256!==status.source.pdf.sha256)throw Error('기존 PDF의 댓글 첨부 상태를 확인하세요.');
+        handoverReference={requestId:combinedRequest,recordId:prior.id,identity:{hospital:v('hospital'),date:v('inspectDate'),sn:sn[0]}};
+        uploadedPdfDocument={...saved.source.pdf,commentAttached:true};
+        await saveCurrentTask({status:'inspection_completed'});
+        continue;
+      }
+      if(prior.pdfAttempted||prior.uploadId)throw Error('이전 전송의 수신 결과가 불명확합니다. 기록을 중복 생성하지 않도록 보관된 원본을 확인하세요.');
+      existingRecordId=prior.id;
+      original=status.source;
     }
     fillInspectionSales();fillInspectionSubscription();
     if(!validate({simplified:pdfFormat()==='simplified'}))throw Error('장비의 필수 입력을 확인하세요.');
@@ -3013,22 +3066,35 @@ async function publishOwnerDevices(){
     const fields={date:p.date,hospitalName:p.hosp,engineer:p.fse};
     for(const k of ['sn','gubun','cat','type','part','cost','detail','result','remark','nozzleReuse','nsFill','nsAmt','jet','hpIn','hpOut','uVer','wVer','eqKind','verUI','verHP','nozzleDate','code'])fields[k]=p[k]||'';
     if(!await saveCurrentTask())throw Error('장비 초안을 기기에 보관하지 못했습니다.');
-    devices.push({slot,taskId,fields,draft});
+    if(original){
+      for(const k of Object.keys(fields))if(Object.hasOwn(original,k))fields[k]=String(original[k]??'');
+    }
+    devices.push({slot,taskId,fields,draft,existingRecordId});
   }
-  for(const {slot,taskId,fields,draft} of devices){
+  combinedFlow.batchActive(true);
+  for(const {slot,taskId,fields,draft,existingRecordId} of devices){
     if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
     const progress='장비 '+(slot+1)+' · PDF 저장, 시트 기록 및 댓글 첨부 중';
     combinedDevicePanel.status(progress);
     pdfGenerationStatus(progress);
-    const saved=await BazInspectionOwner.publish({owner:_storageIdentity,requestId:combinedRequest,taskId,deviceSlot:slot,fields,
+    const accepted=await BazInspectionOwner.publish({owner:_storageIdentity,requestId:combinedRequest,taskId,deviceSlot:slot,fields,existingRecordId,
       check(){checkStorageAccount();if(taskId!==_currentTaskId)throw Error('현재 장비가 변경되었습니다.');},
-      capture:()=>renderInspectionPdf({ownerCapture:true,batchDraft:draft,batchDevice:combinedFlow.slots().length>1})});
+      progress:pdfGenerationStatus,
+      capture:()=>publicationFile(combinedRequest,taskId,draft,existingRecordId)});
+    submissions.push({slot,fields,accepted});
+    setCombinedProgress(taskId,'서버 접수 완료 · 시트 기록 및 댓글 첨부 중');
+  }
+  performance.measure('inspection_click_to_server_accept',{start:clickedAt,end:performance.now()});
+  for(const {slot,fields,accepted} of submissions){
+    if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
+    const saved=await accepted.finish();
     handoverReference={requestId:combinedRequest,recordId:saved.recordId,identity:{hospital:fields.hospitalName,date:fields.date,sn:fields.sn}};
-    uploadedPdfDocument=saved.pdf;
+    uploadedPdfDocument={...saved.pdf,commentAttached:true};
     if(!await saveCurrentTask({status:'inspection_completed'}))throw Error('접수 댓글은 저장되었습니다. 기기 상태를 다시 확인하세요.');
     if(saved.notice)notices.push('장비 '+(slot+1)+' · '+saved.notice);
   }
   combinedFlow.batchActive(false);
+  performance.measure('inspection_click_to_comment',{start:clickedAt,end:performance.now()});
   if(notices.length){const notice='PDF 댓글 첨부 완료 · '+notices.join('\n');combinedDevicePanel.status(notice);pdfGenerationStatus(notice);return;}
   openPublishedRequest(combinedRequest);
 }
@@ -3036,7 +3102,7 @@ async function startOwnerPublication(){
   if(combinedBatchRequest)return combinedBatchRequest;
   const run=async()=>{
     try{
-      await import('./js/baz-inspection-owner.js?v=409');
+      await import('./js/baz-inspection-owner.js?v=411');
       const publish=()=>combinedDeviceAction(publishOwnerDevices,true);
       return await (navigator.locks?navigator.locks.request(combinedPublishLock(),{ifAvailable:true},lock=>lock?publish():combinedDevicePanel.status('다른 창에서 발행 중입니다.')):publish());
     }catch(e){combinedDevicePanel.status(e.message);pdfGenerationStatus(e.message);}
@@ -3044,7 +3110,7 @@ async function startOwnerPublication(){
   combinedBatchRequest=run().finally(()=>{combinedBatchRequest=null;});
   return combinedBatchRequest;
 }
-document.getElementById('generateBtn').addEventListener('click',()=>combinedFlow?startOwnerPublication():generatePDF(false));
+document.getElementById('generateBtn').addEventListener('click',()=>combinedFlow?startOwnerPublication():handoverReference?.requestId&&handoverReference?.recordId?publishLinkedInspection():generatePDF(false));
 document.getElementById('previewBtn').addEventListener('click',()=>generatePDF(true));
 document.getElementById('blankPdfBtn').addEventListener('click',()=>generatePDF({blank:true}));
 document.getElementById('doneSurvey').addEventListener('click',()=>{
@@ -3110,7 +3176,9 @@ window.inspectionSessionReady=(async()=>{
    BazInspectionPdf.libraries().catch(()=>{});
   }else if(inspectionEntry.kind==='handover'){
    const entry=BazInspectionSession.read(localStorage,BazAuth,inspectionEntry),form=entry.form,ref=form.handover;
-   const receipt=ref.deliveryReceipt||await pdfPublisher.source({recordId:ref.recordId,hospital:form.basic.hospital,date:form.basic.inspectDate,sn:form.basic.serialNo});
+   const linkedStatus=ref.requestId&&!ref.deliveryReceipt?await BazWorkAPI.get('work_document_status',{requestId:ref.requestId,recordId:ref.recordId}):null;
+   if(linkedStatus&&(!linkedStatus.success||!linkedStatus.sourceLinked||linkedStatus.source?.recordId!==ref.recordId||!BazWorkFlow.sameInspectionIdentity(form.basic,linkedStatus.source)))throw Error('기존 현장 기록과 접수 연결을 확인하세요.');
+   const receipt=ref.deliveryReceipt||(linkedStatus?null:await pdfPublisher.source({recordId:ref.recordId,hospital:form.basic.hospital,date:form.basic.inspectDate,sn:form.basic.serialNo}));
    checkStorageAccount();
    if(receipt){
     form.handover=BazInspectionSession.sourceReference(ref,receipt,form.basic,BazWorkFlow);
@@ -3119,6 +3187,8 @@ window.inspectionSessionReady=(async()=>{
     if(form.basic.actionDetail?.startsWith('[데모장비]\n'))saved.basic.actionDetail='[데모장비]\n'+saved.basic.actionDetail;
     for(const field of ['hospital','serialNo','inspectDate','csName','replacedPart','cost','actionDetail','recommend'])form.basic[field]=saved.basic[field];
     form.pay=saved.pay;form.types=saved.types;
+   }else if(linkedStatus){
+    form.handover={...ref,sourceSnapshot:linkedStatus.source,sourcePdfRevision:linkedStatus.source.pdf?.revision||0};
    }else{
     const detail=await BazWorkAPI.get('work_handover_detail',{recordId:ref.recordId,...(ref.requestId?{requestId:ref.requestId}:{hospitalName:form.basic.hospital})});
     if(!detail.success||detail.source?.recordId!==ref.recordId||!BazWorkFlow.sameInspectionIdentity(form.basic,detail.source)||ref.requestId&&detail.workDetail?.request?.id!==ref.requestId)throw new Error(detail.error||'이어쓰기 원본의 병원·처리일·S/N 또는 접수 연결이 다릅니다.');
@@ -3195,6 +3265,16 @@ window.BazInspectionQrBridge={
     if(!await saveTask(task))throw new Error('기기 저장 공간을 확인한 뒤 다시 시도하세요.');
     if(inspectionIsCurrent(context)){document.getElementById('hospitalName').value=meta.signer;sigStore.hs=meta.signature;document.getElementById('hsSigPreview').src=meta.signature;document.getElementById('hsSigBox').classList.add('has-sign');customerQrDocument=task.data.customerQr;exitSignMode();updateTaskStatusBar();}
     const name=meta.filename;
+    const signedRequest=combinedRequest||ref.requestId;
+    if(signedRequest){
+      await import('./js/baz-inspection-owner.js?v=411');
+      await BazInspectionOwner.saveSigned(_storageIdentity,signedRequest,taskId,meta.id,blob,name);
+      if(taskId===_currentTaskId){
+        if(combinedFlow)await startOwnerPublication();
+        else if(ref.recordId)await publishLinkedInspection();
+      }
+      return;
+    }
     if(!inspectionIsCurrent(context)){pdfPublisher.publish(blob,name,context);return;}
     window.BazInspectionShare.capture(blob,name,()=>{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);});
     document.getElementById('doneFname').textContent=name;document.getElementById('doneOverlay').classList.add('show');
