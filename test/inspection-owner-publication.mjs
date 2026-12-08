@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createInspectionOwnerRoutes} from '../deno-auth/inspection-owner-worker.mjs';
+
+const data=new Map(),calls=[];
+const kv={
+  async get(key){const item=data.get(JSON.stringify(key));return {key,value:item?.value,versionstamp:item?.stamp??null};},
+  atomic(){
+    const checks=[],writes=[];
+    return {check(...items){checks.push(...items);return this;},set(key,value){writes.push([key,value]);return this;},async commit(){
+      if(checks.some(x=>(data.get(JSON.stringify(x.key))?.stamp??null)!==x.versionstamp))return {ok:false};
+      for(const [key,value] of writes){const k=JSON.stringify(key);data.set(k,{value:structuredClone(value),stamp:(data.get(k)?.stamp||0)+1});}
+      return {ok:true};
+    }};
+  }
+};
+const digest=x=>createHash('sha256').update(x).digest('hex');
+const request={id:'test_request',hospitalName:'합성 병원',visitAt:'2026-12-08',sn:'FIRST'};
+const bytes=Buffer.from('%PDF-fixture'),token='synthetic-login',folder='folder_fixture',file='file_fixture';
+let loseReply=true,recordId,existing=null;
+const route=createInspectionOwnerRoutes({
+  verify:async t=>({ok:t===token,uid:'fixture',level:2,name:'테스트'}),getKv:async()=>kv,
+  env:k=>({INSPECTION_OWNER_OAUTH:'{"client_id":"fixture","client_secret":"fixture","refresh_token":"fixture"}',
+    INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true'})[k],
+  getStore:async()=>({
+    checkAccess:async()=>{},handle:async()=>({success:true,request,records:existing?[existing]:[]}),
+    async linkSheetInspection(p,actor,read){assert.equal((await read()).recordId,recordId);calls.push('link');return {success:true};},
+    async bridge(verb,p){calls.push('comment');assert.equal(verb,'inspection_complete');return {complete:true,
+      requestId:request.id,recordId:p.recordId,fileId:p.document.pdf.fileId,sha256:p.sha256};}
+  }),
+  async network(url,init){
+    if(url.includes('/token'))return Response.json({access_token:'unit',expires_in:3600});
+    if(url.includes('/generateIds')){calls.push('reserve');return Response.json({ids:[file]});}
+    if(url.includes('/upload/drive/')){calls.push('pdf');return Response.json({id:file,parents:[folder],mimeType:'application/pdf',size:bytes.length,sha256Checksum:digest(bytes)});}
+    if(url.startsWith('https://script.google.com/macros/s/')){
+      calls.push('gas');const p=JSON.parse(init.body);
+      assert.equal(p.token,token);assert.equal(p.hosp,request.hospitalName);assert.equal(p.sn,'SECOND');
+      assert.ok(!('url' in p)&&!('base64' in p)&&!('action' in p));assert.equal(init.redirect,'manual');
+      if(recordId)assert.equal(p.reqId,recordId);recordId=p.reqId;
+      return new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?test=1'}});
+    }
+    assert.equal(url,'https://script.googleusercontent.com/macros/echo?test=1');assert.equal(init.method,'GET');assert.equal(init.body,undefined);
+    if(loseReply){loseReply=false;throw Error('lost reply');}
+    return Response.json({success:true,recordId,row:3,inv:{pending:true,msg:'재고 반영대기'}});
+  }
+});
+const payload={token,requestId:request.id,filename:'fixture.pdf',base64:bytes.toString('base64'),deviceSlot:1,
+  operationId:'cfi_'+digest(JSON.stringify([request.id,request.visitAt,'SECOND'])),
+  sheetFields:{date:request.visitAt,hospitalName:request.hospitalName,sn:'SECOND',gubun:'점검',detail:'합성',part:'fixture'}};
+const send=p=>route('work_inspection_publish',p);
+assert.equal((await send({...payload,deviceSlot:0})).status,503);assert.deepEqual(calls,[]);
+assert.equal((await send(payload)).status,503);assert.deepEqual(calls,['reserve','pdf','gas']);
+let result=await (await send(payload)).json();assert.equal(result.state,'complete');assert.equal(result.notice,'재고 반영대기');
+assert.deepEqual(calls,['reserve','pdf','gas','gas','link','comment']);
+existing={date:request.visitAt,sn:'SECOND',recordId};
+assert.equal((await send(payload)).status,200);assert.equal(calls.length,6);
+existing.recordId='different_record';
+assert.equal((await (await send(payload)).json()).code,'EXISTING_RECORD');assert.equal(calls.length,6);
+assert.ok(!JSON.stringify([...data]).includes(token));
+console.log('PASS: PDF first, one immutable sheet record across lost ACK, no GAS lookup or second upload, attached comment and inventory notice');

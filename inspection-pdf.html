@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>점검 내역서 열기 | BAZ CS</title>
+<style>body{margin:0;font:1rem/1.5 system-ui,sans-serif;color:#18284b}main{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.7rem 1rem}p{margin:0}a{padding:.35rem;color:#254884}iframe{display:block;width:100%;height:calc(100dvh - 4rem);border:0}</style>
+<script src="auth.js?v=292"></script></head>
+<body><main><p role="status" id="status">접수의 PDF 열람 권한을 확인하고 있습니다.</p><a href="index.html" id="login" hidden>YuYoung 로그인</a>
+<a id="download" hidden>PDF 내려받기</a></main><script>
+(async function(){
+ const params=new URLSearchParams(location.search),token=BazAuth.token(),status=document.getElementById('status');
+ if(!token){status.textContent='YuYoung에 로그인한 후 접수 댓글에서 다시 열어 주세요.';document.getElementById('login').hidden=false;return;}
+ try{
+   const res=await fetch('https://yuyoung-production.coaptation.workers.dev',{method:'POST',cache:'no-store',
+     headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'work_inspection_private_pdf',token,
+     requestId:params.get('request'),recordId:params.get('record')})});
+   if(!res.ok)throw Object.assign(Error(),{status:res.status});
+   if(res.headers.get('content-type')!=='application/pdf'||BazAuth.token()!==token)throw Error();
+   const file=await res.blob();
+   if(BazAuth.token()!==token||file.size===0)throw Error();
+   const url=URL.createObjectURL(file),link=document.getElementById('download');
+   link.href=url;link.download='점검 내역서.pdf';link.hidden=false;status.textContent='점검 내역서를 열었습니다. '+Math.round(file.size/1024)+' KB';
+   const frame=document.createElement('iframe');frame.src=url;frame.title='점검 내역서';
+   document.body.appendChild(frame);
+   window.addEventListener('pagehide',()=>URL.revokeObjectURL(url),{once:true});
+ }catch(e){
+   if(e.status===401){status.textContent='로그인한 뒤 접수에서 다시 열어 주세요.';document.getElementById('login').hidden=false;}
+   else if(e.status===403||e.status===404)status.textContent='이 접수에서 열 수 있는 PDF를 찾지 못했습니다.';
+   else status.textContent='저장된 PDF를 불러오지 못했습니다. 다시 열어 주세요.';
+ }
+})();
+</script></body></html>

@@ -90,9 +90,13 @@
     };
     refresh();return refresh;
   }
-  function renderPdf(attachment){
+  function renderPdf(attachment,requestId,recordId){
     var a=attachment||{},url=safeURL(a.url,false);
     if(a.kind!=='inspection_pdf'||!/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?resourcekey=[A-Za-z0-9_-]+)?$/.test(url))return '';
+    if(a.access==='request'||String(a.uploadId||'').startsWith('cfi_')){
+      if(!/^[A-Za-z0-9_-]{8,90}$/.test(requestId||'')||!/^[A-Za-z0-9_-]{8,90}$/.test(recordId||''))return '';
+      url='inspection-pdf.html?'+new URLSearchParams({request:requestId,record:recordId});
+    }
     return '<a class="inspection-pdf-link" aria-label="AS/점검 내역서" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">AS/점검 내역서</a>';
   }
   window.BazWorkComments={render:render,renderPdf:renderPdf,fromHTML:fromHTML,parseDocument:parseDocument,serialize:serialize,mount:mount};

@@ -1,0 +1,112 @@
+import {createWorkInspectionPublisher} from './work-inspection-publication.mjs';
+import {inspectionSourceFields} from './inspection-publication-google.mjs';
+
+const id=/^[A-Za-z0-9_-]{8,90}$/;
+const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+const gasWriteUrl='https://script.google.com/macros/s/AKfycbwhf3fnxQPSM4cDLVEls0gtGgVGIpNOP83gMiBn-7JZmWciIsAlxyf4cYmPRiA2Ct0/exec?inspectionBatch=1';
+export async function writeInspectionHandover(network,token,{recordId},fields){
+  const {hospitalName:hosp,engineer:fse,...rest}=fields;
+  const body=JSON.stringify({...rest,hosp,fse,nozzle:fields.nozzleReuse,snPhoto:'',photos:[],photoRequired:false,reqId:recordId,token});
+  const signal=AbortSignal.timeout(90000);
+  let r=await network(gasWriteUrl,{method:'POST',redirect:'manual',signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body});
+  if([301,302,303].includes(r.status)){
+    const redirect=new URL(r.headers.get('Location')||'',gasWriteUrl);
+    if(redirect.origin!=='https://script.googleusercontent.com'||redirect.pathname!=='/macros/echo'||redirect.username||redirect.password)throw Error('Invalid sheet redirect');
+    r=await network(redirect.href,{method:'GET',redirect:'error',signal});
+  }
+  const data=r.ok?await r.json():null;
+  if(!data?.success||data.recordId!==recordId||!Number.isSafeInteger(data.row)||data.row<3)
+    throw Object.assign(Error('시트 기록 응답을 확인하세요.'),{code:'SHEET_WRITE_PENDING'});
+  const source=Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]||'']));
+  const sourceVersion=(await hash(new TextEncoder().encode(JSON.stringify({...source,schemaVersion:2})))).slice(0,24);
+  const notice=[...(Array.isArray(data.warnings)?data.warnings:[]),data.inv?.pending||data.inv?.review?data.inv.msg:''].filter(Boolean).join(' · ').slice(0,600);
+  return {recordId,sourceVersion,notice};
+}
+export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network}){
+  let access,pending;
+  const setting=name=>env('INSPECTION_'+name)||'';
+  async function token(){
+    if(access&&access.until>Date.now())return access.token;
+    pending??=(async()=>{
+      const config=JSON.parse(setting('OWNER_OAUTH')||'{}');
+      if(!config.refresh_token||!config.client_id||!config.client_secret)throw new Error('OWNER_NOT_CONFIGURED');
+      const res=await network('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',
+        signal:AbortSignal.timeout(10000),body:new URLSearchParams({grant_type:'refresh_token',client_id:config.client_id,
+          client_secret:config.client_secret,refresh_token:config.refresh_token})});
+      if(!res.ok)throw new Error('OWNER_AUTH_REQUIRED');
+      const data=await res.json();
+      if(typeof data.access_token!=='string'||!data.access_token)throw new Error('OWNER_AUTH_REQUIRED');
+      access={token:data.access_token,until:Date.now()+Math.max(0,Number(data.expires_in)-60)*1000};
+      return access.token;
+    })().finally(()=>{pending=null;});
+    return pending;
+  }
+  const request=async(url,init)=>{
+    const u=new URL(url);
+    if(!['https://sheets.googleapis.com','https://www.googleapis.com'].includes(u.origin)||u.username||u.password)throw Error('Invalid Google destination');
+    const current=await token();
+    const headers=new Headers(init.headers);headers.set('Authorization','Bearer '+current);
+    const r=await network(u.href,{...init,redirect:'error',headers});
+    if(r.status===401&&access?.token===current)access=null;
+    return r;
+  };
+  function publisher(kv,store,userToken){
+    return createWorkInspectionPublisher(kv,{
+      bridge:store.bridge,
+      async validateInspectionPublication(requestId,source,actor,slot,op){
+        await store.checkAccess(actor);
+        if(![0,1,2].includes(slot))throw Error('장비 번호를 확인하세요.');
+        const sn=source.sn.normalize('NFKC').toUpperCase();
+        const expected='cfi_'+await hash(new TextEncoder().encode(JSON.stringify([requestId,source.date,sn])));
+        if(expected!==op)throw Error('발행 번호를 확인하세요.');
+        const [status,job]=await Promise.all([store.handle({action:'work_document_status',requestId},actor),kv.get(['inspection-publication-v1',requestId,op])]);
+        const r=status.request;
+        if(!status.success||r?.id!==requestId)throw Error('접수를 확인하세요.');
+        if(status.records?.some(x=>x.date===source.date&&String(x.sn).normalize('NFKC').toUpperCase()===sn&&x.recordId!==job.value?.recordId))
+          throw Object.assign(Error(),{code:'EXISTING_RECORD'});
+        if(r.hospitalName!==source.hospitalName||r.visitAt?.slice(0,10)!==source.date||r.status==='취소'||
+          (slot===0&&r.sn&&!String(r.sn).normalize('NFKC').toUpperCase().split(/[,;\s/|、，]+/).includes(sn)))throw Error('접수와 현장 정보가 다릅니다.');
+      },
+      async linkInspectionPublication(job,source,actor){
+        const version=job.sheet.sourceVersion;
+        return store.linkSheetInspection({requestId:job.requestId,recordId:job.recordId,operationId:'cfbind_'+job.recordId,
+          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>({...source,recordId:job.recordId,
+          version,bodyVersion:version,createdAt:job.createdAt,originalAuthor:job.actorName,publicationAuthority:true}));
+      },
+    },{folderId:setting('PDF_FOLDER_ID'),driveRequest:request,
+      ensureSheetRecord:(job,fields)=>writeInspectionHandover(network,userToken,job,fields)},{gasWrite:true});
+  }
+  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+  async function handle(action,p){
+    const who=await verify(String(p.token||''));
+    if(!who?.ok||!who.uid)return reply({success:false,error:'로그인이 필요합니다.'},401);
+    const kv=await getKv(),store=await getStore(kv);
+    try{await store.checkAccess(who);}catch{return reply({success:false,error:'접수 열람 권한이 필요합니다.'},403);}
+    const configured=Boolean(setting('OWNER_OAUTH')&&setting('PDF_FOLDER_ID')&&setting('PUBLICATION_ENABLED')==='true');
+    if(action==='work_inspection_publication_config')return reply({success:true,enabled:configured});
+    try{
+      if(!id.test(p.requestId||''))return reply({success:false,error:'접수 ID를 확인하세요.'},400);
+      if(action==='work_inspection_private_pdf'){
+        if(!id.test(p.recordId||''))return reply({success:false},400);
+        const s=await store.handle({action:'work_document_status',requestId:p.requestId,recordId:p.recordId},who);
+        const pdf=s.source?.pdf;
+        if(!s.success||!s.sourceLinked||!s.commentAttached||s.commentDeleted||s.request?.id!==p.requestId||
+            !id.test(pdf?.fileId||'')||!Number.isSafeInteger(pdf.bytes)||pdf.bytes<1||pdf.bytes>7*1024*1024)return reply({success:false},404);
+        const file=await request('https://www.googleapis.com/drive/v3/files/'+pdf.fileId+'?alt=media',{method:'GET',signal:AbortSignal.timeout(30000)});
+        if(!file.ok||Number(file.headers.get('content-length')||0)>7*1024*1024)throw Error('DRIVE_ACCESS');
+        const bytes=await file.arrayBuffer();
+        if(bytes.byteLength!==pdf.bytes||await hash(bytes)!==pdf.sha256)throw Error('DRIVE_FILE_CHANGED');
+        return new Response(bytes,{headers:{'Content-Type':'application/pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+      }
+      if(!configured)return reply({success:false,code:'OWNER_SETUP_REQUIRED',error:'소유자 계정의 발행 연결을 확인하세요.'},503);
+      if(!p.operationId?.startsWith('cfi_')||typeof p.base64!=='string'||p.base64.length>Math.ceil(7*1024*1024/3)*4)return reply({success:false},400);
+      const pdfBytes=Uint8Array.from(atob(p.base64),c=>c.charCodeAt(0));
+      const result=await publisher(kv,store,p.token).publish({...p,pdfBytes},who);
+      return reply({success:true,...result});
+    }catch(e){
+      console.warn('inspection-owner-operation',{action,code:e.code||'PROVIDER_PENDING'});
+      return reply({success:false,code:e.code||'PROVIDER_PENDING',error:'접수 및 소유자 계정의 저장 상태를 확인한 뒤 같은 작업으로 다시 시도하세요.'},e.code==='PUBLICATION_CHANGED'?409:503);
+    }
+  }
+  return handle;
+}

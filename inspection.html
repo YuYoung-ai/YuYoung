@@ -1876,11 +1876,13 @@ function combinedDeviceInfo(slot){
   const id=combinedFlow.taskIdFor(slot),task=getTask(id),entry=combinedFlow.entry(id);
   const active=slot===combinedActiveSlot;
   const pdf=task?.data?.pdfDocument;
-  const complete=!!(pdf?.url&&entry?.id&&entry.id===task.data.handover?.recordId&&task.data.handover.requestId===combinedRequest);
+  const ref=task?.data?.handover;
+  const complete=!!(pdf?.url&&ref?.recordId&&ref.requestId===combinedRequest&&(entry?.id===ref.recordId||pdf.access==='request'));
   return {index:slot,sn:(active?v('serialNo'):task?.serial)||entry?.payload?.sn||'',complete,
     progress:combinedProgress.get(id)||(entry?.pdfStarted?'PDF 확인 대기':entry?.linkedVersion?'시트 기록·접수 연결 완료 · PDF 대기':entry?.state==='confirmed'?'시트 기록 완료':entry?'시트 확인 대기':''),
-    pdfUrl:complete&&/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?|$)/.test(pdf.url)?pdf.url:'',
-    removable:slot!==0&&!entry};
+    pdfUrl:complete&&pdf.access==='request'?'inspection-pdf.html?'+new URLSearchParams({request:combinedRequest,record:ref.recordId}):
+      complete&&/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?|$)/.test(pdf.url)?pdf.url:'',
+    removable:slot!==0&&!entry&&!complete};
 }
 
 function setCombinedProgress(taskId,text){
@@ -2204,7 +2206,7 @@ function resumeCombinedBatch(){
       combinedResumeRequested=true;
       return combinedBatchRequest;
     }
-    return publishCombinedDevices();
+    return startOwnerPublication();
   }
 }
 
@@ -2835,7 +2837,7 @@ async function renderInspectionPdf(arg,deliveryStarted){
   }
   if(!inspectionView.matches(startingEpoch)&&_currentTaskId!==null&&captured.basic.hospital!==v('hospital'))return;
   let combinedLink,bindingSave;
-  if(combinedFlow&&!preview&&!blank&&!localOnly&&!qrDraft){
+  if(combinedFlow&&!preview&&!blank&&!localOnly&&!qrDraft&&!opts.ownerCapture){
     if(!opts.batchPreparation)document.querySelector('.wrap').inert=true;
     const entry=combinedFlow.entry(_currentTaskId);
     const readyForPdf=entry?.linkedVersion||entry?.recovered;
@@ -2880,7 +2882,7 @@ async function renderInspectionPdf(arg,deliveryStarted){
     const {docNo,genAt}=reused?.stamp||inspectionDocumentStamp(documentSuffix,blank);
 
     let delivery=BazInspectionSession.deliveryContext(basis,uploadContext.pdfFormat);
-    if(!delivery&&basis?.recordId&&!preview&&!blank&&!localOnly&&!qrDraft){
+    if(!opts.ownerCapture&&!delivery&&basis?.recordId&&!preview&&!blank&&!localOnly&&!qrDraft){
       try{delivery=await step('Handover 원본 확인','pdf_source',()=>BazInspectionFlow.upgradeDraft(basis,uploadContext));}
       catch(error){uploadContext.sourcePreparationError=error.message;}
     }
@@ -2901,6 +2903,7 @@ async function renderInspectionPdf(arg,deliveryStarted){
     const generated=await step('사진·최종 파일 생성','pdf_assemble',()=>window.BazInspectionPdf.assemble(mainPages,photoSnapshot,{logo:_logoDataUrl,docNo,genAt,footers:addPdfFooters,progress:showLoading}),r=>({count:photoSnapshot.length,bytes:r.blob.size,pass:r.passes}));
     // Keep only final bytes, releasing the large jsPDF image buffers.
     generated.pdf=null;
+    if(opts.ownerCapture){hideLoading();return {blob:generated.blob,filename};}
     if(qrDraft){
       if(generated.blob.size>6.5*1024*1024)throw new Error('서명 반영 여유를 위해 QR 문서는 6.5MB 이하로 준비해 주세요. 사진 크기나 개수를 줄여 주세요.');
       hideLoading();
@@ -2964,7 +2967,7 @@ async function renderInspectionPdf(arg,deliveryStarted){
       return true;
     }
   }catch(e){
-    if(opts.batchPreparation)throw e;
+    if(opts.batchPreparation||opts.ownerCapture)throw e;
     hideLoading();
     const linked=e.code==='PDF_BODY_TIMEOUT'&&combinedFlow?.entry(taskId)?.linkedVersion;
     pdfGenerationStatus(linked?'시트 기록·접수 연결 완료 · PDF 발행 재시도\n현재 입력을 유지했습니다.':stage+' 실패: '+e.message+'\n현재 입력을 유지했습니다. 다시 생성할 수 있습니다.');
@@ -2975,10 +2978,66 @@ async function renderInspectionPdf(arg,deliveryStarted){
 }
 let _lastPreviewUrl=null;
 
-document.getElementById('generateBtn').addEventListener('click',()=>{
-  if(combinedFlow?.slots().length>1)return publishCombinedDevices();
-  return generatePDF(false);
-});
+async function publishOwnerDevices(){
+  const devices=[],serials=new Set(),notices=[];
+  for(const slot of combinedFlow.slots()){
+    if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
+    const taskId=_currentTaskId;
+    const sn=BazWorkFlow.serials(v('serialNo'));
+    if(sn.length!==1||serials.has(sn[0]))throw Error('장비별로 서로 다른 S/N을 한 개씩 입력하세요.');
+    serials.add(sn[0]);
+    if(combinedDeviceInfo(slot).complete)continue;
+    const pending=await BazInspectionOwner.findJob(_storageIdentity,combinedRequest,taskId);
+    if(pending){
+      if(!BazWorkFlow.sameInspectionIdentity({hospital:v('hospital'),date:v('inspectDate'),sn:sn[0]},pending.fields))
+        throw Error('이 장비의 발행을 시작할 때 보관한 병원·처리일·S/N을 확인하세요.');
+      devices.push({slot,taskId,fields:pending.fields});
+      continue;
+    }
+    const prior=combinedFlow.entry(taskId);
+    if(prior){
+      const status=await combinedFlow.pdfStatus({recordId:prior.id,hospital:v('hospital'),date:v('inspectDate'),sn:sn[0]});
+      if(status.sourceLinked&&status.pdfStored&&status.commentAttached&&!status.commentDeleted)continue;
+      throw Error('기존 시트 기록이 있습니다. 기존 내역서에서 해당 기록의 PDF 발행을 이어가세요.');
+    }
+    fillInspectionSales();fillInspectionSubscription();
+    if(!validate({simplified:pdfFormat()==='simplified'}))throw Error('장비의 필수 입력을 확인하세요.');
+    const draft=BazInspectionSession.freeze(collectFormData());
+    const {form}=combinedFlow.validateDraft(draft,{item:asSubName(),code:asItemCode()},taskId);
+    const p=BazHandover.buildPayload(form,{});
+    const fields={date:p.date,hospitalName:p.hosp,engineer:p.fse};
+    for(const k of ['sn','gubun','cat','type','part','cost','detail','result','remark','nozzleReuse','nsFill','nsAmt','jet','hpIn','hpOut','uVer','wVer','eqKind','verUI','verHP','nozzleDate','code'])fields[k]=p[k]||'';
+    if(!await saveCurrentTask())throw Error('장비 초안을 기기에 보관하지 못했습니다.');
+    devices.push({slot,taskId,fields,draft});
+  }
+  for(const {slot,taskId,fields,draft} of devices){
+    if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
+    combinedDevicePanel.status('장비 '+(slot+1)+' · PDF 저장, 시트 기록 및 댓글 첨부 중');
+    const saved=await BazInspectionOwner.publish({owner:_storageIdentity,requestId:combinedRequest,taskId,deviceSlot:slot,fields,
+      check(){checkStorageAccount();if(taskId!==_currentTaskId)throw Error('현재 장비가 변경되었습니다.');},
+      capture:()=>renderInspectionPdf({ownerCapture:true,batchDraft:draft,batchDevice:combinedFlow.slots().length>1})});
+    handoverReference={requestId:combinedRequest,recordId:saved.recordId,identity:{hospital:fields.hospitalName,date:fields.date,sn:fields.sn}};
+    uploadedPdfDocument=saved.pdf;
+    if(!await saveCurrentTask({status:'inspection_completed'}))throw Error('접수 댓글은 저장되었습니다. 기기 상태를 다시 확인하세요.');
+    if(saved.notice)notices.push('장비 '+(slot+1)+' · '+saved.notice);
+  }
+  combinedFlow.batchActive(false);
+  if(notices.length){combinedDevicePanel.status('PDF 댓글 첨부 완료 · '+notices.join('\n'));return;}
+  openPublishedRequest(combinedRequest);
+}
+async function startOwnerPublication(){
+  if(combinedBatchRequest)return combinedBatchRequest;
+  const run=async()=>{
+    try{
+      await import('./js/baz-inspection-owner.js?v=408');
+      const publish=()=>combinedDeviceAction(publishOwnerDevices,true);
+      return await (navigator.locks?navigator.locks.request(combinedPublishLock(),{ifAvailable:true},lock=>lock?publish():combinedDevicePanel.status('다른 창에서 발행 중입니다.')):publish());
+    }catch(e){combinedDevicePanel.status(e.message);}
+  };
+  combinedBatchRequest=run().finally(()=>{combinedBatchRequest=null;});
+  return combinedBatchRequest;
+}
+document.getElementById('generateBtn').addEventListener('click',()=>combinedFlow?startOwnerPublication():generatePDF(false));
 document.getElementById('previewBtn').addEventListener('click',()=>generatePDF(true));
 document.getElementById('blankPdfBtn').addEventListener('click',()=>generatePDF({blank:true}));
 document.getElementById('doneSurvey').addEventListener('click',()=>{
@@ -3076,7 +3135,7 @@ window.inspectionSessionReady=(async()=>{
    const list=document.createElement('ul');
    for(const record of e.records){
     const item=document.createElement('li'),link=document.createElement('a');
-    link.href=BazWorkFlow.url('inspection.html',e.requestId,record.recordId);
+    link.href=record.hasPdf?BazWorkFlow.url('hospital-work.html',e.requestId):BazWorkFlow.url('inspection.html',e.requestId,record.recordId);
     link.textContent=(record.sn||'장비')+' · '+(record.hasPdf?'기존 PDF 및 댓글 확인':'기존 시트 기록에서 PDF 이어서 발행');
     item.append(link);list.append(item);
    }
