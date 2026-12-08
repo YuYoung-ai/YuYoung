@@ -22,24 +22,51 @@
  let outbox;
  function store(){return outbox||=root.BazInspectionOutbox.create(root.indexedDB);}
  function findJob(owner,requestId,taskId){return store().find(owner,{requestId,taskId:'owner:'+taskId});}
- async function publish({owner,requestId,taskId,deviceSlot,fields,existingRecordId,capture,check,progress}){
+ async function publish({owner,requestId,taskId,deviceSlot,fields,existingRecordId,capture,check,progress,stages}){
    const context={requestId,taskId:'owner:'+taskId},key=JSON.stringify([owner,context.taskId,requestId]);
    let job=await findJob(owner,requestId,taskId);
+   if(job&&JSON.stringify(job.fields)!==JSON.stringify(fields))throw Error('발행을 시작할 때 보관한 현장 입력으로 이어서 전송하세요.');
+   if(job?.completed){stages?.({rendered:true,drive:true,comment:true,sheet:true});return {finish:async()=>job.completed};}
+   const identityKey=JSON.stringify([requestId,fields.date,fields.sn.normalize('NFKC').toUpperCase()]);
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identityKey));
+   const operationId=job?.operationId||'cfi_'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+   const token=root.BazAuth.token();
+   const identity={requestId,operationId};
+   const metadata={deviceSlot,existingRecordId,sheetFields:fields};
+   const update=result=>{
+     if(!result.success)return;
+     stages?.({
+       ...(result.driveSavedAt||result.state==='drive_saved'||result.state==='complete'?{drive:true}:{}),
+       ...(result.state==='complete'?{comment:true,recordId:result.recordId,commentAttachedAt:result.commentAttachedAt}:{}),
+       ...(result.sheetDone||result.state==='complete'&&!result.parallel?{sheet:true,sheetRecordedAt:result.sheetRecordedAt}:{}),
+     });
+   };
+   let sheetTask,lastSheetWake=0;
+   function wakeSheet(){
+     if(sheetTask||Date.now()-lastSheetWake<8000)return;
+     lastSheetWake=Date.now();
+     sheetTask=send('work_inspection_sheet').finally(()=>{sheetTask=null;});
+     void sheetTask.then(update,()=>{});
+   }
+   const preparation=(async()=>{
+     const begin=await send('work_inspection_begin',metadata);
+     checkError(begin);
+     update(begin);
+     if(begin.success&&begin.parallel&&!begin.sheetDone)wakeSheet();
+     return begin;
+   })();
+   // Begin sheet work while the browser draws the PDF. Surface any begin
+   // error after rendering and keep the original frozen draft for recovery.
+   void preparation.catch(()=>{});
    if(!job){
      const file=await capture();
      if(!(file?.blob instanceof Blob)||!file.blob.size)throw Error('PDF 파일 생성을 확인하세요.');
-     const identity=JSON.stringify([requestId,fields.date,fields.sn.normalize('NFKC').toUpperCase()]);
-     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity));
-     const op='cfi_'+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-     job={key,context,owner,operationId:op,fields,existingRecordId,blob:file.blob,filename:file.filename,updatedAt:Date.now()};
+     job={key,context,owner,operationId,fields,existingRecordId,blob:file.blob,filename:file.filename,updatedAt:Date.now()};
      progress?.('PDF 생성 완료 · 기기에 보관하는 중…');
      check();await store().put(job);
    }
-   if(JSON.stringify(job.fields)!==JSON.stringify(fields))throw Error('발행을 시작할 때 보관한 현장 입력으로 이어서 전송하세요.');
-   if(job.completed)return {finish:async()=>job.completed};
+   stages?.({rendered:true});
    progress?.('PDF 생성 완료 · 전송할 파일을 읽는 중…');
-   const token=root.BazAuth.token();
-   const identity={requestId,operationId:job.operationId};
    async function request(action,fields={}){
      check();
      if(token!==root.BazAuth.token())throw Error('로그인 계정이 변경되었습니다.');
@@ -60,18 +87,23 @@
      catch(e){check();if(token!==root.BazAuth.token())throw e;return {status:503};}
    }
    let result,base64,delay=1200;
+   const begin=await preparation;
+   const deadline=Date.now()+300000;
    let lookup=!!job.blob && !!job.recovery;
    // After an ambiguous upload response, ask for the receipt before resending bytes.
    for(;;){
+     if(Date.now()>deadline)throw Error('서버의 발행 상태를 확인할 수 없습니다. 보관된 초안은 유지됩니다.');
      if(lookup){
        result=await send('work_inspection_progress');
+       update(result);
        if(result.success && (result.accepted||result.state==='complete'))break;
        checkError(result);
      }
      if(!lookup || result.code==='NOT_FOUND' || result.success){
        base64??=await readBase64(job.blob);
        if(!job.recovery){job.recovery=true;await store().put(job);}
-       result=await send('work_inspection_accept',{deviceSlot,existingRecordId,sheetFields:job.fields,filename:job.filename,base64});
+       result=await send('work_inspection_accept',{...metadata,filename:job.filename,base64});
+       update(result);
        if(result.success && (result.accepted||result.state==='complete'))break;
        checkError(result);
      }
@@ -82,10 +114,15 @@
    base64=null;
    return {finish:async()=>{
      delay=1000;
-     while(result.state!=='complete'){
+     while(result.state!=='complete'||result.parallel&&!result.sheetDone){
+       if(Date.now()>deadline)throw Error('서버에서 발행을 확인 중입니다. 진행 상태는 같은 발행에 보관됩니다.');
        await sleep(delay);
        result=await send('work_inspection_progress');
+       update(result);
        checkError(result);
+       if(result.success&&result.parallel&&!result.sheetDone)wakeSheet();
+       if(result.success&&result.accepted&&result.state!=='complete'&&!begin.parallel)
+         void send('work_inspection_advance').then(update,()=>{});
        delay=Math.min(delay*1.5,5000);
      }
      check();

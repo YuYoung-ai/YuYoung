@@ -29,7 +29,19 @@
    host.querySelectorAll('[data-inspection-request]').forEach(function(node){
     var r=current.get(node.dataset.inspectionRequest);if(!r)return;
     var item=entries.get(r.id),valid=item&&item.revision===r.revision;
-    if(valid){var markup=item.attachment&&root.BazWorkComments.renderPdf(item.attachment,r.id,item.attachment.sourceRecordId);node.innerHTML=markup||'<span class="inspection-empty">—</span>';}
+    if(valid){
+     var markup=item.attachment&&root.BazWorkComments.renderPdf(item.attachment,r.id,item.attachment.sourceRecordId);
+     node.innerHTML=markup||'<span class="inspection-empty">—</span>';
+     if(markup&&node.getClientRects?.().length){
+      try{
+       var key='work-published:'+r.id,publication=JSON.parse(sessionStorage.getItem(key));
+       if(publication?.account===options.account&&publication.summary.revision===r.revision&&!publication.trace.reportVisibleAt){
+        publication.trace.reportVisibleAt=Date.now();
+        sessionStorage.setItem(key,JSON.stringify(publication));
+       }
+      }catch{}
+     }
+    }
     else if(failed.has(signature(r)))node.innerHTML='<button type="button" class="inspection-retry" data-inspection-retry="'+r.id+'">내역서 다시 확인</button>';
     else node.innerHTML='<span class="inspection-loading">내역서 확인 중…</span>';
    });
@@ -49,7 +61,20 @@
    }catch(e){batch.forEach(function(r){failed.add(signature(r));});}
    finally{batch.forEach(function(r){inflight.delete(signature(r));});draw();}
   }
-  function hydrate(node,rows){host=node;requests=rows;draw();if(timer!==null)clearTimeout(timer);timer=setTimeout(load,250);}
+  function hydrate(node,rows){
+   host=node;requests=rows;
+   for(const request of rows){
+    if(entries.get(request.id)?.revision===request.revision)continue;
+    try{
+     const published=JSON.parse(sessionStorage.getItem('work-published:'+request.id));
+     if(published?.account===options.account&&published.summary?.revision===request.revision&&published.summary.schema===4){
+      entries.set(request.id,published.summary);
+      failed.delete(signature(request));
+     }
+    }catch{}
+   }
+   draw();if(timer!==null)clearTimeout(timer);timer=setTimeout(load,250);
+  }
   return {hydrate:hydrate,retry:function(id){requests.filter(function(r){return r.id===id;}).forEach(function(r){failed.delete(signature(r));});hydrate(host,requests);},forget:function(id){entries.delete(id);}};
  }
  root.BazWorkInspections={create:create};

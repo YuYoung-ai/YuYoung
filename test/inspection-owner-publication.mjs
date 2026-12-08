@@ -17,7 +17,8 @@ const checkGrant=vm.runInNewContext('(function(payload,e,actName){'+gas.slice(ga
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const request={id:'test_request',hospitalName:'합성 병원',visitAt:'2026-12-08',sn:'FIRST'};
 const bytes=Buffer.from('%PDF-fixture'),token='synthetic-login',folder='folder_fixture',file='file_fixture';
-let loseReply=true,recordId,existing=null;
+let loseReply=true,recordId,existing=null,waitForSheet,pdfAttached;
+const timestamps={};
 const route=createInspectionOwnerRoutes({
   verify:async t=>({...actor,ok:t===token}),getKv:async()=>kv,
   accounts:async()=>[actor],
@@ -28,9 +29,9 @@ const route=createInspectionOwnerRoutes({
   env:k=>({INSPECTION_OWNER_OAUTH:'{"client_id":"fixture","client_secret":"fixture","refresh_token":"fixture"}',
     INSPECTION_PDF_FOLDER_ID:folder,INSPECTION_PUBLICATION_ENABLED:'true'})[k],
   getStore:async()=>({
-    checkAccess:async()=>{},handle:async()=>({success:true,request,records:existing?[existing]:[]}),
+    checkAccess:async()=>{},request:async()=>({value:request}),handle:async()=>({success:true,request,records:existing?[existing]:[]}),
     async linkSheetInspection(p,actor,read){assert.equal((await read()).recordId,recordId);calls.push('link');return {success:true};},
-    async bridge(verb,p){calls.push('comment');assert.equal(verb,'inspection_complete');return {complete:true,
+    async bridge(verb,p){calls.push('comment');assert.equal(verb,'inspection_complete');pdfAttached?.();return {complete:true,
       requestId:request.id,recordId:p.recordId,fileId:p.document.pdf.fileId,sha256:p.sha256};}
   }),
   async network(url,init){
@@ -52,7 +53,8 @@ const route=createInspectionOwnerRoutes({
     }
     assert.equal(url,'https://script.googleusercontent.com/macros/echo?test=1');assert.equal(init.method,'GET');assert.equal(init.body,undefined);
     if(loseReply){loseReply=false;throw Error('lost reply');}
-    return Response.json({success:true,recordId,row:3,inv:{pending:true,msg:'재고 반영대기'}});
+    if(waitForSheet)await waitForSheet;
+    return Response.json({success:true,recordId,row:3,recordedAt:timestamps.sheet,inv:{pending:true,msg:'재고 반영대기'}});
   }
 });
 const payload={token,requestId:request.id,filename:'fixture.pdf',base64:bytes.toString('base64'),deviceSlot:1,
@@ -88,3 +90,32 @@ assert.equal(stored.state,'complete');
 assert.equal(stored.submission,undefined);
 assert.deepEqual(calls,['reserve','pdf','gas','link','comment']);
 console.log('PASS: browser closed after acceptance, signed sheet write validated by GAS code, one PDF and one comment');
+
+calls.length=0;
+recordId=null;
+request.id='parallel_request';
+payload.requestId=request.id;
+payload.operationId='cfi_'+digest(JSON.stringify([request.id,request.visitAt,'SECOND']));
+let releaseSheet,attached;
+waitForSheet=new Promise(resolve=>{releaseSheet=resolve;});
+const commentDone=new Promise(resolve=>{attached=resolve;});
+pdfAttached=attached;
+const begun=await (await route('work_inspection_begin',payload)).json();
+assert.equal(begun.parallel,true);
+recordId=begun.recordId;
+const sheet=route('work_inspection_sheet',payload);
+while(!calls.includes('gas'))await new Promise(resolve=>setImmediate(resolve));
+const pdfResponse=route('work_inspection_accept',payload);
+await commentDone;
+const sent=await (await pdfResponse).json();
+assert.equal(sent.state,'complete');
+assert.equal(sent.sheetDone,false);
+assert.deepEqual(calls,['gas','reserve','pdf','link','comment']);
+timestamps.sheet=new Date().toISOString();
+releaseSheet();
+const finished=await (await sheet).json();
+assert.equal(finished.sheetDone,true);
+assert.equal(finished.sheetRecordedAt,timestamps.sheet);
+assert.equal(finished.recordId,begun.recordId);
+assert.equal((await route('work_inspection_begin',{...payload,sheetFields:{...payload.sheetFields,detail:'changed'}})).status,409);
+console.log('PASS: signed sheet starts before PDF upload; PDF comment finishes with sheet reply blocked; immutable ID and timing');

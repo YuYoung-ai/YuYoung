@@ -11,6 +11,9 @@ function sheetPayload(recordId,fields){
   const {hospitalName:hosp,engineer:fse,...rest}=ordered;
   return {...rest,hosp,fse,nozzle:fields.nozzleReuse,snPhoto:'',photos:[],photoRequired:false,reqId:recordId};
 }
+const sourceVersion=async source=>(await hash(new TextEncoder().encode(JSON.stringify({
+  ...Object.fromEntries(inspectionSourceFields.map(name=>[name,source[name]||''])),schemaVersion:2,
+})))).slice(0,24);
 export async function writeInspectionHandover(network,token,{recordId},fields,delegate){
   const payload=sheetPayload(recordId,fields);
   const body=JSON.stringify(token?{...payload,token}:{...payload,publicationGrant:await delegate(payload)});
@@ -24,12 +27,10 @@ export async function writeInspectionHandover(network,token,{recordId},fields,de
   const data=r.ok?await r.json():null;
   if(!data?.success||data.recordId!==recordId||!Number.isSafeInteger(data.row)||data.row<3)
     throw Object.assign(Error('시트 기록 응답을 확인하세요.'),{code:'SHEET_WRITE_PENDING'});
-  const source=Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]||'']));
-  const sourceVersion=(await hash(new TextEncoder().encode(JSON.stringify({...source,schemaVersion:2})))).slice(0,24);
   const notice=[...(Array.isArray(data.warnings)?data.warnings:[]),data.inv?.pending||data.inv?.review?data.inv.msg:''].filter(Boolean).join(' · ').slice(0,600);
-  return {recordId,sourceVersion,notice};
+  return {recordId,sourceVersion:await sourceVersion(fields),notice,recordedAt:data.recordedAt};
 }
-export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,accounts,signPublication}){
+export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,accounts,signPublication,readPublicationSheet}){
   let access,pending;
   const setting=name=>env('INSPECTION_'+name)||'';
   async function token(){
@@ -59,11 +60,11 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
     return r;
   };
   const spreadsheetId=env('DASHBOARD_HANDOVER_SPREADSHEET_ID');
-  const readSheet=spreadsheetId&&createInspectionSourceReader({spreadsheetId,async readValues(url,{signal}={}){
+  const readSheet=readPublicationSheet||(spreadsheetId&&createInspectionSourceReader({spreadsheetId,async readValues(url,{signal}={}){
     const r=await request(url,{method:'GET',signal:signal||AbortSignal.timeout(12000)});
     if(!r.ok)throw providerFailure('SHEET_READ_'+r.status);
     return (await r.json()).values||[];
-  }});
+  }}));
   function publisher(kv,store,userToken,actor){
     return createWorkInspectionPublisher(kv,{
       bridge:store.bridge,
@@ -81,6 +82,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         if(r.hospitalName!==source.hospitalName||r.visitAt?.slice(0,10)!==source.date||r.status==='취소'||
           (slot===0&&r.sn&&!String(r.sn).normalize('NFKC').toUpperCase().split(/[,;\s/|、，]+/).includes(sn)))throw providerFailure('PUBLICATION_TARGET');
         if(existingRecordId){
+          if(job.value?.recordId===existingRecordId&&job.value.sheet)return job.value.sheet;
           if(!id.test(existingRecordId)||!status.records?.some(x=>x.recordId===existingRecordId))throw providerFailure('PUBLICATION_TARGET');
           const existing=await store.handle({action:'work_document_status',requestId,recordId:existingRecordId},actor);
           const original=existing.source;
@@ -91,9 +93,9 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         }
       },
       async linkInspectionPublication(job,source,actor){
-        const version=job.sheet.sourceVersion;
+        const version=job.sheet?.sourceVersion||await sourceVersion(source);
         return store.linkSheetInspection({requestId:job.requestId,recordId:job.recordId,operationId:'cfbind_'+job.recordId,
-          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>job.sheet.source||({...source,recordId:job.recordId,
+          date:source.date,sn:source.sn,sheetVersion:version},actor,async()=>job.sheet?.source||({...source,recordId:job.recordId,
           version,bodyVersion:version,createdAt:job.createdAt,originalAuthor:job.actorName,publicationAuthority:true}));
       },
     },{folderId:setting('PDF_FOLDER_ID'),driveRequest:request,
@@ -112,6 +114,13 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
       }},{gasWrite:true});
   }
   const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+  async function progress(kv,job) {
+    const work=job.parallel&&!job.sheet?(await kv.get(['inspection-publication-sheet',job.requestId,job.operationId])).value:null;
+    const receipt=job.sheet||work?.receipt;
+    return {success:true,state:job.state,accepted:!!job.queueKey,parallel:!!job.parallel,requestId:job.requestId,recordId:job.recordId,
+      sheetDone:!!receipt,sheetRecordedAt:receipt?.recordedAt,driveSavedAt:job.driveSavedAt,commentAttachedAt:job.commentAttachedAt,
+      sheetError:work?.lastError,notice:receipt?.notice,lastError:job.lastError,...(job.state==='complete'?{pdf:job.pdf}:{})};
+  }
   async function handle(action,p){
     const who=await verify(String(p.token||''));
     if(!who?.ok||!who.uid)return reply({success:false,error:'로그인이 필요합니다.'},401);
@@ -136,23 +145,28 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         return new Response(bytes,{headers:{'Content-Type':'application/pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
       }
       if(!configured)return reply({success:false,code:'OWNER_SETUP_REQUIRED',error:'소유자 계정의 발행 연결을 확인하세요.'},503);
-      if(action==='work_inspection_progress'||action==='work_inspection_advance'){
+      if(action==='work_inspection_begin'){
+        await publisher(kv,store,null,who).prepare(p,who);
+        const {value}=await kv.get(['inspection-publication-v1',p.requestId,p.operationId]);
+        return reply(await progress(kv,value));
+      }
+      if(['work_inspection_progress','work_inspection_advance','work_inspection_sheet'].includes(action)){
         if(!/^cfi_[a-f0-9]{64}$/.test(p.operationId))return reply({success:false},400);
         const job=(await kv.get(['inspection-publication-v1',p.requestId,p.operationId])).value;
         if(!job)return reply({success:false,code:'NOT_FOUND'},404);
         const target=await store.request(p.requestId);
         if(!target?.value||target.value.deletedAt||target.value.status==='취소')return reply({success:false},409);
-        if(action==='work_inspection_advance' && job.actorId===who.uid && job.submission && job.state!=='complete'){
-          const saved=await publisher(kv,store,p.token,who).resume(job,who);
-          return reply({success:true,...saved});
+        if(action==='work_inspection_sheet'&&job.actorId===who.uid){
+          await publisher(kv,store,null,who).runParallelSheet(job);
+        }else if(action==='work_inspection_advance' && job.actorId===who.uid && job.submission && job.state!=='complete'){
+          await publisher(kv,store,null,who).resume(job,who);
         }
-        return reply({success:true,state:job.state,accepted:!!job.queueKey,requestId:job.requestId,recordId:job.recordId,
-          ...(job.state==='complete'?{pdf:job.pdf,notice:job.sheet?.notice}:{}),lastError:job.lastError});
+        return reply(await progress(kv,(await kv.get(['inspection-publication-v1',p.requestId,p.operationId])).value));
       }
       if(!p.operationId?.startsWith('cfi_')||typeof p.base64!=='string'||p.base64.length>Math.ceil(7*1024*1024/3)*4)return reply({success:false},400);
       const pdfBytes=Uint8Array.from(atob(p.base64),c=>c.charCodeAt(0));
       const result=await publisher(kv,store,p.token,who).publish({...p,pdfBytes,acceptOnly:action==='work_inspection_accept'},who);
-      const response=reply({success:true,...result});
+      const response=reply({...result,...await progress(kv,(await kv.get(['inspection-publication-v1',p.requestId,p.operationId])).value)});
       if(result.accepted)response.headers.set('X-Inspection-Accepted','1');
       return response;
     }catch(e){
@@ -166,11 +180,20 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
     }
   }
   handle.drain=async()=>{
-    const kv=await getKv(),due=[];
+    const kv=await getKv(),due=[],sheets=[];
+    for await(const e of kv.list({start:['inspection-publication-sheet-due',0],end:['inspection-publication-sheet-due',Date.now()+1]},{limit:5}))sheets.push(e);
     for await(const e of kv.list({start:['inspection-publication-due',0],end:['inspection-publication-due',Date.now()+1]},{limit:3}))due.push(e);
-    if(!due.length)return;
+    if(!due.length&&!sheets.length)return;
     const [store,staff]=await Promise.all([getStore(kv),accounts(kv)]);
-    await Promise.all(due.map(async item=>{
+    await Promise.all([...sheets.map(async item=>{
+      const [,,requestId,op]=item.key;
+      const job=(await kv.get(['inspection-publication-v1',requestId,op])).value;
+      const actor=job&&staff.find(a=>a.uid===job.actorId);
+      if(!actor)return;
+      const target=await store.request(requestId);
+      if(!target?.value||target.value.deletedAt||target.value.status==='취소')return;
+      await publisher(kv,store,null,actor).runParallelSheet(job);
+    }),...due.map(async item=>{
       const [, ,requestId,op]=item.key;
       const current=await kv.get(['inspection-publication-v1',requestId,op]),job=current.value;
       if (!job || job.state==='complete') {await kv.atomic().check(item,current).delete(item.key).commit();return;}
@@ -186,7 +209,7 @@ export function createInspectionOwnerRoutes({env,verify,getKv,getStore,network,a
         if(latest.value?.state!=='complete'&&!latest.value?.lease)
           await kv.atomic().check(latest).set(current.key,{...latest.value,failures:(job.failures||0)+1,lastError:error.code||'PROVIDER_PENDING'}).commit();
       }
-    }));
+    })]);
   };
   return handle;
 }

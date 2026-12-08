@@ -16,7 +16,7 @@ const base='http://localhost:8256';
 const request={id:'request_combined_multiple',hospitalName:'합성 병원',sn:'BWA101',engineer:'검증 담당자',
   registeredAt:'2026-11-19T09:00',visitAt:'2026-11-20T12:00',gubun:'점검',revision:1};
 const serials=process.env.INSPECTION_SINGLE?['BWA101']:['BWA101','BX102'];
-const jobs=new Map(),uploads=[],legacy=[];
+const jobs=new Map(),uploads=[],legacy=[],sheetStarts=new Set();
 const photoNotes=serial=>[serial+'-photo'];
 const media={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css'};
 try{
@@ -37,17 +37,34 @@ try{
     }
     const p=JSON.parse(req.postData()||'{}');
     if(url.hostname==='script.google.com' && (p.reqId||String(p.action).startsWith('inspection_pdf')))legacy.push(p.action||'sheet');
+    if(p.action==='work_inspection_begin'){
+      const sn=p.sheetFields.sn;
+      const existing=jobs.get(p.operationId);
+      const job=existing||{success:true,parallel:true,requestId:request.id,recordId:'fixture_record_'+sn,state:'pending',sheetDone:false};
+      jobs.set(p.operationId,job);
+      return json(job);
+    }
+    if(p.action==='work_inspection_sheet'){
+      const job=jobs.get(p.operationId);assert.ok(job);
+      sheetStarts.add(job.recordId);
+      await new Promise(resolve=>setTimeout(resolve,1800));
+      job.sheetDone=true;
+      return json(job);
+    }
     if(p.action==='work_inspection_accept'){
       const sn=p.sheetFields.sn;assert.ok(Buffer.from(p.base64,'base64').toString().includes(sn));
-      const recordId='fixture_record_'+sn;uploads.push(sn);
-      jobs.set(p.operationId,{success:true,accepted:true,requestId:request.id,recordId,state:'drive_saved',pdf:{fileId:'fixture_file_'+sn,url:'https://drive.google.com/file/d/fixture_file_'+sn+'/view'}});
+      const job=jobs.get(p.operationId);assert.ok(job);uploads.push(sn);
+      assert.ok(sheetStarts.has(job.recordId),'sheet starts before PDF submission');
+      Object.assign(job,{state:'complete',pdf:{fileId:'fixture_file_'+sn,url:'https://drive.google.com/file/d/fixture_file_'+sn+'/view'}});
       if(sn===serials[0])return route.abort('failed');
-      return json(jobs.get(p.operationId));
+      return json(job);
     }
     if(p.action==='work_inspection_progress'){
       const job=jobs.get(p.operationId);assert.ok(job);
-      return json({...job,state:uploads.length===serials.length?'complete':'drive_saved'});
+      return json(job);
     }
+    if(p.action==='work_inspection_links')return json({success:true,items:[{requestId:request.id,revision:1,schema:4,
+      attachment:{sourceRecordId:'fixture_record_'+serials.at(-1)}}]});
     if(p.action==='work_document_status')return json({success:true,request,records:[]});
     if(p.action==='work_detail')return json({success:true,request,history:[]});
     return json({success:true,data:[]});
@@ -94,6 +111,10 @@ try{
     await fill(sn);
   }
   await publish.click();
+  const progress=form.locator('#ownerPublicationStages');
+  await progress.waitFor({state:'visible'});
+  await progress.getByText('시트 기록',{exact:false}).first().waitFor();
+  await progress.getByText('PDF 댓글 첨부',{exact:false}).first().waitFor();
   try{await page.waitForURL('**/hospital-work.html?*',{timeout:33000});}
   catch(e){throw Error(JSON.stringify({uploads,legacy,errors,status:await panel.locator('[role=status]').textContent(),url:page.url()}));}
   assert.deepEqual(uploads,serials);assert.deepEqual(legacy,[]);assert.deepEqual(errors,[]);

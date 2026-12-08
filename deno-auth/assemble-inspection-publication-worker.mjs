@@ -35,17 +35,18 @@ replace('const records = (await history(r.id)).filter((h2) => h2.kind === "resul
 replace('hasPdf: !!h2.source.pdf','hasPdf: attached.has(h2.source.recordId)');
 replace(app,parts.join('\n')+'\n'+app);
 const route='    if (action.startsWith("sales_")) return salesForward(action, p, clientIp);';
-replace(route,`    if (["work_inspection_publication_config","work_inspection_publish","work_inspection_accept","work_inspection_progress","work_inspection_advance","work_inspection_private_pdf"].includes(action)) {
+replace(route,`    if (["work_inspection_publication_config","work_inspection_begin","work_inspection_sheet","work_inspection_publish","work_inspection_accept","work_inspection_progress","work_inspection_advance","work_inspection_private_pdf"].includes(action)) {
       return ownerRoutes(action,p);
     }
 `+route);
-replace('  async function runtimeStore(kv) {',`  const ownerRoutes=createInspectionOwnerRoutes({env:n=>Deno.env.get(n),verify:verifyToken,getKv,getStore:runtimeStore,network:runtime.ownerGoogleNetwork,accounts:notificationAccounts,
+replace('  async function runtimeStore(kv) {',`  const ownerRoutes=createInspectionOwnerRoutes({env:n=>Deno.env.get(n),verify:verifyToken,getKv,getStore:runtimeStore,network:runtime.ownerGoogleNetwork,accounts:notificationAccounts,readPublicationSheet:readInspectionSource,
     async signPublication(payload,actor){
       const grant={at:Date.now(),actor:actor.name,uid:actor.uid};
       grant.signature=await hmacB64u('handover-publication-v1\\n'+JSON.stringify([grant.at,grant.actor,grant.uid,payload]));
       return grant;
     }});
   async function runtimeStore(kv) {`);
+replace('checkedAt:new Date().toISOString(),stageTimings};','checkedAt:new Date().toISOString(),attachedAt:comment.value.createdAt,stageTimings};');
 replace('  const application = createApplication({ env:', '  const application = createApplication({ ownerGoogleNetwork: network, env:');
 replace(oldRelease,createHash('sha256').update(code).digest('hex'));
 await writeFile(output,code);

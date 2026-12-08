@@ -154,6 +154,9 @@
   .loading[data-publishing] .loading-content{width:min(100%,360px);padding:24px;border:1px solid var(--gray-line);border-radius:16px;background:var(--gray-bg);color:var(--text);}
   .loading-title{font-size:16px;}
   .loading[data-publishing] p{max-width:100%;overflow-wrap:anywhere;}
+  #ownerPublicationStages{width:100%;max-height:55vh;overflow:auto;text-align:left;}
+  #ownerPublicationStages[hidden]{display:none;}
+  #ownerPublicationStages .document-flow-steps{margin:6px 0 12px;}
   .spinner{width:38px;height:38px;border:4px solid var(--gray-line);border-top-color:var(--navy);border-radius:50%;animation:spin .8s linear infinite;}
   @keyframes spin{to{transform:rotate(360deg);}}
   .loading p{font-size:13px;color:var(--text-muted);font-weight:600;}
@@ -587,7 +590,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<div class="loading" id="loading"><div class="loading-content" role="status" aria-live="polite" aria-atomic="true"><div class="spinner" aria-hidden="true"></div><strong id="loadingTitle" class="loading-title" hidden></strong><p id="loadingMsg">PDF 생성 중...</p></div></div>
+<div class="loading" id="loading"><div class="loading-content" role="status" aria-live="polite"><div class="spinner" aria-hidden="true"></div><strong id="loadingTitle" class="loading-title" hidden></strong><p id="loadingMsg">PDF 생성 중...</p><div id="ownerPublicationStages" hidden></div></div></div>
 
 <div class="done-overlay" id="doneOverlay">
   <div class="done-card">
@@ -1144,7 +1147,37 @@ function startPublishProgress(){
 function finishPublishProgress(){
   els.loading.removeAttribute('data-publishing');
   document.getElementById('loadingTitle').hidden=true;
+  document.getElementById('ownerPublicationStages').hidden=true;
   hideLoading();
+}
+
+function ownerPublicationProgress(){
+  const box=document.getElementById('ownerPublicationStages'),devices=new Map();
+  const steps={rendered:'PDF 생성',drive:'Drive 저장',sheet:'시트 기록',comment:'PDF 댓글 첨부',report:'AS 보고서'};
+  startPublishProgress();
+  box.hidden=false;
+  return {
+    message(text){els.loadingMsg.textContent=text;},
+    device(slot,change={}){
+      const state={...devices.get(slot),...change};
+      devices.set(slot,state);
+      box.replaceChildren(...Array.from(devices,([index,published])=>{
+        const group=document.createElement('section'),title=document.createElement('strong'),list=document.createElement('ol');
+        title.textContent='장비 '+(index+1);
+        list.className='document-flow-steps';
+        for(const [key,label] of Object.entries(steps)){
+          const row=document.createElement('li'),badge=document.createElement('span');
+          const started={rendered:true,sheet:true,drive:published.rendered,comment:published.drive,report:published.comment};
+          row.dataset.state=published[key]?'done':started[key]?'working':'waiting';
+          row.textContent=label;
+          badge.textContent={done:'완료',working:'진행 중',waiting:'대기'}[row.dataset.state];
+          row.append(badge);list.append(row);
+        }
+        group.append(title,list);return group;
+      }));
+    },
+    close:finishPublishProgress,
+  };
 }
 
 // ===== A/S 항목 분류 드롭다운 (대분류 → 유형 종속) =====
@@ -3005,7 +3038,7 @@ async function publishLinkedInspection(){
   const button=document.getElementById('generateBtn');if(button.disabled)return;
   button.disabled=true;
   try{
-    await import('./js/baz-inspection-owner.js?v=411');
+    await import('./js/baz-inspection-owner.js?v=412');
     const status=await BazWorkAPI.get('work_document_status',{requestId,recordId});check();
     if(!status.success||!status.sourceLinked||status.commentDeleted||status.source?.recordId!==recordId||
         !BazWorkFlow.sameInspectionIdentity(view,status.source))throw Error('기존 시트 기록과 접수 연결을 확인하세요.');
@@ -3024,9 +3057,8 @@ async function publishLinkedInspection(){
   }catch(e){pdfGenerationStatus(e.message);showToast(e.message);}
   finally{button.disabled=false;}
 }
-async function publishOwnerDevices(){
+async function publishOwnerDevices(ui,clickedAt){
   const devices=[],serials=new Set(),notices=[],submissions=[];
-  const clickedAt=performance.now();
   for(const slot of combinedFlow.slots()){
     if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
     const taskId=_currentTaskId;
@@ -3072,22 +3104,41 @@ async function publishOwnerDevices(){
     devices.push({slot,taskId,fields,draft,existingRecordId});
   }
   combinedFlow.batchActive(true);
+  const comments=new Map();
+  let reportTask;
+  function updateStages(slot,change){
+    ui.device(slot,change);
+    if(change.comment&&change.recordId)comments.set(slot,change.recordId);
+    if(reportTask||comments.size!==devices.length)return;
+    reportTask=BazWorkAPI.get('work_inspection_links',{requestIds:[combinedRequest]}).then(response=>{
+      const summary=response.success&&response.items?.find(row=>row.requestId===combinedRequest);
+      if(!summary?.attachment||![...comments.values()].includes(summary.attachment.sourceRecordId))return null;
+      for(const device of devices)ui.device(device.slot,{report:true});
+      return {summary,confirmedAt:Date.now()};
+    }).catch(()=>null);
+  }
   for(const {slot,taskId,fields,draft,existingRecordId} of devices){
     if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
     const progress='장비 '+(slot+1)+' · PDF 저장, 시트 기록 및 댓글 첨부 중';
     combinedDevicePanel.status(progress);
     pdfGenerationStatus(progress);
+    ui.device(slot);
+    ui.message(progress);
     const accepted=await BazInspectionOwner.publish({owner:_storageIdentity,requestId:combinedRequest,taskId,deviceSlot:slot,fields,existingRecordId,
       check(){checkStorageAccount();if(taskId!==_currentTaskId)throw Error('현재 장비가 변경되었습니다.');},
-      progress:pdfGenerationStatus,
+      progress:text=>{ui.message(text);pdfGenerationStatus(text);},
+      stages:change=>updateStages(slot,change),
       capture:()=>publicationFile(combinedRequest,taskId,draft,existingRecordId)});
     submissions.push({slot,fields,accepted});
     setCombinedProgress(taskId,'서버 접수 완료 · 시트 기록 및 댓글 첨부 중');
   }
   performance.measure('inspection_click_to_server_accept',{start:clickedAt,end:performance.now()});
+  const receipts=[];
   for(const {slot,fields,accepted} of submissions){
     if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
     const saved=await accepted.finish();
+    updateStages(slot,{comment:true,recordId:saved.recordId,sheet:true,drive:true,rendered:true});
+    receipts.push(saved);
     handoverReference={requestId:combinedRequest,recordId:saved.recordId,identity:{hospital:fields.hospitalName,date:fields.date,sn:fields.sn}};
     uploadedPdfDocument={...saved.pdf,commentAttached:true};
     if(!await saveCurrentTask({status:'inspection_completed'}))throw Error('접수 댓글은 저장되었습니다. 기기 상태를 다시 확인하세요.');
@@ -3095,15 +3146,31 @@ async function publishOwnerDevices(){
   }
   combinedFlow.batchActive(false);
   performance.measure('inspection_click_to_comment',{start:clickedAt,end:performance.now()});
+  if(receipts.length){
+    ui.message('접수의 AS 보고서 표시를 확인하는 중…');
+    const report=await reportTask;
+    if(report){
+      const trace={clickedAt:performance.timeOrigin+clickedAt,reportConfirmedAt:report.confirmedAt,
+        marks:receipts.map(({recordId,sheetRecordedAt,commentAttachedAt})=>({recordId,sheetRecordedAt,commentAttachedAt}))};
+      try{sessionStorage.setItem('work-published:'+combinedRequest,JSON.stringify({account:BazAuth.name(),summary:report.summary,trace}));}catch{}
+    }else{
+      notices.push('접수 댓글을 저장했습니다. AS 보고서 표시를 확인해 주세요.');
+    }
+  }
   if(notices.length){const notice='PDF 댓글 첨부 완료 · '+notices.join('\n');combinedDevicePanel.status(notice);pdfGenerationStatus(notice);return;}
   openPublishedRequest(combinedRequest);
 }
 async function startOwnerPublication(){
   if(combinedBatchRequest)return combinedBatchRequest;
+  const clickedAt=performance.now();
   const run=async()=>{
     try{
-      await import('./js/baz-inspection-owner.js?v=411');
-      const publish=()=>combinedDeviceAction(publishOwnerDevices,true);
+      await import('./js/baz-inspection-owner.js?v=412');
+      const publish=async()=>{
+        const ui=ownerPublicationProgress();
+        try{await combinedDeviceAction(()=>publishOwnerDevices(ui,clickedAt),true);}
+        finally{ui.close();}
+      };
       return await (navigator.locks?navigator.locks.request(combinedPublishLock(),{ifAvailable:true},lock=>lock?publish():combinedDevicePanel.status('다른 창에서 발행 중입니다.')):publish());
     }catch(e){combinedDevicePanel.status(e.message);pdfGenerationStatus(e.message);}
   };
@@ -3267,7 +3334,7 @@ window.BazInspectionQrBridge={
     const name=meta.filename;
     const signedRequest=combinedRequest||ref.requestId;
     if(signedRequest){
-      await import('./js/baz-inspection-owner.js?v=411');
+      await import('./js/baz-inspection-owner.js?v=412');
       await BazInspectionOwner.saveSigned(_storageIdentity,signedRequest,taskId,meta.id,blob,name);
       if(taskId===_currentTaskId){
         if(combinedFlow)await startOwnerPublication();

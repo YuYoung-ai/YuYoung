@@ -31,7 +31,7 @@ export function createWorkInspectionPublisher(kv,store,google,options){
       return complete;
     },
   },options);
-  async function publish({requestId,operationId,filename,sheetFields,pdfBytes,deviceSlot,acceptOnly=false,existingRecordId},actor){
+  async function validatedInput({requestId,operationId,sheetFields,deviceSlot,existingRecordId},actor){
     if(!actor?.uid||typeof actor.name!=='string'||!actor.name.trim()||actor.name.length>80){
       throw fail('PUBLICATION_AUTH','로그인 계정을 확인하세요.');
     }
@@ -46,18 +46,25 @@ export function createWorkInspectionPublisher(kv,store,google,options){
     }));
     if(!/^\d{4}-\d{2}-\d{2}$/.test(fields.date)||!fields.hospitalName||!fields.sn||!fields.detail||
         !['A/S','점검'].includes(fields.gubun))throw fail('INVALID_PUBLICATION','처리일·병원·장비·내용을 확인하세요.');
+    writers.validateSheetColumns?.(fields);
+    const source={...Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]])),schemaVersion:2};
+    const [existingSheet,sheetInputHash]=await Promise.all([
+      store.validateInspectionPublication(requestId,source,actor,deviceSlot,operationId,existingRecordId),
+      inspectionSha256(encoder.encode(JSON.stringify(fields))),
+    ]);
+    return {requestId,operationId,actorId:actor.uid,actorName:actor.name,actor,deviceSlot,source,sheetFields:fields,existingSheet,sheetInputHash};
+  }
+  async function publish(payload,actor){
+    const {filename,pdfBytes,acceptOnly=false}=payload;
     const safeName=typeof filename==='string'?filename.trim():'';
     if(!(pdfBytes instanceof Uint8Array)||pdfBytes.length<5||pdfBytes.length>7*1024*1024||
         new TextDecoder().decode(pdfBytes.slice(0,5))!=='%PDF-'||safeName.length>240||
         /[\u0000-\u001f/\\]/.test(safeName)||!/\.pdf$/i.test(safeName))throw fail('INVALID_PUBLICATION','PDF 파일을 확인하세요.');
-    writers.validateSheetColumns?.(fields);
-    const source={...Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]])),schemaVersion:2};
-    const existingSheet=await store.validateInspectionPublication(requestId,source,actor,deviceSlot,operationId,existingRecordId);
+    const input=await validatedInput(payload,actor);
     const [inputHash,pdfHash]=await Promise.all([
-      inspectionSha256(encoder.encode(JSON.stringify({fields,filename:safeName}))),inspectionSha256(pdfBytes),
+      inspectionSha256(encoder.encode(JSON.stringify({fields:input.sheetFields,filename:safeName}))),inspectionSha256(pdfBytes),
     ]);
-    return publisher.run({requestId,operationId,actorId:actor.uid,actorName:actor.name,actor,filename:safeName,
-      sheetFields:fields,source,pdfBytes,inputHash,pdfHash,deviceSlot,acceptOnly,existingSheet});
+    return publisher.run({...input,filename:safeName,pdfBytes,inputHash,pdfHash,acceptOnly});
   }
   async function resume(job,actor){
     if (!job.pdf || !job.submission || job.actorId!==actor.uid) throw fail('INVALID_PUBLICATION','발행 작업을 확인하세요.');
@@ -65,7 +72,8 @@ export function createWorkInspectionPublisher(kv,store,google,options){
     const source={...Object.fromEntries(inspectionSourceFields.map(name=>[name,fields[name]||''])),schemaVersion:2};
     await store.validateInspectionPublication(job.requestId,source,actor,slot,job.operationId);
     return publisher.run({requestId:job.requestId,operationId:job.operationId,actorId:job.actorId,actorName:job.actorName,
-      actor,source,sheetFields:fields,inputHash:job.inputHash,pdfHash:job.pdfHash});
+      actor,source,sheetFields:fields,inputHash:job.inputHash,pdfHash:job.pdfHash,sheetInputHash:job.sheetInputHash,deviceSlot:slot});
   }
-  return {publish,resume,cleanupSheetMarkers:publisher.cleanupSheetMarkers};
+  return {publish,resume,prepare:async (payload,actor)=>publisher.prepare(await validatedInput(payload,actor)),
+    runParallelSheet:publisher.runParallelSheet,cleanupSheetMarkers:publisher.cleanupSheetMarkers};
 }

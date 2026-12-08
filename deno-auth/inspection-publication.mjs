@@ -5,6 +5,7 @@ const isId = value => typeof value === 'string' && idPattern.test(value);
 const isHash = value => typeof value === 'string' && hashPattern.test(value);
 const publicationResult = job => ({
   requestId: job.requestId, recordId: job.recordId, state: job.state, pdf: job.pdf, completedAt: job.completedAt,
+  driveSavedAt: job.driveSavedAt, commentAttachedAt: job.commentAttachedAt,
   ...(job.sheet?.notice?{notice:job.sheet.notice}:{}),
 });
 
@@ -20,8 +21,9 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
   const cleanupPrefix = [space, 'sheet-marker-cleanup'];
 
   async function reserve(input) {
-    const { requestId, operationId, actorId, actorName, inputHash, pdfHash } = input;
-    if (!isId(requestId) || !isId(operationId) || typeof actorId !== 'string' || !actorId || !actorName || !isHash(inputHash) || !isHash(pdfHash)) {
+    const { requestId, operationId, actorId, actorName, inputHash, pdfHash, sheetInputHash, prepare } = input;
+    if (!isId(requestId) || !isId(operationId) || typeof actorId !== 'string' || !actorId || !actorName ||
+        (prepare ? !gasWrite || !isHash(sheetInputHash) : !isHash(inputHash) || !isHash(pdfHash))) {
       throw fail('INVALID_PUBLICATION', '접수, 발행 작업 및 PDF 정보를 확인하세요.');
     }
     const key = keyFor(requestId, operationId);
@@ -32,6 +34,15 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
         if(input.existingSheet && value.recordId!==input.existingSheet.source.recordId)
           throw fail('PUBLICATION_CHANGED','기존 시트 기록이 다른 발행과 연결돼 있습니다.');
         if (!gasWrite && value.actorId !== actorId) throw fail('PUBLICATION_OWNER', '발행을 시작한 계정으로 확인하세요.');
+        if (value.parallel) {
+          if (value.sheetInputHash !== sheetInputHash || value.deviceSlot !== input.deviceSlot)
+            throw fail('PUBLICATION_CHANGED', '같은 발행 작업의 시트 입력은 변경할 수 없습니다.');
+          if (!prepare && !value.pdfHash) {
+            if ((await kv.atomic().check(current).set(key,{...value,inputHash,pdfHash}).commit()).ok) return kv.get(key);
+            continue;
+          }
+        }
+        if (prepare) return current;
         if (value.inputHash !== inputHash || value.pdfHash !== pdfHash) {
           throw fail('PUBLICATION_CHANGED', '같은 발행 작업의 시트 입력과 PDF는 변경할 수 없습니다.');
         }
@@ -43,14 +54,51 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
         requestId, operationId, actorId, actorName, inputHash, pdfHash, recordId: crypto.randomUUID(), ...(gasWrite?{}:{sheetMarkerId}),
         state: 'pending', createdAt: new Date(now()).toISOString(),
         ...(input.existingSheet?{recordId:input.existingSheet.source.recordId,sheet:input.existingSheet,sourceLinked:true}:{}),
+        ...(prepare?{parallel:true,sheetInputHash,deviceSlot:input.deviceSlot}:{}),
       };
       const tx=kv.atomic().check(current).set(key,created);
+      if(prepare&&!created.sheet){
+        const sheetKey=['inspection-publication-sheet',requestId,operationId];
+        const dueKey=['inspection-publication-sheet-due',now()+25000,requestId,operationId];
+        tx.set(sheetKey,{fields:input.sheetFields,dueKey}).set(dueKey,true);
+      }
       if(sequence)tx.check(sequence).set(sequenceKey,sheetMarkerId);
       if ((await tx.commit()).ok) {
         return kv.get(key);
       }
     }
     throw fail('PUBLICATION_BUSY', '발행 작업 등록 결과를 다시 확인해 주세요.');
+  }
+
+  async function runParallelSheet(job) {
+    if (!job.parallel || job.sheet) return;
+    const key=['inspection-publication-sheet',job.requestId,job.operationId];
+    const entry=await kv.get(key), work=entry.value;
+    if(!work || work.receipt || work.leaseUntil>now()) return;
+    const lease=crypto.randomUUID();
+    if(!(await kv.atomic().check(entry).set(key,{...work,lease,leaseUntil:now()+110000,attempted:true}).commit()).ok)return;
+    let receipt, error;
+    const ids={recordId:job.recordId,requestId:job.requestId,createdAt:job.createdAt,actorName:job.actorName};
+    try{
+      if(work.attempted)receipt=await adapters.recoverSheetRecord?.(ids,work.fields);
+      if(!receipt){
+        try{receipt=await adapters.ensureSheetRecord(ids,work.fields);}
+        catch(e){receipt=await adapters.recoverSheetRecord?.(ids,work.fields);if(!receipt)throw e;}
+      }
+      if(receipt?.recordId!==job.recordId || !receipt.sourceVersion)
+        throw fail('SHEET_RECEIPT_MISMATCH','같은 발행의 시트 저장 결과를 확인하지 못했습니다.');
+    }catch(e){error=e.code||'SHEET_WRITE_PENDING';}
+    const latest=await kv.get(key);
+    if(latest.value?.lease!==lease)return;
+    const tx=kv.atomic().check(latest).delete(work.dueKey);
+    if(receipt && !error){
+      tx.set(key,{receipt:{recordedAt:receipt.recordedAt||new Date(now()).toISOString(),notice:receipt.notice}});
+    }else{
+      const attempts=(work.attempts||0)+1;
+      const dueKey=['inspection-publication-sheet-due',now()+Math.min(60000,5000*attempts),job.requestId,job.operationId];
+      tx.set(key,{fields:work.fields,dueKey,attempts,attempted:true,lastError:error}).set(dueKey,true);
+    }
+    await tx.commit();
   }
 
   async function run(input) {
@@ -78,10 +126,11 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
         next.submission = {fields:input.sheetFields,slot:input.deviceSlot};
         write.set(next.queueKey,true);
       }
-      if (update.state === 'complete' && job.queueKey) {
-        write.delete(job.queueKey);
+      if (update.state === 'complete') {
+        if(job.queueKey)write.delete(job.queueKey);
         delete next.queueKey;
         delete next.submission;
+        delete next.lastError;
       }
       if(cleanup)write=write.set([...cleanupPrefix,now()+15*60_000,job.sheetMarkerId],{sheetMarkerId:job.sheetMarkerId,recordId:job.recordId});
       if (!(await write.set(key,next).commit()).ok) {
@@ -132,18 +181,21 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
         }
         await checkpoint({ state: 'drive_saved', pdf,driveSavedAt:new Date(now()).toISOString() });
       }
-      if(gasWrite && input.acceptOnly){
+      if(gasWrite && input.acceptOnly && !job.parallel){
         if(!job.queueKey)await checkpoint({pdf:job.pdf});
         return {...publicationResult(job),accepted:true};
       }
-      if(gasWrite)await saveSource();
+      if(job.parallel && !job.sourceLinked){
+        await adapters.linkSource(job,input);
+        await checkpoint({sourceLinked:true});
+      }else if(gasWrite && !job.parallel)await saveSource();
       // Only the Cloudflare document/attachment registry receives the PDF URL.
       const comment = await adapters.ensureCommentAttachment(job,input);
       if (comment?.requestId !== job.requestId || comment.recordId !== job.recordId ||
           comment.fileId !== job.fileId || comment.sha256 !== job.pdfHash) {
         throw fail('COMMENT_RECEIPT_MISMATCH', '기존 접수의 PDF 댓글 첨부를 확인하지 못했습니다.');
       }
-      await checkpoint({ state: 'complete', completedAt: new Date(now()).toISOString() });
+      await checkpoint({state:'complete',commentAttachedAt:comment.attachedAt||new Date(now()).toISOString(),completedAt:new Date(now()).toISOString()});
       return publicationResult(job);
     } finally {
       // If releasing the claim fails, it expires. Preserve the actual save result.
@@ -168,5 +220,6 @@ export function createInspectionPublication(kv, adapters, { now = Date.now, leas
     for(const entry of entries)tx=tx.delete(entry.key);
     return (await tx.commit()).ok?entries.length:0;
   }
-  return { run, cleanupSheetMarkers };
+  async function prepare(input){return publicationResult((await reserve({...input,prepare:true})).value);}
+  return {run,prepare,runParallelSheet,cleanupSheetMarkers};
 }
