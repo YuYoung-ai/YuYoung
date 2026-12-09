@@ -7,11 +7,15 @@
   <meta name="referrer" content="no-referrer">
   <title>점검 내역서 | BAZ CS</title>
   <style>
-    body{margin:0;background:#eef1f5;color:#18284b;font:1rem/1.5 system-ui,sans-serif}
+    body{margin:0;background:#eef1f5;color:#18284b;font:1rem/1.5 system-ui,sans-serif;overflow-anchor:none}
     header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.65rem .8rem;background:#fff;border-bottom:1px solid #dbe0e9}
     p{margin:0} a{color:#254884} nav{display:flex;align-items:center;gap:.65rem}
     [hidden]{display:none!important} button{min-height:42px;padding:.4rem .7rem;font:inherit}
-    #viewer{max-width:920px;margin:.6rem auto;padding:0 .45rem;overflow-x:auto} canvas{display:block;height:auto;margin:auto;background:white}
+    #viewer{max-width:920px;margin:.6rem auto;padding:0 .45rem;overflow-x:auto}
+    .pdf-page{position:relative;overflow:hidden;background:#fff;margin:0 auto .7rem;scroll-margin-top:6rem}
+    .pdf-layer{position:absolute;inset:0;pointer-events:none}
+    .pdf-tile{position:absolute;overflow:hidden}
+    .pdf-tile canvas{position:absolute;display:block;max-width:none}
   </style>
   <script src="auth.js?v=292"></script>
 </head>
@@ -31,9 +35,7 @@
       <button id="zoom-in" type="button" disabled>확대</button>
     </nav>
   </header>
-  <main id="viewer" aria-label="점검 내역서 미리보기">
-    <canvas id="page" role="img" hidden></canvas>
-  </main>
-  <script type="module" src="js/baz-inspection-pdf-viewer.mjs?v=421"></script>
+  <main id="viewer" aria-label="점검 내역서 미리보기"></main>
+  <script type="module" src="js/baz-inspection-pdf-viewer.mjs?v=422"></script>
 </body>
 </html>
