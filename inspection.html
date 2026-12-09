@@ -659,7 +659,7 @@
 <!-- PDF 렌더용 (화면 밖) -->
 <div id="pdfSheet"></div>
 
-<script src="js/baz-perf.js?v=401"></script><script src="js/baz-inspection-media.js?v=302"></script><script src="js/baz-inspection-pdf.js?v=401"></script><script src="js/baz-inspection-share.js"></script>
+<script src="js/baz-perf.js?v=401"></script><script src="js/baz-inspection-media.js?v=302"></script><script src="js/baz-inspection-pdf.js?v=421"></script><script src="js/baz-inspection-share.js"></script>
 <script src="js/baz-browser-storage.js?v=342"></script><script src="js/baz-inspection-repository.js?v=352"></script><script src="js/baz-inspection-storage-ui.js?v=342"></script>
 <script src="js/baz-inspection-outbox.js?v=342"></script><script src="js/baz-inspection-upload.js?v=411"></script>
 <script src="js/baz-inspection-hospitals.js?v=360"></script><script src="js/baz-autocomplete.js?v=257"></script>
@@ -693,7 +693,7 @@ const AC_SEARCH_DELAY = 120;               // 자동완성 검색 debounce (ms)
 const AC_MAX_RESULTS = 20;                 // 자동완성 최대 표시 수
 const MAX_PHOTOS = 6;                      // 현장 사진 최대 장수 (이전 증류수 사진 제외)
 const SHEET_WIDTH = 794;                   // PDF 렌더 시트 폭 (px, A4 @96dpi)
-const PDF_SCALE = 2;                       // html2canvas 배율
+const PDF_SCALE = 2.5;                       // html2canvas 배율
 const A4_W = 210, A4_H = 297;              // A4 (mm)
 const PDF_MARGIN = 8;                      // A4 균일 여백 (mm)
 const inspectionView=BazInspectionSession.view(),inspectionEntry=BazInspectionSession.intent(location.search);

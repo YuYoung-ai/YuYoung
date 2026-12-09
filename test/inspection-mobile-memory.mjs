@@ -19,15 +19,15 @@ class Pdf{
 let active=0,maxActive=0;
 const window={jspdf:{jsPDF:Pdf},BazInspectionMedia:{async fromData(data,opts){
  active++;maxActive=Math.max(maxActive,active);await Promise.resolve();active--;
- assert.equal(opts.maxDimension,800);assert.equal(opts.quality,.8);
- return {data:data.replace('original','small'),width:data.includes('portrait')?450:800,height:data.includes('portrait')?800:450};
+ assert.equal(opts.maxDimension,1200);assert.equal(opts.quality,.86);
+ return {data:data.replace('original','small'),width:data.includes('portrait')?675:1200,height:data.includes('portrait')?1200:675};
 }}};
 vm.runInNewContext(read('js/baz-inspection-pdf.js'),{window,document,setTimeout,clearTimeout});
 const api=window.BazInspectionPdf;
-const height=3000,width=794,scale=2,step=Math.floor(281/194*width*scale);
+const height=3000,width=794,scale=2.5,step=Math.floor(281/194*width*scale);
 const pages=await api.capturePages(async viewport=>{
  assert.ok(surfaces.every(c=>c.width===0&&c.height===0),'previous surface is freed before the next capture');
- draws.push(viewport);const c={width:width*scale,height:Math.round(viewport.height*scale),toDataURL:()=> 'data:image/jpeg;base64,body'};surfaces.push(c);return c;
+ draws.push(viewport);const c={width:width*scale,height:Math.round(viewport.height*scale),toDataURL:format=>{assert.equal(format,'image/png');return 'data:image/png;base64,body';}};surfaces.push(c);return c;
 },height,width,scale);
 assert.equal(pages.length,Math.ceil(height*scale/step));
 assert.equal(draws.reduce((sum,p)=>sum+p.height,0),height,'all source rows are covered exactly once');
@@ -48,7 +48,7 @@ images.forEach((image,i)=>{
  const [x,y,w,h]=clips[i],ix=image[2],iy=image[3],iw=image[4],ih=image[5];
  assert.ok(ix<=x+.000001&&iy<=y+.000001&&ix+iw>=x+w-.000001&&iy+ih>=y+h-.000001,'each image covers the entire card');
  assert.ok(Math.abs(ix+iw/2-x-w/2)<.000001&&Math.abs(iy+ih/2-y-h/2)<.000001,'cropping is centered');
- const ratio=String(image[0]).includes('portrait')?450/800:800/450;
+ const ratio=String(image[0]).includes('portrait')?675/1200:1200/675;
  assert.ok(Math.abs(iw/ih-ratio)<.000001,'portrait and landscape photos are not stretched');
  assert.deepEqual(clips[i].slice(0,4),frames[i].slice(0,4),'clip matches its card');
 });
@@ -103,4 +103,4 @@ els.photoList.listeners.change({target:{closest:()=>select}});
 assert.equal(state.photos.find(p=>p.slot===4).data,'data:sn-replaced','assigning an occupied slot swaps photos without loss');
 assert.equal(new Set(state.photos.map(p=>p.slot)).size,7);
 assert.ok(html.includes('slot:p.slot'),'draft serialization preserves category');
-console.log('PASS: bounded sequential captures, six active photo categories, compact attached-only PDF, retired-water exclusion/preservation, 800px copies, replacement, swap and legacy compatibility');
+console.log('PASS: bounded lossless captures, six active photo categories, compact attached-only PDF, retired-water exclusion/preservation, 1200px copies, replacement, swap and legacy compatibility');

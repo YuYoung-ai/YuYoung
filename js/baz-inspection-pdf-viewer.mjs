@@ -33,7 +33,7 @@ async function render(number,zoom=zoomLevel){
     page=await pdf.getPage(number);
     const size=page.getViewport({scale:1});
     const width=Math.round(Math.max(1,viewer.clientWidth-16)*zoomLevels[zoom]);
-    const density=Math.max(1,window.devicePixelRatio||1)*Math.max(1,window.visualViewport?.scale||1);
+    const density=Math.max(2,window.devicePixelRatio||1)*Math.max(1,window.visualViewport?.scale||1);
     // Bound high-DPI rendering on mobile while preserving the displayed zoom size.
     const maxScale=Math.min(maxSide/Math.max(size.width,size.height),Math.sqrt(maxPixels/(size.width*size.height)));
     const viewport=page.getViewport({scale:Math.min(maxScale,width*density/size.width)});

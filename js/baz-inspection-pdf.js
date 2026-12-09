@@ -44,7 +44,7 @@
  function bodyPages(canvas){
   const step=Math.floor(CH/CW*canvas.width),count=Math.ceil(canvas.height/step);if(count>20)throw new Error('본문이 20페이지를 초과했습니다. 내용을 확인해 주세요.');
   const pages=[];
-  for(let y=0;y<canvas.height;y+=step){const part=document.createElement('canvas');part.width=canvas.width;part.height=Math.min(step,canvas.height-y);part.getContext('2d').drawImage(canvas,0,y,canvas.width,part.height,0,0,canvas.width,part.height);pages.push({data:part.toDataURL('image/jpeg',.92),height:CW*part.height/part.width});part.width=part.height=0;}
+  for(let y=0;y<canvas.height;y+=step){const part=document.createElement('canvas');part.width=canvas.width;part.height=Math.min(step,canvas.height-y);part.getContext('2d').drawImage(canvas,0,y,canvas.width,part.height,0,0,canvas.width,part.height);pages.push({data:part.toDataURL('image/png'),height:CW*part.height/part.width});part.width=part.height=0;}
   return pages;
  }
  function renderPage(target,options,cloned){
@@ -60,7 +60,7 @@
   const frame=Array.from(doc.body.querySelectorAll('iframe.html2canvas-container')).find(node=>!existing.has(node));
   return {pending,dispose:()=>frame?.remove()};
  }
- // Capture and release one A4-sized surface at a time. A tall 2x canvas can
+ // Capture and release one A4-sized surface at a time. A tall canvas can
  // terminate WebKit before JavaScript has a chance to report an error.
  async function capturePages(render,height,width,scale,{canRetry,measure,timeoutMs=45000}={}){
   const step=Math.floor(CH/CW*width*scale),total=Math.ceil(height*scale);
@@ -84,7 +84,7 @@
      drawDone?.(stats);
      const encode=measure?.('pdf_body_encode');
      try{
-      const data=canvas.toDataURL('image/jpeg',.92);
+      const data=canvas.toDataURL('image/png');
       if(!canvas.width||!canvas.height||data==='data:,')throw new Error('본문 페이지 이미지를 만들지 못했습니다.');
       pages.push({data,height:CW*canvas.height/canvas.width});
      }finally{encode?.(stats);}
@@ -133,22 +133,26 @@
    });
   }
  }
- function make(body,photos,opts,logo){const pdf=new root.jspdf.jsPDF({orientation:'p',unit:'mm',format:'a4',compress:true});body.forEach((p,i)=>{if(i)pdf.addPage();pdf.addImage(p.data,'JPEG',M,M,CW,p.height);});addPhotos(pdf,photos,logo);opts.footers(pdf,opts.docNo,opts.genAt);return pdf;}
+ function make(body,photos,opts,logo){
+  const pdf=new root.jspdf.jsPDF({orientation:'p',unit:'mm',format:'a4',compress:true});
+  body.forEach((p,i)=>{if(i)pdf.addPage();pdf.addImage(p.data,'PNG',M,M,CW,p.height,undefined,'FAST');});
+  addPhotos(pdf,photos,logo);opts.footers(pdf,opts.docNo,opts.genAt);return pdf;
+ }
  async function assemble(canvas,photoList,opts){
   photoList=photoList.filter(p=>p.slot!==3);
   const body=Array.isArray(canvas)?canvas:bodyPages(canvas),photos=[];let logo=null;
   if(opts.logo){const img=await image(opts.logo);logo={data:opts.logo,width:img.naturalWidth,height:img.naturalHeight};}
   for(let i=0;i<photoList.length;i++){
    opts.progress?.('사진 크기 축소 '+(i+1)+'/'+photoList.length);
-   const p=photoList[i],r=await root.BazInspectionMedia.fromData(p.data,{maxDimension:800,quality:.8});
+   const p=photoList[i],r=await root.BazInspectionMedia.fromData(p.data,{maxDimension:1200,quality:.86});
    photos.push({data:r.data,memo:p.memo,slot:p.slot,width:r.width,height:r.height});
    await new Promise(resolve=>setTimeout(resolve,0));
   }
   let pdf=make(body,photos,opts,logo),blob=pdf.output('blob'),pass=0;
   // Keep every photo and the body. Recompress only when the actual PDF exceeds the limit.
-  for(const quality of [.72,.64]){
+  for(const [maxDimension,quality] of [[1000,.76],[800,.68]]){
    if(blob.size<=MAX_BYTES||!photos.length)break;
-   pass++;for(let i=0;i<photos.length;i++){opts.progress?.('파일 크기 조정 '+i+'/'+photos.length);const r=await root.BazInspectionMedia.fromData(photos[i].data,{quality,maxDimension:800});photos[i]={...photos[i],data:r.data,width:r.width,height:r.height};}
+   pass++;for(let i=0;i<photos.length;i++){opts.progress?.('파일 크기 조정 '+i+'/'+photos.length);const r=await root.BazInspectionMedia.fromData(photoList[i].data,{quality,maxDimension});photos[i]={...photos[i],data:r.data,width:r.width,height:r.height};}
    pdf=make(body,photos,opts,logo);blob=pdf.output('blob');
   }
   return {pdf,blob,passes:pass,overLimit:blob.size>MAX_BYTES};
