@@ -1,30 +1,34 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<title>점검 내역서 열기 | BAZ CS</title>
-<style>body{margin:0;font:1rem/1.5 system-ui,sans-serif;color:#18284b}main{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.7rem 1rem}p{margin:0}a{padding:.35rem;color:#254884}iframe{display:block;width:100%;height:calc(100dvh - 4rem);border:0}</style>
-<script src="auth.js?v=292"></script></head>
-<body><main><p role="status" id="status">접수의 PDF 열람 권한을 확인하고 있습니다.</p><a href="index.html" id="login" hidden>YuYoung 로그인</a>
-<a id="download" hidden>PDF 내려받기</a></main><script>
-(async function(){
- const params=new URLSearchParams(location.search),token=BazAuth.token(),status=document.getElementById('status');
- if(!token){status.textContent='YuYoung에 로그인한 후 접수 댓글에서 다시 열어 주세요.';document.getElementById('login').hidden=false;return;}
- try{
-   const res=await fetch('https://yuyoung-production.coaptation.workers.dev',{method:'POST',cache:'no-store',
-     headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'work_inspection_private_pdf',token,
-     requestId:params.get('request'),recordId:params.get('record')})});
-   if(!res.ok)throw Object.assign(Error(),{status:res.status});
-   if(res.headers.get('content-type')!=='application/pdf'||BazAuth.token()!==token)throw Error();
-   const file=await res.blob();
-   if(BazAuth.token()!==token||file.size===0)throw Error();
-   const url=URL.createObjectURL(file),link=document.getElementById('download');
-   link.href=url;link.download='점검 내역서.pdf';link.hidden=false;status.textContent='점검 내역서를 열었습니다. '+Math.round(file.size/1024)+' KB';
-   const frame=document.createElement('iframe');frame.src=url;frame.title='점검 내역서';
-   document.body.appendChild(frame);
-   window.addEventListener('pagehide',()=>URL.revokeObjectURL(url),{once:true});
- }catch(e){
-   if(e.status===401){status.textContent='로그인한 뒤 접수에서 다시 열어 주세요.';document.getElementById('login').hidden=false;}
-   else if(e.status===403||e.status===404)status.textContent='이 접수에서 열 수 있는 PDF를 찾지 못했습니다.';
-   else status.textContent='저장된 PDF를 불러오지 못했습니다. 다시 열어 주세요.';
- }
-})();
-</script></body></html>
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>점검 내역서 | BAZ CS</title>
+  <style>
+    body{margin:0;background:#eef1f5;color:#18284b;font:1rem/1.5 system-ui,sans-serif}
+    header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.65rem .8rem;background:#fff;border-bottom:1px solid #dbe0e9}
+    p{margin:0} a{color:#254884} nav{display:flex;align-items:center;gap:.65rem}
+    [hidden]{display:none!important} button{min-height:42px;padding:.4rem .7rem;font:inherit}
+    #viewer{max-width:920px;margin:.6rem auto;padding:0 .45rem} canvas{display:block;max-width:100%;height:auto;margin:auto;background:white}
+  </style>
+  <script src="auth.js?v=292"></script>
+</head>
+<body>
+  <header>
+    <p role="status" id="status">접수의 PDF 열람 권한을 확인하고 있습니다.</p>
+    <a href="index.html" id="login" hidden>YuYoung 로그인</a>
+    <a id="download" hidden>PDF 내려받기</a>
+    <nav aria-label="PDF 페이지" id="pages" hidden>
+      <button id="previous" type="button" disabled>이전</button>
+      <span id="page-count" aria-live="polite"></span>
+      <button id="next" type="button" disabled>다음</button>
+    </nav>
+  </header>
+  <main id="viewer" aria-label="점검 내역서 미리보기">
+    <canvas id="page" role="img" hidden></canvas>
+  </main>
+  <script type="module" src="js/baz-inspection-pdf-viewer.mjs?v=419"></script>
+</body>
+</html>

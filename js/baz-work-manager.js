@@ -871,10 +871,26 @@
   function closeDetail(render){flushInlineDrafts();claimReady=null;var id=state.detail?.request.id;detailSeq++;detailLoading=false;detailError='';detailTask=null;state.detail=null;$('detail').hidden=true;if($('detail').open)$('detail').close();$('detail').setAttribute('aria-busy','false');if(render!==false){updateListDetailSelection();updateSelection();var trigger=Array.from($('list').querySelectorAll('[data-open]')).find(function(b){return b.dataset.open===id;});if(trigger)trigger.focus({preventScroll:true});else $('search').focus({preventScroll:true});}}
   $('detail').addEventListener('cancel',function(event){event.preventDefault();closeDetail();});
   function notificationBusy(ignoreOpening){return claimLoading||busy||syncing||bulkWorking||pending||rosterLoading||notificationOpening&&!ignoreOpening||Array.from(document.querySelectorAll('dialog[open]')).some(function(d){return d.id!=='detail';})||!!(state.detail&&$('comment-body')?.value.trim());}
-  function queueNotification(target){
+  function sameNotification(a,b){return a?.requestId===b.requestId&&a?.notificationId===b.notificationId;}
+  function removeNotificationAddress(target){
+    if(!target.notificationId||!window.history)return;
+    var url=new URL(window.location.href);
+    if(!sameNotification(window.BazNotificationRoute.parse(url.search),target))return;
+    url.searchParams.delete('request');url.searchParams.delete('notification');
+    window.history.replaceState(window.history.state,'',url.href);
+  }
+  function unavailableNotification(error){
+    return error?.message==='알림을 찾지 못했거나 보관 기간이 지났습니다.'||error?.message==='알림 보관 기간이 지났습니다.';
+  }
+  function finishNotification(target){
+    removeNotificationAddress(target);
+    if(!sameNotification(notificationTarget,target))return;
+    notificationTarget=null;$('notification-launch').hidden=true;$('notification-launch-open').hidden=true;
+  }
+  function queueNotification(target,fromAddress){
     if(!window.BazNotificationRoute||!window.BazNotificationRoute.valid(target.requestId))return;
-    notificationTarget={requestId:target.requestId,notificationId:window.BazNotificationRoute.valid(target.notificationId)?target.notificationId:''};
-    $('notification-launch').hidden=false;$('notification-launch-message').textContent='알림의 접수를 최신 내용으로 확인할 수 있습니다.';
+    notificationTarget={requestId:target.requestId,notificationId:window.BazNotificationRoute.valid(target.notificationId)?target.notificationId:'',fromAddress:!!fromAddress};
+    $('notification-launch').hidden=false;$('notification-launch-open').hidden=false;$('notification-launch-message').textContent='알림의 접수를 최신 내용으로 확인할 수 있습니다.';
     if(!state.loaded||notificationBusy()){$('notification-launch-message').textContent='작성·저장 중인 내용을 유지했습니다. 작업을 마친 뒤 알림 접수를 열어 주세요.';return;}
     return openNotification();
   }
@@ -884,13 +900,21 @@
     const target={...notificationTarget};notificationOpening=true;
     $('notification-launch').hidden=false;$('notification-launch-open').disabled=true;$('notification-launch-message').textContent='해당 접수와 Handover의 최신 내용을 확인하고 있습니다…';
     try{
+      if(target.fromAddress&&target.notificationId&&window.BazNotifications){
+        try{
+          const notice=await window.BazNotifications.call('notification_detail',{notificationId:target.notificationId});
+          if(notice.event?.requestId!==target.requestId){finishNotification(target);return;}
+        }catch(e){if(unavailableNotification(e)){finishNotification(target);return;}throw e;}
+      }
       const refreshed=await api.get('work_detail',{id:target.requestId});
       if(refreshed.deleted&&refreshed.current?.deletedAt){
         upsert(refreshed.current);await persistSnapshot();renderList();
         if(state.detail?.request.id===target.requestId)closeDetail(false);
-        if(target.notificationId&&window.BazNotifications){await window.BazNotifications.call('notification_read',{notificationId:target.notificationId,revision:refreshed.current.revision});window.BazNotifications.refresh();}
-        $('notification-launch-message').textContent=refreshed.current.hospitalName+' · 현재 휴지통에 있는 접수입니다.';
-        notificationTarget=null;$('notification-launch-open').hidden=true;return;
+        if(target.notificationId&&window.BazNotifications){
+          try{await window.BazNotifications.call('notification_read',{notificationId:target.notificationId,revision:refreshed.current.revision});window.BazNotifications.refresh();}
+          catch(e){if(!unavailableNotification(e))throw e;}
+        }
+        finishNotification(target);notify(refreshed.current.hospitalName+' · 현재 휴지통에 있는 접수입니다.');return;
       }
       if(!refreshed.success)throw new Error(refreshed.error||'Handover 최신 확인 실패');
       await sync();if($('sync-state').dataset.state!=='done')throw new Error('목록 동기화를 다시 시도하세요.');
@@ -898,13 +922,14 @@
       showRequestView(state.requests.find(function(r){return r.id===target.requestId;})||refreshed.request);
       await openDetail(target.requestId,true);
       if(detailError||!state.detail||state.detail.request.id!==target.requestId||state.detail.preview)throw new Error(detailError||'최신 접수 상세를 확인하지 못했습니다.');
+      removeNotificationAddress(target);
       let readConfirmed=true;
       $('notification-launch-message').textContent=state.detail.request.hospitalName+' · 최신 접수·Handover 확인 완료 · '+time(refreshed.updatedAt);
       if(target.notificationId&&window.BazNotifications){
         try{await window.BazNotifications.call('notification_read',{notificationId:target.notificationId,revision:state.detail.request.revision,sourceCheckedAt:refreshed.sourceCheckedAt});window.BazNotifications.refresh();}
-        catch(e){readConfirmed=false;$('notification-launch-message').textContent+=' · 알림 확인 기록: '+e.message;}
+        catch(e){if(!unavailableNotification(e)){readConfirmed=false;$('notification-launch-message').textContent+=' · 알림 확인 기록: '+e.message;}}
       }
-      if(readConfirmed&&notificationTarget?.requestId===target.requestId&&notificationTarget?.notificationId===target.notificationId){notificationTarget=null;$('notification-launch-open').hidden=true;}
+      if(readConfirmed)finishNotification(target);
       if(matchMedia('(max-width:700px)').matches)$('detail').scrollIntoView({block:'start'});
     }catch(e){$('notification-launch-message').textContent='최신 내용 확인 실패 · '+e.message+' 마지막으로 확인한 내용과 구분해 다시 시도하세요.';}
     finally{notificationOpening=false;$('notification-launch-open').disabled=false;}
@@ -1371,7 +1396,7 @@
     if(state.loaded&&!embedded)await refreshTodayRoster();
     if(embedded){$('receipt-launch-status').hidden=state.loaded;$('receipt-launch-retry').hidden=state.loaded;$('receipt-launch-message').textContent=state.loaded?'':'접수 정보를 불러오지 못했습니다. 다시 불러오거나 패널을 닫은 뒤 재시도하세요.';}
     if(launch.receipt&&state.loaded){var selected=window.BazWorkLaunch.match(launch,state.hospitals);openEditor(null,selected);if(launch.name&&!selected)$('hospital-match').textContent='조회한 병원을 최신 병원정보DB에서 확인해 선택하세요. 이름·장비번호·지역이 일치하는 한 개의 후보만 자동 선택합니다.';}
-    if(notificationTarget&&!embedded&&state.loaded)await queueNotification(notificationTarget);
+    if(notificationTarget&&!embedded&&state.loaded)await queueNotification(notificationTarget,true);
   }
   $('receipt-launch-retry').onclick=function(){this.hidden=true;$('receipt-launch-message').textContent='접수 양식을 불러오는 중…';return start();};
   function checkRosterDay(){if(!embedded&&!document.hidden&&todayRosterDate!==localNow().slice(0,10)&&state.loaded&&!syncing&&!busy&&!rosterLoading)refreshTodayRoster();}
