@@ -11,7 +11,7 @@
     header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.65rem .8rem;background:#fff;border-bottom:1px solid #dbe0e9}
     p{margin:0} a{color:#254884} nav{display:flex;align-items:center;gap:.65rem}
     [hidden]{display:none!important} button{min-height:42px;padding:.4rem .7rem;font:inherit}
-    #viewer{max-width:920px;margin:.6rem auto;padding:0 .45rem} canvas{display:block;max-width:100%;height:auto;margin:auto;background:white}
+    #viewer{max-width:920px;margin:.6rem auto;padding:0 .45rem;overflow-x:auto} canvas{display:block;height:auto;margin:auto;background:white}
   </style>
   <script src="auth.js?v=292"></script>
 </head>
@@ -25,10 +25,15 @@
       <span id="page-count" aria-live="polite"></span>
       <button id="next" type="button" disabled>다음</button>
     </nav>
+    <nav aria-label="PDF 확대·축소" id="zoom" hidden>
+      <button id="zoom-out" type="button" disabled>축소</button>
+      <button id="zoom-fit" type="button" aria-label="화면 맞춤" disabled>100%</button>
+      <button id="zoom-in" type="button" disabled>확대</button>
+    </nav>
   </header>
   <main id="viewer" aria-label="점검 내역서 미리보기">
     <canvas id="page" role="img" hidden></canvas>
   </main>
-  <script type="module" src="js/baz-inspection-pdf-viewer.mjs?v=419"></script>
+  <script type="module" src="js/baz-inspection-pdf-viewer.mjs?v=420"></script>
 </body>
 </html>

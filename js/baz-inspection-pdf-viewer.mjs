@@ -1,51 +1,88 @@
 const byId=id=>document.getElementById(id);
-const status=byId('status'),download=byId('download'),canvas=byId('page');
+const status=byId('status'),download=byId('download');
 const previous=byId('previous'),next=byId('next'),viewer=byId('viewer');
+const zoomOut=byId('zoom-out'),zoomIn=byId('zoom-in'),zoomFit=byId('zoom-fit');
+const zoomLevels=[1,1.25,1.5,2,2.5];
+const maxPixels=5500000,maxSide=4096;
 const token=window.BazAuth.token();
 const params=new URLSearchParams(location.search);
 const requestId=params.get('request'),recordId=params.get('record');
 const valid=id=>/^[A-Za-z0-9_-]{8,90}$/.test(id||'');
-let loading,pdf,pageNumber=0,fileUrl;
+let loading,pdf,pageNumber=0,zoomLevel=0,fileUrl,canvas=byId('page');
+let rendering=false,viewportChanged=false,resizeTimer;
 
 function requireLogin(){
   status.textContent='YuYoung에 로그인한 뒤 접수에서 다시 열어 주세요.';
   byId('login').hidden=false;
 }
 
-async function render(number){
-  previous.disabled=next.disabled=true;
+function controls(){
+  previous.disabled=rendering||pageNumber<=1;
+  next.disabled=rendering||pageNumber>=pdf.numPages;
+  zoomOut.disabled=zoomFit.disabled=rendering||zoomLevel===0;
+  zoomIn.disabled=rendering||zoomLevel>=zoomLevels.length-1;
+  zoomFit.textContent=`${zoomLevels[zoomLevel]*100}%`;
+}
+
+async function render(number,zoom=zoomLevel){
+  if(rendering)return;
+  rendering=true;controls();
   let page;
   try{
     if(window.BazAuth.token()!==token)throw Error('Session changed');
     page=await pdf.getPage(number);
     const size=page.getViewport({scale:1});
-    const width=Math.min(920,viewer.clientWidth-16);
-    const viewport=page.getViewport({scale:Math.max(1,width*Math.min(window.devicePixelRatio||1,2)/size.width)});
-    canvas.width=Math.ceil(viewport.width);
-    canvas.height=Math.ceil(viewport.height);
-    canvas.style.width=Math.min(width,size.width*1.5)+'px';
-    await page.render({canvas,viewport}).promise;
+    const width=Math.round(Math.max(1,viewer.clientWidth-16)*zoomLevels[zoom]);
+    const density=Math.max(1,window.devicePixelRatio||1)*Math.max(1,window.visualViewport?.scale||1);
+    // Bound high-DPI rendering on mobile while preserving the displayed zoom size.
+    const maxScale=Math.min(maxSide/Math.max(size.width,size.height),Math.sqrt(maxPixels/(size.width*size.height)));
+    const viewport=page.getViewport({scale:Math.min(maxScale,width*density/size.width)});
+    const pixels=Math.floor(viewport.width),rows=Math.floor(viewport.height);
+    const changedPage=number!==pageNumber;
+    if(!changedPage&&zoom===zoomLevel&&canvas.style.width===`${width}px`&&canvas.width===pixels&&canvas.height===rows)return;
+    const replacement=canvas.cloneNode(false);
+    replacement.width=pixels;
+    replacement.height=rows;
+    replacement.style.width=`${width}px`;
+    await page.render({canvas:replacement,viewport}).promise;
     if(window.BazAuth.token()!==token)throw Error('Session changed');
-    pageNumber=number;
-    canvas.setAttribute('aria-label',`점검 내역서 ${number}페이지`);
-    canvas.hidden=false;
+    replacement.setAttribute('aria-label',`점검 내역서 ${number}페이지`);
+    replacement.hidden=false;
+    canvas.replaceWith(replacement);
+    canvas.width=canvas.height=0;
+    canvas=replacement;
+    pageNumber=number;zoomLevel=zoom;
     byId('page-count').textContent=`${number} / ${pdf.numPages}`;
     byId('pages').hidden=pdf.numPages===1;
+    byId('zoom').hidden=false;
     status.textContent='점검 내역서';
-    window.scrollTo(0,0);
+    if(changedPage){viewer.scrollLeft=0;window.scrollTo(0,0);}
   }catch(error){
-    canvas.hidden=true;
-    if(window.BazAuth.token()!==token){download.hidden=true;requireLogin();}
+    if(window.BazAuth.token()!==token){canvas.hidden=true;download.hidden=true;requireLogin();}
     else status.textContent='이 페이지를 표시하지 못했습니다. 다시 시도하거나 PDF를 내려받아 주세요.';
   }finally{
     page?.cleanup();
-    previous.disabled=pageNumber<=1;
-    next.disabled=pageNumber>=pdf.numPages;
+    rendering=false;controls();
+    if(viewportChanged){viewportChanged=false;scheduleViewportRender();}
   }
 }
 
 previous.onclick=()=>render(pageNumber-1);
 next.onclick=()=>render(pageNumber+1);
+zoomOut.onclick=()=>render(pageNumber,zoomLevel-1);
+zoomIn.onclick=()=>render(pageNumber,zoomLevel+1);
+zoomFit.onclick=()=>render(pageNumber,0);
+
+function scheduleViewportRender(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+    if(rendering)viewportChanged=true;
+    else if(pageNumber)render(pageNumber);
+  },180);
+}
+
+window.addEventListener('resize',scheduleViewportRender);
+window.visualViewport?.addEventListener('resize',scheduleViewportRender);
 
 async function openReport(){
   if(!token){requireLogin();return;}
@@ -78,6 +115,7 @@ async function openReport(){
 
 window.addEventListener('pagehide',event=>{
   if(event.persisted)return;
+  clearTimeout(resizeTimer);
   if(fileUrl)URL.revokeObjectURL(fileUrl);
   loading?.destroy().catch(()=>{});
 });
