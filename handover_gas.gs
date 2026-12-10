@@ -3766,72 +3766,93 @@ function menuSave_(p){
   return {success:true, count:rows.length-1, updated:now};
 }
 
-/* ═══════════ [v2.5] 진행중 + 현장 일정(인원별 업무 큐) 공유 상태 ═══════════
- *  ScriptProperties에 단일 JSON 저장:
- *    { queues:{담당자:[{h:병원명, s:'wait'|'prog'|'done'} ...]},   // 단일 진실 소스
- *      prog:{병원명:담당자},   // 파생: 각 큐의 s==='prog'
- *      done:{병원명:1},        // 파생: s==='done' + 레거시 완료 표기
- *      updated }
- *  불변량: 큐당 prog 최대 1개. wait 있고 prog 없으면 맨 앞 wait 자동 승격.
- *  op 기반 원자적 갱신(LockService)으로 다중 사용자 동시 편집 시 덮어쓰기 방지.
- *  GET  ?action=progress
- *  POST {action:'progress_save', op, ...}
- *    큐:   q_add{fse,hosp} · q_remove{fse,hosp} · q_move{fse,hosp,to} · q_done{fse,hosp} · q_clear{fse}
- *    레거시: set{hosp,fse} · clear{hosp} · done{hosp} · replace{prog,done}
- *  [v2.7]
- *   · 배치   POST {action:'progress_save', ops:[{op,fse,hosp,to},…], who}  → 왕복 1회
- *   · 조건부 GET  ?action=progress&rev=N  → 변경 없으면 {success,nochange,rev} 만 반환
- *   · 이력   모든 op를 '현장일정로그' 시트에 append (락 밖에서 · 실패 무시)
- *   · 스냅샷 일일 초기화 시 어제 큐를 '현장일정' 시트에 보존
- *   · 복구   POST {action:'progress_restore', day:'YYYY-MM-DD', token}  (Lv.3)
+
+/* 현장 일정은 담당자, 병원명, 방문일로 식별한다. 모든 날짜는 Asia/Seoul 기준이다.
+ * 큐 상태는 plan(예정), wait(대기), prog(진행중), done(완료)이다.
+ * 완료일(c)이 지난 일정만 자정에 보관하고 활성 큐에서 제거한다.
  */
 function progRead_(){
   var raw = PropertiesService.getScriptProperties().getProperty('cs_progress') || '{}';
-  var o = {}; try{ o = JSON.parse(raw) || {}; }catch(e){ o = {}; }
-  if(!o.prog   || typeof o.prog   !== 'object') o.prog = {};
-  if(!o.done   || typeof o.done   !== 'object') o.done = {};
+  var o = {}; try{ o = JSON.parse(raw) || {}; }catch(e){}
+  if(!o.prog || typeof o.prog !== 'object') o.prog = {};
+  if(!o.done || typeof o.done !== 'object') o.done = {};
   if(!o.queues || typeof o.queues !== 'object') o.queues = {};
-  if(typeof o.rev !== 'number') o.rev = 0;   /* [v2.7] 리비전 — 폴링이 변경 여부만 싸게 확인 */
-  /* [v2.6] 일일 자동 초기화: 날짜(Asia/Seoul)가 바뀌면 어제 일정을 비운다.
-     [v2.7] 비우기 전 어제 큐를 _snap 으로 넘겨 호출부가 스냅샷 시트에 보존한다. */
+  if(typeof o.rev !== 'number') o.rev = 0;
   var today = Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd');
-  if(o.day && o.day !== today){
-    o._snap = {day:o.day, queues:o.queues};
-    o.queues = {}; o.prog = {}; o.done = {}; o._reset = true;
-  }
-  o.day = today;
-  /* 레거시 prog(큐 없이 저장된 진행중)을 큐로 마이그레이션 */
+  var previous = o.day || today;
+  Object.keys(o.queues).forEach(function(fse){
+    o.queues[fse].forEach(function(it){
+      it.d = it.d || previous;
+      if(it.s==='done' && !it.c) it.c = previous;
+    });
+  });
   Object.keys(o.prog).forEach(function(hosp){
     var fse = o.prog[hosp];
     var q = qEnsure_(o, fse);
-    if(qFind_(q, hosp) < 0) q.unshift({h:hosp, s:'prog'});
+    if(!q.some(function(it){ return it.h===hosp && it.s==='prog'; })){
+      q.unshift({h:hosp, s:'prog', d:previous});
+    }
   });
+  if(o.day && o.day !== today){
+    o._snap = {day:o.day, queues:o.queues};
+    var retained = {};
+    Object.keys(o.queues).forEach(function(fse){
+      retained[fse] = o.queues[fse].filter(function(it){
+        return it.s!=='done' || it.c>=today;
+      }).map(function(it){
+        return it.s==='prog' ? {h:it.h,d:it.d,s:'plan'} : it;
+      });
+    });
+    o.queues = retained; o.prog = {}; o.done = {}; o._reset = true;
+  }
+  o.day = today;
   return o;
 }
-function qEnsure_(o, fse){ if(!o.queues[fse]) o.queues[fse] = []; return o.queues[fse]; }
-function qFind_(q, hosp){ for(var i=0;i<q.length;i++){ if(q[i].h===hosp) return i; } return -1; }
-function qRemoveAll_(o, hosp){
+function qEnsure_(o, fse){
+  if(!Object.prototype.hasOwnProperty.call(o.queues,fse)){
+    Object.defineProperty(o.queues,fse,{value:[],enumerable:true,writable:true,configurable:true});
+  }
+  return o.queues[fse];
+}
+function qFind_(q, hosp, day){
+  for(var i=0;i<q.length;i++){ if(q[i].h===hosp && q[i].d===day) return i; }
+  return -1;
+}
+function qRemoveAll_(o, hosp, day){
   Object.keys(o.queues).forEach(function(fse){
-    o.queues[fse] = o.queues[fse].filter(function(x){ return x.h !== hosp; });
+    o.queues[fse] = o.queues[fse].filter(function(it){ return it.h!==hosp || it.d!==day; });
   });
 }
-/** 큐 → prog/done 파생 재계산. wait 있고 prog 없으면 맨 앞 wait 승격 */
+function qActive_(o, hosp){
+  var found=[];
+  Object.keys(o.queues).forEach(function(fse){
+    o.queues[fse].forEach(function(it){
+      if(it.h===hosp && it.s==='prog') found.push({fse:fse,item:it});
+    });
+  });
+  return found;
+}
 function deriveProg_(o){
-  var prog = {};
+  var prog = Object.create(null);
   Object.keys(o.queues).forEach(function(fse){
     var q = o.queues[fse];
     if(!q.length){ delete o.queues[fse]; return; }
-    if(!q.some(function(x){ return x.s==='prog'; })){
-      for(var i=0;i<q.length;i++){ if(q[i].s==='wait'){ q[i].s='prog'; break; } }
+    q.forEach(function(it){ if(it.s==='prog') prog[it.h] = fse; });
+  });
+  Object.keys(o.queues).forEach(function(fse){
+    var q = o.queues[fse];
+    if(!q.some(function(it){ return it.s==='prog'; })){
+      for(var i=0;i<q.length;i++){
+        if(q[i].s==='wait' && q[i].d===o.day && !(q[i].h in prog)){
+          q[i].s='prog'; prog[q[i].h]=fse; break;
+        }
+      }
     }
-    q.forEach(function(it){
-      if(it.s==='prog') prog[it.h] = fse;
-      if(it.s==='done') o.done[it.h] = 1;
-    });
+    q.forEach(function(it){ if(it.s==='done' && it.c===o.day) o.done[it.h]=1; });
   });
   o.prog = prog;
 }
-/** 저장 전 내부 전용 필드 제거 — ScriptProperties 에 새어 나가지 않게 한다 */
+/** 저장 전 내부 전용 필드를 제거한다. */
 function progStrip_(o){ var s=o._snap; delete o._snap; delete o._reset; return s; }
 function progBytes_(o){
   try{ return Utilities.newBlob(JSON.stringify(o)).getBytes().length; }
@@ -3882,97 +3903,107 @@ function progGet_(p){
   if(snap){
     try{ schedSnapshotWrite_(snap.day, snap.queues); }
     catch(e){ rolloverError='snapshot-failed'; Logger.log('[progress] rollover snapshot 실패: '+e); }
-    try{ schedLog_([[schedNow_(), '', '', 'day_reset', snap.day||'', '', 'system']]); }
+    try{ schedLog_([[schedNow_(), '', '', 'day_reset', snap.day||'', '', 'system', '']]); }
     catch(e){ rolloverError=rolloverError||'log-failed'; Logger.log('[progress] rollover log 실패: '+e); }
     try{ schedLogPrune_(); }
     catch(e){ rolloverError=rolloverError||'prune-failed'; Logger.log('[progress] rollover prune 실패: '+e); }
   }
   /* [v2.7] 변경 없으면 큐 전체 대신 rev 만 반환 — 25초 폴링의 응답·파싱 비용 제거 */
   if(p && String(p.rev||'')!=='' && Number(p.rev)===rev){
-    var same={success:true, nochange:true, rev:rev, _bytes:bytes};
+    var same={success:true, nochange:true, rev:rev, day:o.day, scheduleVersion:2, _bytes:bytes};
     if(rolloverError) same._rolloverError=rolloverError;
     return same;
   }
   var out={success:true, queues:o.queues, prog:o.prog, done:o.done, rev:rev,
-           updated:o.updated||'', _bytes:bytes};
+           updated:o.updated||'', day:o.day, scheduleVersion:2, _bytes:bytes};
   if(rolloverError) out._rolloverError=rolloverError;
   return out;
 }
-/** 큐에서 병원의 현재 상태 문자열(없으면 '') — 로그의 '이전 상태' 기록용 */
-function qStateOf_(o, hosp){
-  var s = '';
-  Object.keys(o.queues).forEach(function(f){
-    var i = qFind_(o.queues[f], hosp);
-    if(i>=0) s = o.queues[f][i].s || '';
-  });
-  return s;
-}
-/** op 1건 적용. 적용되면 true, 알 수 없는 op면 op 이름을 반환. logs 에 변경 이력 행을 쌓는다 */
-function progApplyOp_(o, spec, logs, who){
-  var op   = String((spec&&spec.op)||'').trim();
-  var hosp = String((spec&&spec.hosp)||'').trim();
-  var fse  = String((spec&&spec.fse)||'').trim();
-  var now  = schedNow_();
-  function put(f,h,prev,next){ logs.push([now, f, h, op, prev, next, who]); }
 
-  if(op==='q_add' && fse && hosp){
-    var prevA = qStateOf_(o, hosp);
-    qRemoveAll_(o, hosp);                 // 한 병원은 한 사람의 일정에만
-    qEnsure_(o, fse).push({h:hosp, s:'wait'});
-    if(o.done[hosp]) delete o.done[hosp];
-    put(fse, hosp, prevA, 'wait');
-  } else if(op==='q_remove' && fse && hosp){
-    var qr = qEnsure_(o, fse); var ir = qFind_(qr, hosp);
-    if(ir>=0){ put(fse, hosp, qr[ir].s||'', '(삭제)'); qr.splice(ir,1); }
-  } else if(op==='q_move' && fse && hosp){
-    var qm = qEnsure_(o, fse); var im = qFind_(qm, hosp);
-    if(im>=0){
-      var to = Math.max(0, Math.min(qm.length-1, Number(spec.to)));
-      var item = qm.splice(im,1)[0];
-      qm.splice(to, 0, item);
-      put(fse, hosp, '#'+(im+1), '#'+(to+1));
+/** op 1건 적용. 계획된 방문과 카드에서 시작한 방문을 같은 큐에 반영한다. */
+function progApplyOp_(o, spec, logs, who){
+  var op = String((spec&&spec.op)||'').trim();
+  var hosp = String((spec&&spec.hosp)||'').trim();
+  var fse = String((spec&&spec.fse)||'').trim();
+  var day = String((spec&&spec.day)||o.day);
+  var parsed = new Date(day+'T00:00:00Z');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10)!==day){
+    return '방문일이 올바르지 않습니다.';
+  }
+  var now = schedNow_();
+  function put(f,h,prev,next){ logs.push([now, f, h, op, prev, next, who, day]); }
+  var active = qActive_(o,hosp);
+  if((op==='clear'||op==='done'||op==='set') && active.length>1){
+    return '여러 담당자가 진행 중인 병원입니다. 표에서 해당 방문을 선택하세요.';
+  }
+  active=active[0];
+  var q, i, it;
+
+  if((op==='q_plan' || op==='q_add') && fse && hosp){
+    if(day<o.day) return '방문일은 오늘 이후로 선택하세요.';
+    if(op==='q_plan' && qFind_(o.queues[fse]||[],hosp,day)>=0){
+      return '같은 담당자의 방문 일정이 이미 등록되어 있습니다.';
     }
-  } else if(op==='q_done' && fse && hosp){
-    var qd = qEnsure_(o, fse); var id = qFind_(qd, hosp);
-    if(id>=0){ put(fse, hosp, qd[id].s||'', 'done'); qd[id].s='done'; o.done[hosp]=1; }
-  } else if(op==='q_clear' && fse){
-    /* 인원 일정 전체 삭제 — 되돌릴 수 없으므로 지워지는 병원을 한 줄씩 남긴다 */
-    (o.queues[fse]||[]).forEach(function(x){ if(x&&x.h) put(fse, x.h, x.s||'', '(삭제)'); });
-    delete o.queues[fse];
-  } else if(op==='set' && hosp){
-    var prevS = qStateOf_(o, hosp);
-    qRemoveAll_(o, hosp);
-    var qs = qEnsure_(o, fse);
-    qs.forEach(function(x){ if(x.s==='prog') x.s='wait'; });   // 기존 prog 강등
-    qs.unshift({h:hosp, s:'prog'});
-    if(o.done[hosp]) delete o.done[hosp];
-    put(fse, hosp, prevS, 'prog');
-  } else if(op==='clear' && hosp){
-    put(qOwnerOf_(o, hosp), hosp, qStateOf_(o, hosp), '(삭제)');
-    qRemoveAll_(o, hosp);
-  } else if(op==='done' && hosp){
-    var owner = qOwnerOf_(o, hosp), prevD = qStateOf_(o, hosp);
-    Object.keys(o.queues).forEach(function(f){
-      var q=o.queues[f], i=qFind_(q,hosp);
-      if(i>=0) q[i].s='done';
-    });
+    if(op==='q_add') qRemoveAll_(o,hosp,day);
+    var state = op==='q_plan' ? 'plan' : 'wait';
+    qEnsure_(o,fse).push({h:hosp,d:day,s:state});
+    if(day===o.day) delete o.done[hosp];
+    put(fse,hosp,'',state);
+  } else if((op==='q_start' || op==='set') && hosp){
+    if(day>o.day) return '방문 예정일이 되면 시작할 수 있습니다.';
+    if(op==='set' && active && (active.item.d!==day || active.fse!==fse)){
+      return '이 병원에 진행 중인 방문이 있습니다. 표에서 해당 방문을 선택하세요.';
+    }
+    q=qEnsure_(o,fse); i=qFind_(q,hosp,day);
+    if(op==='q_start' && (i<0 || q[i].s==='done')) return '시작할 일정이 없습니다.';
+    var before=i>=0?q[i].s:'';
+    if(i>=0) q.splice(i,1);
+    q.forEach(function(item){ if(item.s==='prog') item.s='plan'; });
+    q.unshift({h:hosp,d:day,s:'prog'});
+    delete o.done[hosp];
+    put(fse,hosp,before,'prog');
+  } else if((op==='q_done' || op==='done') && hosp){
+    if(op==='done' && active){ day=active.item.d; fse=active.fse; }
+    q=o.queues[fse]||[]; i=qFind_(q,hosp,day);
+    if(op==='q_done' && (i<0 || q[i].s!=='prog')) return '진행 중인 방문만 완료할 수 있습니다.';
+    if(i>=0){ it=q[i]; put(fse,hosp,it.s,'done'); it.s='done'; it.c=o.day; }
+    else { put(fse,hosp,'','done'); }
     o.done[hosp]=1;
-    put(owner, hosp, prevD, 'done');
+  } else if(op==='q_remove' && fse && hosp){
+    q=o.queues[fse]||[]; i=qFind_(q,hosp,day);
+    if(i>=0){
+      put(fse,hosp,q[i].s,'(삭제)');
+      if(q[i].s==='done' && q[i].c===o.day) delete o.done[hosp];
+      q.splice(i,1);
+    }
+  } else if(op==='clear' && hosp){
+    if(active){
+      day=active.item.d;
+      put(active.fse,hosp,'prog','plan');
+      active.item.s='plan';
+    }
+  } else if(op==='q_clear' && fse){
+    (o.queues[fse]||[]).forEach(function(item){
+      day=item.d;
+      if(item.s==='done' && item.c===o.day) delete o.done[item.h];
+      put(fse,item.h,item.s,'(삭제)');
+    });
+    delete o.queues[fse];
+  } else if(op==='q_move' && fse && hosp && Number.isInteger(Number(spec.to))){
+    q=o.queues[fse]||[]; i=qFind_(q,hosp,day);
+    if(i>=0){
+      var to=Math.max(0,Math.min(q.length-1,Number(spec.to)));
+      it=q.splice(i,1)[0]; q.splice(to,0,it);
+      put(fse,hosp,'#'+(i+1),'#'+(to+1));
+    }
   } else if(op==='replace'){
     o.queues = {};
     o.prog = (spec.prog && typeof spec.prog==='object') ? spec.prog : {};
     o.done = (spec.done && typeof spec.done==='object') ? spec.done : {};
-    Object.keys(o.prog).forEach(function(h){ qEnsure_(o, o.prog[h]).push({h:h, s:'prog'}); });
-    put('', '', '', '(전체 교체)');
-  } else {
-    return op || '(빈 op)';
-  }
+    Object.keys(o.prog).forEach(function(h){ qEnsure_(o,o.prog[h]).push({h:h,d:o.day,s:'prog'}); });
+    put('','','','(전체 교체)');
+  } else { return '알 수 없는 일정 변경입니다.'; }
   return true;
-}
-function qOwnerOf_(o, hosp){
-  var f2 = '';
-  Object.keys(o.queues).forEach(function(f){ if(qFind_(o.queues[f], hosp)>=0) f2 = f; });
-  return f2;
 }
 /**
  * 진행 상태 저장. 단건 {op,hosp,fse,to} 또는 배치 {ops:[{op,…},…]} 를 받는다.
@@ -3990,19 +4021,17 @@ function progSave_(p){
     snap = progStrip_(o);            // 저장 중 날짜가 넘어갔으면 어제 큐를 넘겨받아 뒤에서 보존
     var who = String(p.who||'').trim();
     var ops = (p.ops && p.ops.length) ? p.ops.slice(0, 100)
-            : [{op:p.op, hosp:p.hosp, fse:p.fse, to:p.to, prog:p.prog, done:p.done}];
-    var applied = 0, unknown = '';
+            : [{op:p.op, hosp:p.hosp, fse:p.fse, to:p.to, day:p.day, prog:p.prog, done:p.done}];
     for(var i=0;i<ops.length;i++){
-      var r = progApplyOp_(o, ops[i], logs, who);
-      if(r===true) applied++; else if(!unknown) unknown = r;
+      var result=progApplyOp_(o,ops[i],logs,who);
+      if(result!==true) return {success:false,error:result};
     }
-    if(!applied) return {success:false, error:'알 수 없는 op: '+unknown};
     deriveProg_(o);
     o.rev = (o.rev||0)+1;
     o.updated = Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm:ss');
     var bytes=progWrite_(o);
     res = {success:true, queues:o.queues, prog:o.prog, done:o.done, rev:o.rev,
-           updated:o.updated, _bytes:bytes};
+           updated:o.updated, day:o.day, scheduleVersion:2, _bytes:bytes};
   }catch(err){
     return {success:false, error:String(err)};
   }finally{
@@ -4032,8 +4061,8 @@ var SCHED = {
   SNAP_SHEET: '현장일정',
   KEEP_DAYS : 90               // 로그 보관 기간(초과 행은 일일 초기화 때 정리)
 };
-var SCHED_LOG_HEAD  = ['일시','담당자','병원','op','이전상태','새상태','요청자'];
-var SCHED_SNAP_HEAD = ['날짜','담당자','순번','병원','상태','기록일시'];
+var SCHED_LOG_HEAD  = ['일시','담당자','병원','op','이전상태','새상태','요청자','방문일'];
+var SCHED_SNAP_HEAD = ['날짜','담당자','순번','병원','상태','기록일시','방문일','완료일'];
 
 function schedNow_(){ return Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm:ss'); }
 /** 시트를 얻고, 없으면 만들고 헤더를 세운다 */
@@ -4046,6 +4075,8 @@ function schedSheet_(name, head){
     /* A열(일시·날짜)은 텍스트 고정 — 시트가 날짜로 재해석해 표시형식을 바꾸면
        보관기간 정리(schedLogPrune_)와 날짜 매칭(progRestore_)이 어긋난다 */
     try{ sh.getRange(1,1,sh.getMaxRows(),1).setNumberFormat('@'); }catch(e){}
+  }else if(!sh.getRange(1,head.length).getValue()){
+    sh.getRange(1,1,1,head.length).setValues([head]).setFontWeight('bold');
   }
   return sh;
 }
@@ -4053,7 +4084,9 @@ function schedSheet_(name, head){
 function schedLog_(rows){
   if(!rows || !rows.length) return;
   var sh = schedSheet_(SCHED.LOG_SHEET, SCHED_LOG_HEAD);
-  sh.getRange(sh.getLastRow()+1, 1, rows.length, SCHED_LOG_HEAD.length).setValues(rows);
+  var range=sh.getRange(sh.getLastRow()+1, 1, rows.length, SCHED_LOG_HEAD.length);
+  range.offset(0,7,rows.length,1).setNumberFormat('@');
+  range.setValues(rows.map(function(row){ return row.length===7?row.concat(''):row; }));
 }
 /** 보관 기간이 지난 로그 행 정리 — 일일 초기화 때 하루 1회만 호출된다 */
 function schedLogPrune_(){
@@ -4080,13 +4113,15 @@ function schedSnapshotWrite_(day, queues){
   var rows = [], now = schedNow_();
   Object.keys(queues).forEach(function(fse){
     (queues[fse]||[]).forEach(function(x, i){
-      if(x && x.h) rows.push([day, fse, i+1, x.h, x.s||'', now]);
+      if(x && x.h) rows.push([day, fse, i+1, x.h, x.s||'', now, x.d||day, x.c||'']);
     });
   });
   /* 시트 기록이 성공한 뒤에 '기록함' 표시 — 먼저 찍으면 쓰기가 실패했을 때 스냅샷이 영영 유실된다 */
   if(rows.length){
     var sh = schedSheet_(SCHED.SNAP_SHEET, SCHED_SNAP_HEAD);
-    sh.getRange(sh.getLastRow()+1, 1, rows.length, SCHED_SNAP_HEAD.length).setValues(rows);
+    var range=sh.getRange(sh.getLastRow()+1, 1, rows.length, SCHED_SNAP_HEAD.length);
+    range.offset(0,6,rows.length,2).setNumberFormat('@');
+    range.setValues(rows);
   }
   props.setProperty('cs_sched_snap_day', day);                 // 빈 일정도 '기록함'으로 표시
 }
@@ -4110,18 +4145,26 @@ function progRestore_(p){
   var sh = sheet_(SCHED.SNAP_SHEET);
   if(!sh || sh.getLastRow() < 2) return {success:false, error:'스냅샷 시트 없음: '+SCHED.SNAP_SHEET};
 
-  var v = sh.getRange(2, 1, sh.getLastRow()-1, SCHED_SNAP_HEAD.length).getDisplayValues();
+  var cols = Math.min(sh.getLastColumn(), SCHED_SNAP_HEAD.length);
+  var v = sh.getRange(2, 1, sh.getLastRow()-1, cols).getDisplayValues();
   var picked = [];
   v.forEach(function(r){ if(String(r[0]).trim() === day) picked.push(r); });
   if(!picked.length) return {success:false, error:day+' 스냅샷이 없습니다'};
   picked.sort(function(a,b){ return (Number(a[2])||0) - (Number(b[2])||0); });   // 순번대로
 
-  var queues = {};
+  var queues = Object.create(null);
+  var today = Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd');
   picked.forEach(function(r){
     var fse = String(r[1]).trim(), hosp = String(r[3]).trim(), st = String(r[4]).trim();
     if(!fse || !hosp) return;
     if(!queues[fse]) queues[fse] = [];
-    queues[fse].push({h:hosp, s:(st==='prog'||st==='done')?st:'wait'});
+    var visitDay=String(r[6]||today).trim();
+    var completedDay=String(r[7]||today).trim();
+    if(st==='done' && completedDay<today) return;
+    var item={h:hosp,d:visitDay,s:(st==='prog'||st==='done'||st==='plan')?st:'wait'};
+    if(item.s==='done') item.c=completedDay;
+    if(item.s==='prog' && visitDay>today) item.s='plan';
+    queues[fse].push(item);
   });
 
   var lock = LockService.getScriptLock(), held = false, res = null;

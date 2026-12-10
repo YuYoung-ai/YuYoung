@@ -614,26 +614,49 @@
   .prc-done:hover{filter:brightness(1.08);}
   body.dark .prc-item.prog{background:rgba(84,170,208,.16);}
 
-  /* ===== 현장 일정 탭 ===== */
-  #viewSched{max-width:720px;margin:0 auto;}
-  body.mode-window #viewSched{max-width:860px;}
-  .sch-top .dash-title{margin-bottom:10px;}
-  .sch-addfse{display:flex;gap:8px;align-items:center;}
-  .sch-addfse .pc-assign{flex:1;min-width:0;max-width:none;height:38px;}
-  .sch-addfse-btn{flex:0 0 auto;border:1.5px solid var(--navy);background:var(--navy);color:#fff;font-weight:800;font-size:12.5px;padding:0 14px;height:38px;border-radius:9px;cursor:pointer;font-family:inherit;white-space:nowrap;}
-  .sch-addfse-btn:hover{filter:brightness(1.08);}
-  .sch-hint{font-size:11px;color:var(--text-muted);margin-top:8px;}
-  .sch-empty{font-size:12.5px;color:var(--text-muted);text-align:center;padding:16px 4px;}
-  .sch-fse{padding:14px 15px;}
-  .sch-fse-head{display:flex;align-items:center;gap:9px;margin-bottom:11px;}
-  .sch-fse-name{font-size:13.5px;font-weight:800;color:var(--navy);}
-  .sch-progress{font-size:11px;font-weight:800;color:var(--ok);background:var(--ok-soft);border-radius:7px;padding:2px 8px;}
-  .sch-reset{margin-left:auto;border:1px solid var(--gray-line);background:transparent;color:var(--text-muted);font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:7px;cursor:pointer;font-family:inherit;}
-  .sch-reset:hover{border-color:var(--danger);color:var(--danger);}
-  .sch-fse-del{border:1px solid var(--gray-line);background:transparent;color:var(--text-muted);font-size:12px;padding:3px 8px;border-radius:7px;cursor:pointer;font-family:inherit;line-height:1;}
-  .sch-fse-del:hover{border-color:var(--danger);color:var(--danger);background:var(--danger-soft);}
-  .sch-fixed-tag{font-size:9.5px;font-weight:800;color:var(--teal);background:var(--teal-soft);border-radius:6px;padding:1px 6px;margin-left:5px;vertical-align:1px;}
-  .sch-fse.fixed{border-color:var(--teal);}
+  /* 병원 목록 및 방문 일정 표 */
+  #viewTable{min-width:0;width:100%;}
+  .visit-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;}
+  .visit-toolbar .pc-viewtoggle button{min-height:34px;}
+  .visit-search{flex:1 1 175px;}
+  .visit-search input,.visit-form input,.visit-form select{width:100%;min-height:40px;border:1px solid var(--gray-line);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;padding:6px 9px;}
+  .visit-matches{margin:0 0 12px;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:5px;}
+  .visit-matches li,.visit-selection{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .visit-matches li{padding:4px 8px;border:1px solid var(--gray-line);border-radius:8px;background:var(--surface);}
+  .visit-matches small{display:block;color:var(--text-muted);}
+  .visit-form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:12px;padding:10px;border:1px solid var(--gray-line);border-radius:10px;background:var(--surface);}
+  .visit-form label{display:grid;gap:4px;min-width:0;font-size:13px;}
+  .visit-selection,.visit-existing{grid-column:1/-1;}
+  .visit-existing{padding:6px 8px;border-radius:7px;background:var(--surface-2);font-size:12px;}
+  .visit-overlap{display:block;margin-top:4px;color:var(--warn);font-size:11px;font-weight:700;}
+  #viewTable [hidden]{display:none;}
+  #viewTable button[data-visit-pick],.visit-form button,.visit-actions button{min-height:34px;padding:4px 8px;border:1px solid var(--gray-line);border-radius:7px;background:var(--surface);color:var(--navy);font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+  #viewTable #visitSubmit{min-height:40px;background:var(--navy);color:#fff;}
+  #viewTable button:disabled{opacity:.55;cursor:default;}
+  .visit-sync{color:var(--text-muted);font-size:12px;margin:0 0 6px;}
+  .visit-sync:empty{display:none;}
+  table.visit-table{table-layout:fixed;}
+  .visit-table th{cursor:default;white-space:normal;}
+  .visit-table td{white-space:normal;overflow-wrap:anywhere;vertical-align:top;}
+  .visit-table td:nth-child(3){font-variant-numeric:tabular-nums;}
+  .visit-table .visit-name{width:29%;}
+  .visit-table .visit-assignee{width:20%;}
+  .visit-table .visit-date{width:22%;}
+  .visit-table .visit-state{width:29%;}
+  .visit-table tbody tr{cursor:default;}
+  .visit-status{display:inline-block;padding:2px 5px;border-radius:5px;background:var(--neutral-soft);color:var(--text);font-weight:700;}
+  .visit-status.prog{background:var(--teal-soft);color:var(--teal);}
+  .visit-status.done{background:var(--ok-soft);color:var(--ok);}
+  .visit-actions{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;}
+  .visit-actions button{min-height:30px;padding:3px 5px;}
+  .visit-completed{display:block;color:var(--text-muted);font-size:11px;margin-top:4px;}
+  .visit-summary time{white-space:nowrap;}
+  @media(max-width:540px){
+    .visit-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+    #visitSubmit{grid-column:1/-1;}
+    .visit-table th,.visit-table td{padding:7px 4px;}
+    .visit-table .visit-actions button{min-height:34px;}
+  }
   /* 병원 조회 상단 현장 일정 알림 배너 */
   #schedNotice{display:none;margin:0 0 12px;padding:10px 13px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;align-items:center;gap:8px;}
   #schedNotice.show{display:flex;}
@@ -641,40 +664,6 @@
   #schedNotice.idle{background:var(--info-soft);color:var(--info);border:1px solid var(--info);}
   #schedNotice .go{margin-left:auto;font-weight:800;white-space:nowrap;opacity:.85;}
   #schedNotice:hover{filter:brightness(1.03);}
-  .sch-add{position:relative;margin-bottom:10px;}
-  .sch-search{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:13px;background:var(--surface);color:var(--text);}
-  .sch-search:focus{border-color:var(--teal);outline:none;box-shadow:0 0 0 3px rgba(46,125,158,.12);}
-  .sch-results{display:flex;flex-direction:column;gap:4px;margin-top:6px;}
-  .sch-res{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 10px;cursor:pointer;font-family:inherit;}
-  .sch-res:hover{border-color:var(--teal);background:var(--teal-soft);}
-  .sch-res b{font-size:12.5px;font-weight:700;color:var(--text);}
-  .sch-res span{font-size:10.5px;color:var(--text-muted);}
-  .sch-nores{font-size:11.5px;color:var(--text-muted);padding:6px 2px;}
-  .sch-list{display:flex;flex-direction:column;gap:8px;}
-  .sch-card{display:flex;align-items:center;gap:9px;padding:11px 11px;border:1px solid var(--gray-line);border-radius:11px;background:var(--surface);box-shadow:var(--sh-1);transition:border-color .12s,background .12s,box-shadow .12s,opacity .12s;}
-  .sch-card.prog{border-color:var(--teal);background:var(--teal-soft);}
-  .sch-card.done{opacity:.6;}
-  .sch-card.dragging{opacity:.9;border-color:var(--navy);box-shadow:0 8px 20px rgba(20,34,66,.22);}
-  .sch-handle{flex:0 0 auto;cursor:grab;color:var(--text-muted);font-size:15px;line-height:1;padding:2px 3px;letter-spacing:-2px;touch-action:none;user-select:none;}
-  .sch-handle:active{cursor:grabbing;}
-  .sch-num{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--surface-2);color:var(--navy);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;}
-  .sch-card.prog .sch-num{background:var(--teal);color:#fff;}
-  .sch-card.done .sch-num{background:var(--ok);color:#fff;}
-  .sch-info{flex:1;min-width:0;}
-  .sch-cn{font-size:13.5px;font-weight:800;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;}
-  .sch-cn:hover{color:var(--navy);text-decoration:underline;}
-  .sch-cs{font-size:11px;color:var(--text-muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .sch-badge{flex:0 0 auto;font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:7px;background:var(--neutral-soft);color:var(--text-muted);white-space:nowrap;}
-  .sch-badge.prog{background:var(--teal);color:#fff;}
-  .sch-badge.done{background:var(--ok-soft);color:var(--ok);}
-  .sch-done{flex:0 0 auto;border:1px solid var(--ok);background:var(--ok);color:#fff;font-size:10.5px;font-weight:800;padding:5px 12px;border-radius:7px;cursor:pointer;font-family:inherit;white-space:nowrap;}
-  .sch-done:hover{filter:brightness(1.07);}
-  .sch-move{flex:0 0 auto;display:flex;flex-direction:column;gap:1px;}
-  .sch-move button{border:1px solid var(--gray-line);background:var(--surface);color:var(--text-muted);font-size:9px;line-height:1;width:22px;height:15px;border-radius:5px;cursor:pointer;font-family:inherit;padding:0;}
-  .sch-move button:hover:not(:disabled){border-color:var(--teal);color:var(--teal);}
-  .sch-move button:disabled{opacity:.3;cursor:default;}
-  .sch-del{flex:0 0 auto;border:none;background:transparent;color:var(--text-muted);font-size:13px;cursor:pointer;font-family:inherit;padding:2px 4px;border-radius:6px;}
-  .sch-del:hover{color:var(--danger);background:var(--danger-soft);}
 
   /* 헤더 다크모드 토글 */
   .theme-toggle{background:rgba(202,220,252,.15);border:1px solid rgba(202,220,252,.4);color:var(--on-navy);font-size:13px;line-height:1;
@@ -791,7 +780,7 @@
 <div class="body">
   <div class="tabs">
     <button class="tab on" data-tab="list" id="tabList">병원 조회</button>
-    <button class="tab" data-tab="sched" id="tabSched">현장 일정</button>
+    <button class="tab" data-tab="table" id="tabTable">표</button>
     <button class="tab" data-tab="dash" id="tabDash">점검 현황</button>
     <button class="tab" data-tab="recent" id="tabRecent">최근 처리</button>
   </div>
@@ -837,8 +826,29 @@
     <button class="load-more" id="loadMore" style="display:none;">더 보기</button>
   </div>
 
-  <!-- ===== 현장 일정 탭 ===== -->
-  <div id="viewSched" style="display:none;"></div>
+  <section id="viewTable" hidden aria-labelledby="tabTable">
+    <div class="visit-toolbar">
+      <div class="pc-viewtoggle" id="visitScope" role="group" aria-label="표 범위">
+        <button type="button" data-visit-scope="hospitals" aria-pressed="true">전체 병원</button>
+        <button type="button" data-visit-scope="due" aria-pressed="false">점검 대상</button>
+        <button type="button" data-visit-scope="visits" aria-pressed="false">방문 일정</button>
+      </div>
+      <div class="visit-search">
+        <label for="visitSearch" class="sr-only">병원명 검색</label>
+        <input id="visitSearch" type="search" placeholder="병원명 검색" autocomplete="off">
+      </div>
+    </div>
+    <ul id="visitMatches" class="visit-matches" hidden></ul>
+    <form id="visitForm" class="visit-form" hidden>
+      <div class="visit-selection"><strong id="visitHospital"></strong><button type="button" id="visitCancel">선택 취소</button></div>
+      <div id="visitExisting" class="visit-existing" hidden></div>
+      <label><span id="visitDateLabel">방문일</span><input id="visitDate" type="date" required></label>
+      <label><span id="visitAssigneeLabel">방문 담당자</span><select id="visitAssignee" required></select></label>
+      <button type="submit" id="visitSubmit" disabled>일정 등록</button>
+    </form>
+    <div id="visitSync" class="visit-sync" role="status"></div>
+    <div id="visitRows"></div>
+  </section>
 
   <!-- ===== 대시보드 탭 ===== -->
   <div id="viewDash" style="display:none;"></div>
@@ -1021,7 +1031,7 @@ const I18N = {
     schTitle:'현장 일정', schAddFse:'담당자 일정 추가', schPickFse:'담당자 선택', schAddHosp:'병원 추가 (검색)',
     schWait:'대기', schProg:'진행중', schDone:'완료', schReset:'초기화', schEmpty:'등록된 일정이 없습니다',
     schNoFse:'담당자를 추가해 하루 방문 순서를 만들어 보세요', schToSchedule:'일정에 추가', schAdded:'일정에 추가됨',
-    schNext:'다음 진행중', schProgress:'진행', schReorder:'순서를 끌어 옮기거나 ▲▼로 조정하세요', schDelFse:'인원 삭제', schActive:'진행중', schFixed:'고정', schNoticeNone:'📋 오늘 현장 일정이 없습니다 — 현장 일정 탭에서 방문 순서를 등록하세요', schNoticeIdle:'현장 일정에 진행중인 방문이 없습니다 — 다음 방문을 진행중으로 설정하세요', schRouteTotal:'총 {n}곳 · 약 {m}분', schCum:'누적',
+    schNext:'다음 진행중', schProgress:'진행', schReorder:'순서를 끌어 옮기거나 ▲▼로 조정하세요', schDelFse:'인원 삭제', schActive:'진행중', schFixed:'고정', schNoticeNone:'📋 오늘 현장 일정이 없습니다 — 표에서 병원 방문 일정을 등록하세요', schNoticeIdle:'진행 중인 방문이 없습니다 — 표에서 방문을 시작하세요', schRouteTotal:'총 {n}곳 · 약 {m}분', schCum:'누적',
     rcToday:'오늘', rc7:'최근 7일', rc14:'최근 14일', rc30:'최근 30일',
     rcCount:'{n}건 · 병원 {h}곳', rcEmpty:'해당 기간에 처리 내역이 없습니다',
     rcInsp:'점검', rcAS:'A/S', rcFse:'처리자', rcPart:'교체품', rcMore:'이력 전체보기',
@@ -1065,6 +1075,7 @@ const I18N = {
     histNeedAuth:'이력 편집은 관리자(레벨2) 인증이 필요합니다.',
     histDraft:'이 기기에만 저장된 편집본이 있습니다 (서버 미반영).', histDraftApply:'서버에 반영', histDraftDrop:'초안 삭제',
     histDraftKept:'서버 저장 전까지 이 기기에 초안으로 보관합니다.',
+    tabTable:"표", visitScope:"방문 일정", hospitalScope:"전체 병원", visitDue:"점검 대상", visitSameDay:"같은 날 다른 담당자 일정 있음", visitOtherDay:"다른 날 다른 담당자 일정 있음", visitExisting:"등록된 방문 일정", visitSaved:"방문 일정을 등록했습니다.", visitSearch:"병원명 검색", visitAdd:"일정 등록", visitDate:"방문일", visitAssignee:"방문 담당자", visitStatus:"방문 상태", visitPlanned:"방문 예정", visitStart:"방문 시작", visitFinish:"방문 완료", visitDelete:"일정 삭제", visitEmpty:"등록된 방문 일정이 없습니다.", visitCancel:"선택 취소", visitPickAssignee:"방문 담당자 선택", visitConnecting:"일정 서버 연결 확인 중", visitUpdate:"일정 서버 업데이트가 필요합니다.", visitSaving:"저장 중…", visitConfirm:"일정을 삭제할까요?", visitCompletedOn:"완료일",
     colName:'병원명', colRegion:'지역', colSales:'영업담당', colStatus:'상태', colDays:'점검경과',
     colNcare:'N-CARE', colClient:'거래처', dtAddr:'주소', dtSn:'장비번호', dtEdit:'✎ 편집',
     minUnit:'분', dayUnit:'일', notFound:'정보를 찾을 수 없습니다.' },
@@ -1116,6 +1127,7 @@ const I18N = {
     histNeedAuth:'Editing history requires admin (level 2) sign-in.',
     histDraft:'A draft exists on this device only (not sent to the server).', histDraftApply:'Send to server', histDraftDrop:'Discard draft',
     histDraftKept:'Kept as a local draft until it is saved to the server.',
+    tabTable:"Table", visitScope:"Field visits", hospitalScope:"All hospitals", visitDue:"Inspection due", visitSameDay:"Another assignee on this date", visitOtherDay:"Another assignee on a different date", visitExisting:"Scheduled visits", visitSaved:"Visit scheduled.", visitSearch:"Search hospitals", visitAdd:"Schedule visit", visitDate:"Visit date", visitAssignee:"Assignee", visitStatus:"Visit status", visitPlanned:"Scheduled", visitStart:"Start", visitFinish:"Complete", visitDelete:"Delete visit", visitEmpty:"No visits scheduled.", visitCancel:"Cancel", visitPickAssignee:"Select assignee", visitConnecting:"Connecting to the schedule server", visitUpdate:"The schedule server needs an update.", visitSaving:"Saving…", visitConfirm:"Delete this visit?", visitCompletedOn:"Completed on",
     colName:'Hospital', colRegion:'Region', colSales:'Sales', colStatus:'Status', colDays:'Since insp.',
     colNcare:'N-CARE', colClient:'Client', dtAddr:'Address', dtSn:'Unit no.', dtEdit:'✎ Edit',
     minUnit:'min', dayUnit:'d', notFound:'Not found.' },
@@ -1167,6 +1179,7 @@ const I18N = {
     histNeedAuth:'履歴編集には管理者(レベル2)認証が必要です。',
     histDraft:'この端末にのみ保存された編集内容があります(サーバー未反映)。', histDraftApply:'サーバーに反映', histDraftDrop:'下書き削除',
     histDraftKept:'サーバー保存までこの端末に下書きとして保管します。',
+    tabTable:"表", visitScope:"訪問予定", hospitalScope:"すべての病院", visitDue:"点検対象", visitSameDay:"同日に別の担当者の予定あり", visitOtherDay:"別日に別の担当者の予定あり", visitExisting:"登録済みの訪問予定", visitSaved:"訪問予定を登録しました。", visitSearch:"病院名を検索", visitAdd:"訪問登録", visitDate:"訪問日", visitAssignee:"訪問担当者", visitStatus:"訪問状況", visitPlanned:"訪問予定", visitStart:"開始", visitFinish:"完了", visitDelete:"予定を削除", visitEmpty:"訪問予定はありません。", visitCancel:"キャンセル", visitPickAssignee:"訪問担当者を選択", visitConnecting:"予定サーバーに接続中", visitUpdate:"予定サーバーの更新が必要です。", visitSaving:"保存中…", visitConfirm:"この予定を削除しますか？", visitCompletedOn:"完了日",
     colName:'病院名', colRegion:'地域', colSales:'営業担当', colStatus:'状態', colDays:'点検経過',
     colNcare:'N-CARE', colClient:'取引先', dtAddr:'住所', dtSn:'機器番号', dtEdit:'✎ 編集',
     minUnit:'分', dayUnit:'日', notFound:'情報が見つかりません。' },
@@ -1233,7 +1246,8 @@ function applyLang(){
   document.getElementById('hdrSub').textContent=d.sub;
   document.getElementById('homeLink').textContent=d.menu;
   document.getElementById('tabList').textContent=d.tabList;
-  var _ts=document.getElementById('tabSched'); if(_ts) _ts.textContent=d.tabSched;
+  document.getElementById('tabTable').textContent=d.tabTable;
+  pcVisitTableLabels();
   document.getElementById('tabDash').textContent=d.tabDash;
   document.getElementById('tabRecent').textContent=d.tabRecent;
   document.getElementById('searchInput').placeholder=d.searchPh;
@@ -1253,6 +1267,7 @@ function applyLang(){
   render();
   if(curTab==='dash') renderDash();
   if(curTab==='recent') renderRecent();
+  if(curTab==='table') pcRenderVisitTable();
 }
 document.getElementById('langSwitch').addEventListener('click',e=>{
   const b=e.target.closest('[data-lang]'); if(!b) return;
@@ -1572,6 +1587,7 @@ function cardHTML(h){
 }
 
 function render(){
+  if(curTab==='table'){ pcRenderVisitTable(); return; }
   const list=getFiltered();
   const cl=document.getElementById('cardList');
   const rc=document.getElementById('resultCount');
@@ -1715,19 +1731,19 @@ document.querySelector('.tabs').addEventListener('click',e=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
   tb.classList.add('on');
   document.getElementById('viewList').style.display=(curTab==='list')?'':'none';
-  var _vs=document.getElementById('viewSched'); if(_vs) _vs.style.display=(curTab==='sched')?'block':'none';
+  document.getElementById('viewTable').hidden=curTab!=='table';
   document.getElementById('viewDash').style.display=(curTab==='dash')?'block':'none';
   document.getElementById('viewRecent').style.display=(curTab==='recent')?'block':'none';
   if(curTab==='dash') renderDash();
   if(curTab==='recent') renderRecent();
-  if(curTab==='sched'){
-    if(!pcRecentRequested){ pcRecentRequested=true; pcLoadRecent(function(){ renderSched(); }); }
-    renderSched(); pcProgPull();
+  if(curTab==='table'){
+    if(!pcRecentRequested){ pcRecentRequested=true; pcLoadRecent(pcRenderVisitTable); }
+    pcRenderVisitTable(); pcProgWake();
   }
   // 병원조회 탭 복귀 시 relayout — display:none 이었다가 돌아오면 타일이 회색으로 깨진다.
   // 탭을 떠나기 전 보고 있던 중심·배율은 컨트롤러가 저장해 두었다가 복원한다.
   if(curTab==='list'){
-    try{ if(typeof pcMapTransition==='function') pcMapTransition(function(){}); }catch(e){}
+    try{ if(typeof pcMapTransition==='function') pcMapTransition(render); else render(); }catch(e){}
   }
 });
 
@@ -2892,8 +2908,7 @@ applyLang();
 })();
 
 // ===== Window 전용: 카드/표 + 지도/상세 2-pane =====
-var pcListView = localStorage.getItem('baz_pc_listview') || 'cards'; // 'cards' | 'table'
-if(pcListView==='recent') pcListView='cards';   // 구버전 값 정리(최근완료는 좌측 카드로 이동)
+var pcListView = 'cards'; // 표는 상단의 공통 탭에서 표시한다
 var pcRecent=[], pcRecentState='idle', pcRecentRequested=false, pcRecentOverlays=[], pcRecentByIdx={};
 var pcProgOverlays=[];   // 지도: 현재 처리중(진행중) 병원 강조 마커
 var pcNearbyMarkers=[];  // 검색 반경 5km 주변 병원 — 네이티브 마커(줌 중 DOM 오버레이 뒤처짐 방지)
@@ -2905,6 +2920,7 @@ function pcCollectFse(rows, replace){
   (rows||[]).forEach(function(r){ var f=String((r&&r.fse)||'').trim(); if(f) s[f]=1; });
   pcFseAll=Object.keys(s).sort(function(a,b){ try{ return a.localeCompare(b,'ko'); }catch(e){ return a<b?-1:1; } });
   try{ localStorage.setItem('baz_pc_fse', JSON.stringify(pcFseAll)); }catch(e){}
+  if(curTab==='table') pcRenderVisitTable();
 }
 // 현장 일정/진행중 담당자 후보 = handover CS 담당자만 (없으면 오늘 처리자 폴백)
 function pcSchedFseList(){ if(pcFseAll&&pcFseAll.length) return pcFseAll.slice(); var tl=(typeof pcTodayFseList==='function')?pcTodayFseList():[]; return tl.slice(); }
@@ -2917,309 +2933,163 @@ var pcInProgress=(function(){
 function pcSaveProg(){ try{ localStorage.setItem('baz_pc_prog', JSON.stringify(pcInProgress)); }catch(e){} }
 // 초기 렌더(applyLang)가 이 var 할당 이전에 실행될 수 있어 방어적으로 null 체크
 function pcIsProg(hosp){ return !!pcInProgress && Object.prototype.hasOwnProperty.call(pcInProgress, hosp); }
-function pcProgHospOf(fse){ var r=''; if(!pcInProgress) return r; Object.keys(pcInProgress).forEach(function(hn){ if(pcInProgress[hn]===fse) r=hn; }); return r; }
+function pcProgHospOf(fse){
+  var items=(pcQueues && pcQueues[fse])||[];
+  var active=items.find(function(it){ return it.s==='prog'; });
+  return active?active.h:'';
+}
 // 완료 처리 오버라이드: 진행중 → 완료 시 상태를 '정상'으로 표기 (localStorage)
 var pcDone=(function(){ try{ return JSON.parse(localStorage.getItem('baz_pc_done')||'{}')||{}; }catch(e){ return {}; } })();
 function pcSaveDone(){ try{ localStorage.setItem('baz_pc_done', JSON.stringify(pcDone)); }catch(e){} }
 function pcIsDone(hosp){ return !!pcDone && Object.prototype.hasOwnProperty.call(pcDone, hosp); }
 
-// ── 현장 일정: 인원별 업무 큐 (단일 진실 소스) — prog/done은 큐에서 파생 ──
-// 큐 항목: {h:병원명, s:'wait'|'prog'|'done'}. 서버(handover_gas.gs)와 동일 규칙을
-// 클라이언트에도 두어 낙관적(즉시) 반영 후 서버가 확정한다.
+// PC와 모바일은 같은 서버 큐를 읽는다. 브라우저 캐시는 마지막 확인 상태만 보관한다.
 var pcQueues=(function(){ try{ return JSON.parse(localStorage.getItem('baz_pc_queues')||'{}')||{}; }catch(e){ return {}; } })();
-function pcSaveQueues(){ try{ localStorage.setItem('baz_pc_queues', JSON.stringify(pcQueues)); }catch(e){} }
-// 삭제 무시목록(tombstone): 삭제한 병원이 서버 왕복(GAS 콜드스타트/POST 지연) 동안 폴링으로
-// 되살아나는 것을 막는 '짧은 유예 표식'. 로컬 표시 필터가 본래 목적이며, 오래 남으면
-// 다른 사용자가 오늘 새로 등록한 같은 병원까지 계속 지워버리므로 짧게 만료시킨다.
-// 날짜(Asia/Seoul)가 바뀌면 폐기 · PC_GONE_TTL 경과 시 자동 만료.
-var PC_GONE_TTL=6e5;      // 10분 — 서버 왕복을 덮기에 충분한 최소 유예(기존 24h → 사고 원인)
-var PC_GONE_RESEND=6e4;   // 60초 — 이 시간 안에만 서버에 삭제를 재요청(POST 유실 보정)
-var pcGone=(function(){
-  var raw={}; try{ raw=JSON.parse(localStorage.getItem('baz_pc_gone')||'{}')||{}; }catch(e){ raw={}; }
-  var out={};   // 구버전(숫자=24h·날짜 없음) 표식은 그대로 두면 오늘 일정을 지우므로 폐기
-  Object.keys(raw).forEach(function(h){ var v=raw[h]; if(v&&typeof v==='object'&&v.t) out[h]=v; });
-  return out;
-})();
-function pcSaveGone(){ try{ localStorage.setItem('baz_pc_gone', JSON.stringify(pcGone)); }catch(e){} }
-function pcGoneAdd(hosp){ if(hosp){ pcGone[hosp]={t:Date.now(), d:pcTodayStr()}; pcSaveGone(); } }
-function pcGoneDel(hosp){ if(hosp && pcGone[hosp]!=null){ delete pcGone[hosp]; pcSaveGone(); } }
-function pcGoneEntry(hosp){
-  var v=pcGone[hosp]; if(!v) return null;
-  if(v.d!==pcTodayStr() || Date.now()-v.t>PC_GONE_TTL){ delete pcGone[hosp]; pcSaveGone(); return null; }
-  return v;
-}
-function pcGoneHas(hosp){ return !!pcGoneEntry(hosp); }
-// 최근 추가 보호(anti-tombstone): 방금 로컬에서 추가/설정한 병원을, 서버 왕복(GAS 콜드스타트)
-// 지연 동안 폴링이 지우지 않도록 잠시 보존한다. 서버 큐에 반영이 확인되면 즉시 해제, 30초 후 자동 만료.
-// (새로고침에도 유지되도록 localStorage 저장 → 저장 직후 새로고침해도 낙관적 추가가 유실되지 않음.)
-var pcFresh=(function(){ try{ return JSON.parse(localStorage.getItem('baz_pc_fresh')||'{}')||{}; }catch(e){ return {}; } })();
-function pcSaveFresh(){ try{ localStorage.setItem('baz_pc_fresh', JSON.stringify(pcFresh)); }catch(e){} }
-function pcFreshMark(hosp){ if(hosp){ pcFresh[hosp]=Date.now(); pcSaveFresh(); } }
-function pcFreshDel(hosp){ if(hosp && pcFresh[hosp]!=null){ delete pcFresh[hosp]; pcSaveFresh(); } }
-function pcFreshHas(hosp){ var ts=pcFresh[hosp]; if(ts==null) return false; if(Date.now()-ts>30000){ delete pcFresh[hosp]; pcSaveFresh(); return false; } return true; }
-// 서버 큐에서 tombstone된 병원 제거 + 서버에 삭제를 재요청할 목록 반환.
-// 재요청은 방금(PC_GONE_RESEND 이내) 삭제한 건에만 한정한다 — 오래된 표식으로 서버를 지우면
-// 다른 사용자가 오늘 다시 등록한 일정까지 폴링마다 삭제된다.
-function pcGoneFilter(queues){
-  var removed=[], out={};
-  Object.keys(queues||{}).forEach(function(f){
-    var arr=(queues[f]||[]).filter(function(x){
-      if(!x||!x.h) return true;
-      var g=pcGoneEntry(x.h); if(!g) return true;
-      if(Date.now()-g.t<=PC_GONE_RESEND) removed.push({fse:f,hosp:x.h});
-      return false;
-    });
-    if(arr.length) out[f]=arr;
-  });
-  return {q:out, removed:removed};
-}
-// 현장 일정에 항상 고정으로 표시할 담당자 카드(비어 있어도 노출). 매일 자동 초기화됨.
-var PC_FIXED_FSE=['양승주','권오성'];
-// 일일 자동 초기화: 날짜(Asia/Seoul)가 바뀌면 어제 일정의 '로컬 캐시'만 비우고 서버를 다시 받아온다.
-// 서버(handover_gas.gs progRead_)가 같은 Asia/Seoul 기준으로 자체 초기화하므로 클라이언트는
-// 서버에 삭제를 브로드캐스트하지 않는다 — 어제부터 열려 있던 탭이나 며칠 만에 켠 PC가 뒤늦게
-// 이 검사를 통과하면서 q_clear를 쏴, 그날 이미 등록된 다른 사람의 현장 일정까지 통째로
-// 지워버리던 사고(현장 일정 카드 전체 초기화)를 막는다. 어제 병원 tombstone도 남기지 않는다
-// (오늘 다시 방문하는 병원이 폴링마다 서버에서 삭제되던 원인).
+var pcProgRev=0, pcProgInFlight=null, pcProgPending=0, pcLastAct=0;
+var pcProgWrites=Promise.resolve();
+var pcScheduleVersion=null;
+
 function pcDailyResetCheck(){
-  var today=(typeof pcTodayStr==='function')?pcTodayStr():'';
-  if(!today) return false;
-  var last=''; try{ last=localStorage.getItem('baz_pc_sched_day')||''; }catch(e){}
-  if(last===today) return false;
-  try{ localStorage.setItem('baz_pc_sched_day', today); }catch(e){}
-  if(!last) return false;                 // 최초 실행 → 기록만(초기화 안 함)
-  pcQueues={}; pcSaveQueues();
-  pcInProgress={}; pcSaveProg();
-  pcDone={}; pcSaveDone();
-  pcFresh={}; pcSaveFresh();
-  pcGone={}; pcSaveGone();                // 어제의 삭제 표식이 오늘 일정을 가리지 않도록 폐기
-  pcProgHold=0;                            // 로컬을 비웠으니 서버(권위) 상태를 즉시 다시 받아온다
-  try{ pcProgPull(); }catch(e){}
-  try{ if(typeof curTab!=='undefined' && curTab==='sched') renderSched(); }catch(e){}
-  try{ pcRefreshProgViews(null, true); }catch(e){}
-  return true;
-}
-/* 파싱 시점 실행 — 여기서 예외가 새면 이후 스크립트 전체가 정의되지 않아 화면이 통째로
-   먹통이 된다. 일일 초기화 확인 실패는 화면을 못 쓰게 만들 만한 일이 아니므로 반드시 삼킨다. */
-try{ pcDailyResetCheck(); }catch(e){ try{ console.warn('[현장일정] 일일 초기화 확인 실패(무시):', e); }catch(_){} }
-function pcqEnsure(fse){ if(!pcQueues[fse]) pcQueues[fse]=[]; return pcQueues[fse]; }
-function pcqFind(q,hosp){ for(var i=0;i<q.length;i++){ if(q[i].h===hosp) return i; } return -1; }
-function pcqRemoveAll(hosp){ Object.keys(pcQueues).forEach(function(f){ pcQueues[f]=pcQueues[f].filter(function(x){return x.h!==hosp;}); }); }
-function pcqOf(hosp){ var r=''; Object.keys(pcQueues).forEach(function(f){ if(pcqFind(pcQueues[f],hosp)>=0) r=f; }); return r; }
-// 큐 → prog/done 파생 (wait 있고 prog 없으면 맨 앞 wait 자동 승격)
-function pcDeriveProg(){
-  var prog={}, seen={};
+  var today=pcTodayStr();
+  var previous=localStorage.getItem('baz_pc_sched_day')||today;
+  localStorage.setItem('baz_pc_sched_day',today);
+  if(previous===today) return false;
+  var next=Object.create(null);
   Object.keys(pcQueues).forEach(function(fse){
-    // 중복 병원 행 제거(같은 병원이 두 번 들어가는 유령 방지) + 잘못된 항목 정리
-    var q=(pcQueues[fse]||[]).filter(function(x){ if(!x||!x.h||seen[x.h]) return false; seen[x.h]=1; return true; });
-    pcQueues[fse]=q;
-    if(!q.length){ delete pcQueues[fse]; return; }
-    if(!q.some(function(x){return x.s==='prog';})){
-      for(var i=0;i<q.length;i++){ if(q[i].s==='wait'){ q[i].s='prog'; break; } }
-    }
-    q.forEach(function(it){ if(it.s==='prog') prog[it.h]=fse; if(it.s==='done') pcDone[it.h]=1; });
-  });
-  pcInProgress=prog; pcSaveProg(); pcSaveDone(); pcSaveQueues();
-}
-// 큐 op 적용(로컬 낙관적) + 서버 반영 + 재렌더. 서버 progSave_와 동일 의미.
-function pcQueueApply(op, fse, hosp, to){
-  fse=(fse||'').trim(); hosp=(hosp||'').trim();
-  var extra=null;   // 서버 정합용 보조 op(레거시 clear 등)
-  if(op==='q_add' && fse && hosp){ pcGoneDel(hosp); pcFreshMark(hosp); pcqRemoveAll(hosp); pcqEnsure(fse).push({h:hosp,s:'wait'}); if(pcIsDone(hosp)) delete pcDone[hosp]; }
-  else if(op==='q_remove' && hosp){ pcqRemoveAll(hosp); pcGoneAdd(hosp); pcFreshDel(hosp); if(pcIsProg(hosp)) delete pcInProgress[hosp]; if(pcIsDone(hosp)){ delete pcDone[hosp]; } extra={op:'clear', hosp:hosp}; }
-  else if(op==='q_move' && fse && hosp){ var qm=pcqEnsure(fse),im=pcqFind(qm,hosp); if(im>=0){ var t=Math.max(0,Math.min(qm.length-1,Number(to))); var it=qm.splice(im,1)[0]; qm.splice(t,0,it); } }
-  else if(op==='q_clear' && fse){ (pcQueues[fse]||[]).forEach(function(x){ if(x&&x.h){ pcGoneAdd(x.h); pcFreshDel(x.h); if(pcIsProg(x.h)) delete pcInProgress[x.h]; } }); delete pcQueues[fse]; }
-  else if((op==='q_done'||op==='done') && hosp){ var f2=fse||pcqOf(hosp); if(f2){ var qd=pcqEnsure(f2),idd=pcqFind(qd,hosp); if(idd>=0) qd[idd].s='done'; } pcDone[hosp]=1; }
-  else if(op==='set' && hosp){ pcGoneDel(hosp); pcFreshMark(hosp); pcqRemoveAll(hosp); var qs=pcqEnsure(fse); qs.forEach(function(x){ if(x.s==='prog') x.s='wait'; }); qs.unshift({h:hosp,s:'prog'}); if(pcIsDone(hosp)) delete pcDone[hosp]; }
-  else if(op==='clear' && hosp){ pcqRemoveAll(hosp); pcGoneAdd(hosp); pcFreshDel(hosp); }
-  else { return; }
-  pcDeriveProg();
-  var spec={op:op, hosp:hosp, fse:fse};
-  if(op==='q_move') spec.to=Number(to);
-  pcProgOp(spec);
-  if(extra) pcProgOp(extra);
-  pcRefreshProgViews(hosp, true);
-}
-// 레거시 진입점(상세/카드/표) → 큐 op로 라우팅
-function pcSetProg(hosp, fse){ pcQueueApply('set', fse, hosp); }
-function pcClearProg(hosp){ pcQueueApply('clear', '', hosp); }
-function pcMarkDone(hosp){ if(!hosp) return; pcQueueApply('done', '', hosp); }
-window.pcMarkDone=pcMarkDone;
-// Handover 자동 완료: 진행중 병원이 오늘 handover(오늘 완료)에 기록되면 자동 완료 →
-// 다음 병원 자동 진행중 승격. 담당자(fse)+병원 일치 우선(기록에 담당자 없으면 병원만 일치).
-// 연쇄로 여러 건이 한 번에 완료되는 경우가 흔하므로 배치로 감싼다
-// → POST 왕복 1회 + 재렌더 1회 (기존: 완료 1건마다 POST·전체 재렌더)
-function pcAutoAdvanceFromHandover(){
-  if(!pcQueues || typeof pcTodayList!=='function') return;
-  var today=pcTodayList(); if(!today.length) return;
-  var byHF={}, byH={};
-  today.forEach(function(r){ var h=normalize(r.hosp); if(!h) return; var f=normalize(r.fse); if(f) byHF[h+'|'+f]=1; else byH[h]=1; });
-  function completed(hosp, fse){ var h=normalize(hosp); return !!(byHF[h+'|'+normalize(fse)] || byH[h]); }
-  var advanced=false;
-  pcBatchRun(function(){
-    var guard=0;
-    while(guard++<60){
-      var found=null;
-      var fses=Object.keys(pcQueues);
-      for(var i=0;i<fses.length && !found;i++){
-        var fse=fses[i], q=pcQueues[fse]||[];
-        for(var j=0;j<q.length;j++){ if(q[j].s==='prog' && completed(q[j].h, fse)){ found={fse:fse, h:q[j].h}; break; } }
-      }
-      if(!found) break;
-      pcQueueApply('q_done', found.fse, found.h);   // 자동 완료 + 다음 승격 + 서버 반영
-      advanced=true;
-    }
-  });
-  return advanced;
-}
-
-// ── 서버 동기화 (HANDOVER_URL, 사용자 간 연동) ──
-// [안정성] hold는 4초. 예전 8초는 조작 직후 폴링 간격(7초)보다 길어, 쓰기가 계속 실패하는 동안
-// (pcAutoAdvanceFromHandover가 매 폴링마다 재전송) hold가 항상 미래에 있게 되어
-// pcProgPull이 한 번도 실행되지 않는 자기지속 교착이 생겼다. 폴링 간격보다 짧게 둔다.
-var pcProgHold=0, pcProgHoldAt=0;   // 로컬 변경 직후 폴링이 되돌리지 않도록 보호 + 설정 시각(안전밸브용)
-var PC_HOLD_MS=4000, PC_HOLD_MAX=30000;
-var pcProgRev=0;     // 서버 리비전 — 폴링에 실어 보내면 변경 없을 때 큐 전체를 받지 않는다
-var pcProgInFlight=null;  // 느린 GAS 응답 중 다음 폴링·포커스 요청이 겹치지 않게 공유
-var pcLastAct=0;     // 마지막 조작 시각 — 직후에는 폴링을 촘촘히(공동 편집 반응 개선)
-var pcOpBatch=null;  // 배치 수집 중이면 op 배열 — 연쇄 변경을 POST 1회로 묶는다
-var pcRenderHold=0, pcRenderPending=null;   // >0이면 재렌더를 미뤘다가 배치 끝에 1회로 합친다
-
-// 요청자(로그 시트의 '요청자' 열) — 누가 지웠는지 추적 가능하게
-function pcWho(){ try{ return (window.BazAuth&&BazAuth.name&&BazAuth.name())||''; }catch(e){ return ''; } }
-// op 1건: 배치 중이면 쌓고, 아니면 즉시 전송
-function pcProgOp(spec){
-  if(pcOpBatch){ pcOpBatch.push(spec); return; }
-  pcProgSend(Object.assign({action:'progress_save', who:pcWho()}, spec));
-}
-// fn 안에서 일어나는 모든 큐 변경을 한 번의 POST + 한 번의 재렌더로 묶는다
-function pcBatchRun(fn){
-  if(pcOpBatch){ return fn(); }               // 이미 배치 중이면 그대로 합류
-  pcOpBatch=[]; pcRenderHold++;
-  try{ fn(); }
-  finally{
-    var ops=pcOpBatch; pcOpBatch=null;
-    pcRenderHold--;
-    if(ops.length===1) pcProgSend(Object.assign({action:'progress_save', who:pcWho()}, ops[0]));
-    else if(ops.length>1) pcProgSend({action:'progress_save', ops:ops, who:pcWho()});
-    var pend=pcRenderPending; pcRenderPending=null;
-    if(pend) pcRefreshProgViews(pend.hosp, pend.silent);
-  }
-}
-// 서버가 확정한 상태(POST 응답·GET 응답 공용)를 로컬에 반영. 반영했으면 true.
-function pcProgAccept(d){
-  if(!d || d.success!==true) return false;
-  // 백엔드(v2.5+)가 queues를 줄 때만 서버 상태로 동기화. 구버전(미재배포)은
-  // queues 필드가 없으므로 로컬 큐가 진실 — 서버 prog/done으로 덮어쓰지 않는다
-  // (일정이 폴링에 사라지거나 유령처럼 되살아나는 문제 방지).
-  var hasQ=Object.prototype.hasOwnProperty.call(d,'queues') && d.queues && typeof d.queues==='object';
-  if(!hasQ) return false;
-  if(typeof d.rev==='number'){
-    if(d.rev < pcProgRev) return false;        // 늦게 도착한 옛 응답은 무시(순서 뒤바뀜 방지)
-    pcProgRev=d.rev;
-  }
-  // tombstone: 삭제한 병원이 서버에 남아 되살아나면 걸러내고 서버에 재삭제 요청
-  var f=pcGoneFilter(d.queues);
-  var nq=f.q;
-  if(f.removed.length){
-    var ops=[];
-    f.removed.forEach(function(r){ ops.push({op:'q_remove',fse:r.fse,hosp:r.hosp}); ops.push({op:'clear',hosp:r.hosp}); });
-    pcProgSend({action:'progress_save', ops:ops, who:pcWho()});
-  }
-  // 최근 추가 보호: 방금 로컬에서 추가한 병원이 서버 왕복(콜드스타트) 지연으로 서버 큐에
-  // 아직 없을 때, 폴링이 그 추가를 지우지 않도록 다시 넣어준다. 서버에 이미 있으면 표식 해제.
-  // (동시 편집 시 상대의 변경을 반영하면서도 내 최신 추가가 유실되지 않게 함.)
-  Object.keys(pcQueues).forEach(function(fq){
-    (pcQueues[fq]||[]).forEach(function(x){
-      if(!x||!x.h||!pcFreshHas(x.h)) return;
-      var inServer=false;
-      Object.keys(nq).forEach(function(g){ if(nq[g]&&pcqFind(nq[g],x.h)>=0) inServer=true; });
-      if(inServer){ pcFreshDel(x.h); }
-      else { if(!nq[fq]) nq[fq]=[]; nq[fq].push({h:x.h, s:'wait'}); }
+    next[fse]=pcQueues[fse].filter(function(it){
+      return it.s!=='done' || (it.c||previous)>=today;
+    }).map(function(it){
+      return Object.assign({},it,{d:it.d||previous,s:it.s==='prog'?'plan':it.s});
     });
   });
-  var nd=(d.done&&typeof d.done==='object')?d.done:{};
-  // 큐가 진실 → 큐에서 prog 파생. done은 tombstone 아닌 항목만 병합 유지.
-  if(JSON.stringify(nq)===JSON.stringify(pcQueues)){
-    var changed=false; Object.keys(nd).forEach(function(h){ if(!pcGoneHas(h)&&!pcDone[h]){ pcDone[h]=1; changed=true; } });
-    if(!changed) return false;
-  }
-  pcQueues=nq; pcSaveQueues();
-  pcDeriveProg();
-  Object.keys(nd).forEach(function(h){ if(!pcGoneHas(h)) pcDone[h]=1; });
-  pcSaveDone();
-  try{ pcAutoAdvanceFromHandover(); }catch(e){}   // handover 기록 반영 자동 승격
-  pcRefreshProgViews(null, true);
+  pcQueues=next; pcDone={}; pcInProgress={}; pcProgRev=0;
+  pcSaveProgressCache();
+  pcRefreshProgViews(null,true);
   return true;
 }
-function pcProgSend(payload){
-  if(!HANDOVER_URL) return;
-  pcProgHold=Date.now()+PC_HOLD_MS; pcProgHoldAt=Date.now();
-  pcLastAct=Date.now();
-  /* [보안] 서버 쓰기 인증 토큰 동봉 */
-  try{ if(window.BazAuth&&BazAuth.token) payload=Object.assign({},payload,{token:BazAuth.token()}); }catch(e){}
-  var body=JSON.stringify(payload);
-  /* 응답을 읽지 못하면 같은 op를 재전송하지 않는다. dedup opId가 없는 상태에서
-     blind retry는 q_done 등을 두 번 적용할 수 있다. hold를 풀고 즉시 서버 상태를 조회한다. */
-  function fallback(msg){
-    pcProgRev=0; pcProgHold=0; pcProgHoldAt=0;
-    if(msg) toast('⚠️ '+msg);
-    try{ pcProgWake(); }catch(e){}
+function pcSaveProgressCache(){
+  try{ localStorage.setItem('baz_pc_queues',JSON.stringify(pcQueues)); }catch(e){}
+  pcSaveProg(); pcSaveDone();
+}
+function pcWho(){ try{ return (window.BazAuth&&BazAuth.name&&BazAuth.name())||''; }catch(e){ return ''; } }
+
+function pcQueueApply(op,fse,hosp,day){
+  return pcProgSend({op:op,fse:(fse||'').trim(),hosp:(hosp||'').trim(),day:day||pcTodayStr()});
+}
+function pcSetProg(hosp,fse){ return pcQueueApply('set',fse,hosp); }
+function pcClearProg(hosp){ return pcQueueApply('clear','',hosp); }
+function pcMarkDone(hosp){ if(hosp) return pcQueueApply('done','',hosp); }
+window.pcMarkDone=pcMarkDone;
+
+// 기존 처리 이력의 병원명과 담당자가 일치할 때 당일 진행건을 자동 완료한다.
+function pcAutoAdvanceFromHandover(){
+  if(pcProgPending || !pcQueues) return false;
+  var today=pcTodayStr(), completed=new Map();
+  pcTodayList().forEach(function(r){
+    var hospital=normalize(r.hosp), fse=normalize(r.fse);
+    if(!completed.has(hospital)) completed.set(hospital,new Set());
+    completed.get(hospital).add(fse);
+  });
+  var ops=[], activeCounts=new Map();
+  Object.keys(pcQueues).forEach(function(fse){
+    pcQueues[fse].forEach(function(it){
+      if(it.s==='prog') activeCounts.set(it.h,(activeCounts.get(it.h)||0)+1);
+    });
+  });
+  Object.keys(pcQueues).forEach(function(fse){
+    pcQueues[fse].forEach(function(it){
+      var matches=completed.get(normalize(it.h));
+      if(it.s==='prog' && (it.d||today)===today && matches && (matches.has(normalize(fse)) || (activeCounts.get(it.h)===1 && matches.has('')))){
+        ops.push({op:'q_done',hosp:it.h,fse:fse,day:today});
+      }
+    });
+  });
+  if(!ops.length) return false;
+  pcProgSend({ops:ops});
+  return true;
+}
+function pcProgAccept(d,autoComplete){
+  if(!d || d.success!==true) return false;
+  if(d.day && d.day!==pcTodayStr()) return false;
+  if(typeof d.rev==='number' && d.rev<pcProgRev) return false;
+  var version=d.scheduleVersion||0;
+  var versionChanged=version!==pcScheduleVersion;
+  pcScheduleVersion=version;
+  if(typeof d.rev==='number') pcProgRev=d.rev;
+  if(d.nochange){
+    if(versionChanged && curTab==='table') pcRenderVisitTable();
+    return true;
   }
-  try{
-    var ctl=('AbortController' in window)?new AbortController():null;
-    var timer=ctl?setTimeout(function(){ try{ ctl.abort(); }catch(e){} },15000):null;
-    fetch(HANDOVER_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body,
-      signal:ctl?ctl.signal:undefined})
-      .then(function(r){ if(timer){clearTimeout(timer);timer=null;} if(!r.ok) throw {kind:'http',status:r.status}; return r.text(); })
-      .then(function(txt){
-        if(/^\s*</.test(txt)) throw {kind:'html'};     // 데이터 대신 로그인/권한 HTML
-        return JSON.parse(txt);
-      })
-      .then(function(d){
-        /* 여기부터는 "서버에 닿았다"가 확정 — 무슨 일이 나도 재전송하지 않는다 */
-        try{
-          if(!d || d.success!==true){
-            pcProgRev=0;
-            if(d && /unauthorized|토큰|로그인/i.test(String(d.error||''))) bazAuthFail();
-            if(d && d.busy) fallback('다른 일정 저장이 진행 중입니다. 서버 상태를 다시 확인합니다.');
-            else fallback('일정 저장이 확인되지 않았습니다. 서버 상태를 다시 확인합니다.');
-            return;
-          }
-          bazAuthOk();
-          var hs=[]; if(payload.hosp) hs.push(payload.hosp);
-          (payload.ops||[]).forEach(function(o){ if(o&&o.hosp) hs.push(o.hosp); });
-          hs.forEach(pcFreshDel);          // 서버 반영 확인 → 보호 표식 해제
-          pcProgHold=0;                    // 서버가 확정 → 폴링을 더 막아둘 이유가 없다
-          pcProgAccept(d);
-        }catch(e){ pcProgRev=0; console.warn('[동기화] 쓰기 응답 처리 오류(재전송 안 함):',e); }
-      })
-      .catch(function(e){
-        if(timer){clearTimeout(timer);timer=null;}
-        fallback('일정 저장 응답을 확인하지 못했습니다. 서버 상태를 다시 확인합니다.');
+  if(!d.queues || typeof d.queues!=='object') return false;
+  var changed=versionChanged || JSON.stringify(d.queues)!==JSON.stringify(pcQueues) ||
+    JSON.stringify(d.prog||{})!==JSON.stringify(pcInProgress) ||
+    JSON.stringify(d.done||{})!==JSON.stringify(pcDone);
+  if(changed){
+    pcQueues=d.queues;
+    pcInProgress=d.prog||{};
+    pcDone=d.done||{};
+    pcSaveProgressCache();
+    pcRefreshProgViews(null,true);
+  }
+  if(changed && autoComplete) pcAutoAdvanceFromHandover();
+  return true;
+}
+function pcProgSend(spec){
+  if(!HANDOVER_URL) return Promise.resolve(false);
+  pcProgPending++;
+  pcLastAct=Date.now();
+  function refresh(){
+    pcProgRev=0;
+    setTimeout(pcProgWake,0);
+  }
+  var write=pcProgWrites.then(async function(){
+    var ctl=new AbortController();
+    var timer=setTimeout(function(){ ctl.abort(); },20000);
+    try{
+      var payload=Object.assign({action:'progress_save',who:pcWho(),token:BazAuth.token()},spec);
+      var response=await fetch(HANDOVER_URL,{
+        method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify(payload),signal:ctl.signal
       });
-  }catch(e){ fallback('일정 저장 요청을 보내지 못했습니다. 서버 상태를 다시 확인합니다.'); }
+      if(!response.ok) throw Error(String(response.status));
+      var d=await response.json();
+      if(!d || d.success!==true){
+        if(d && /unauthorized|토큰|로그인/i.test(String(d.error||''))) bazAuthFail();
+        toast('⚠️ '+((d&&d.error)||'일정을 저장하지 못했습니다.'));
+        refresh();
+        return false;
+      }
+      bazAuthOk();
+      if(!pcProgAccept(d,false)) refresh();
+      return true;
+    }catch(e){
+      toast('⚠️ 일정 저장 결과를 확인하지 못했습니다. 서버 상태를 다시 확인합니다.');
+      refresh();
+      return false;
+    }finally{
+      clearTimeout(timer);
+      pcProgPending--;
+      if(!pcProgPending && curTab==='table') pcRenderVisitTable();
+    }
+  });
+  pcProgWrites=write.catch(function(){ return false; });
+  return pcProgWrites;
 }
 function pcProgPull(){
-  if(!HANDOVER_URL) return Promise.resolve(true);
-  /* [안전밸브] hold가 비정상적으로 오래 유지되면(쓰기 연속 실패 등) 강제로 푼다. */
-  if(pcProgHold && Date.now()-pcProgHoldAt > PC_HOLD_MAX){ pcProgHold=0; }
-  if(Date.now()<pcProgHold) return Promise.resolve(true);
+  if(!HANDOVER_URL || pcProgPending) return Promise.resolve(true);
   if(pcProgInFlight) return pcProgInFlight;
-  /* rev 동봉 → 변경이 없으면 서버가 {nochange:true}만 반환(큐 직렬화·전송·파싱 생략) */
   var url=HANDOVER_URL+'?action=progress'+(pcProgRev?('&rev='+pcProgRev):'');
-  pcProgInFlight=bazGet(url,BAZ_TIMEOUT_POLL)
-    .then(function(d){
-      pcPollFailN=0;                                    // 성공 → 백오프 해제
-      if(!d || d.success!==true) return false;
-      if(d.nochange===true){ if(typeof d.rev==='number') pcProgRev=d.rev; return true; }
-      pcProgAccept(d); return true;
-    })
-    .catch(function(e){ pcPollFailN++; console.warn('[동기화] progress 실패:', (e&&e.kind)||e); return false; });
-  pcProgInFlight=pcProgInFlight.then(function(v){ pcProgInFlight=null; return v; },
-    function(){ pcProgInFlight=null; pcPollFailN++; return false; });
+  pcProgInFlight=bazGet(url,BAZ_TIMEOUT_POLL).then(function(d){
+    pcPollFailN=0;
+    return pcProgPending || pcProgAccept(d,true);
+  }).catch(function(e){
+    pcPollFailN++;
+    console.warn('[동기화] progress 실패:',(e&&e.kind)||e);
+    return false;
+  }).finally(function(){ pcProgInFlight=null; });
   return pcProgInFlight;
 }
+
 // 초기 동기화 + 적응형 폴링 + 포커스/복귀 시 즉시 갱신(+ 자정 넘김 자동 초기화)
 // 조작 직후 90초는 7초 간격 — 같은 일정을 함께 보는 다른 사용자에게 빠르게 전파된다.
 // 그 외에는 25초, 숨은 탭은 정지. rev 덕분에 촘촘한 폴링도 대부분 빈 응답이라 비용이 낮다.
@@ -3270,20 +3140,11 @@ function pcGuessFse(hosp){
   var fl=pcTodayFseList(); return fl.length===1?fl[0]:'';
 }
 // 진행중 변경 후 관련 화면 갱신.
-// 배치(pcBatchRun) 중에는 마지막 1회로 합친다 — 자동 완료가 연쇄로 일어날 때
-// 지도·좌측 목록·일정·상세를 건마다 다시 그리던 비용(최대 60회)을 1회로 줄인다.
-function pcRefreshProgViews(hosp, silent){
-  if(pcRenderHold>0){
-    pcRenderPending={hosp:hosp||(pcRenderPending&&pcRenderPending.hosp)||null,
-                     silent:(pcRenderPending&&pcRenderPending.silent===false)?false:silent};
-    return;
-  }
-  pcRefreshProgViewsNow(hosp, silent);
-}
+function pcRefreshProgViews(hosp, silent){ pcRefreshProgViewsNow(hosp, silent); }
 function pcRefreshProgViewsNow(hosp, silent){
   try{ pcRenderRouteCard(); }catch(e){}
   try{ pcRenderRecentCard(); }catch(e){}
-  try{ if(typeof curTab!=='undefined' && curTab==='sched' && typeof renderSched==='function') renderSched(); }catch(e){}
+  if(curTab==='table') pcRenderVisitTable();
   try{ if(typeof pcList!=='undefined'){ pcRenderLeft(pcList||[]); pcHighlight(); } }catch(e){}
   // 상세 모달(표 뷰)이 열려 있으면 모달 본문도 갱신
   try{ var dm=document.getElementById('pcDetailModal'); if(dm&&dm.classList.contains('show')&&pcSelName) pcRenderDetail(pcSelName, document.getElementById('pcDetailModalBody')); }catch(e){}
@@ -3306,156 +3167,215 @@ window.pcToggleProgHosp=pcToggleProgHosp;
 function pcSetProgUI(hosp){ if(!hosp) return; var s=document.getElementById('pcAssignSel'); pcSetProg(hosp, s?s.value:''); pcRefreshProgViews(hosp); }
 window.pcSetProgUI=pcSetProgUI;
 // 상세 패널: 담당자 셀렉트 값으로 일정(큐)에 추가
-function pcAddToSchedUI(hosp){ if(!hosp) return; var s=document.getElementById('pcAssignSel'); var fse=s?s.value:''; if(!fse) return; pcQueueApply('q_add', fse, hosp); try{ if(typeof bazToast==='function') bazToast(t('schAdded')+' · '+fse); }catch(e){} }
+function pcAddToSchedUI(hosp){
+  if(!hosp) return;
+  var select=document.getElementById('pcAssignSel');
+  var fse=select?select.value:'';
+  pcCloseDetailModal();
+  pcVisitScope='visits';
+  pcVisitHospital=hosp;
+  document.getElementById('tabTable').click();
+  document.getElementById('visitAssignee').value=fse;
+  document.getElementById('visitDate').focus();
+}
 window.pcAddToSchedUI=pcAddToSchedUI;
 
-// ===== 현장 일정 탭 (인원별 업무 큐) =====
-var pcSchedDraft={};     // 병원 0곳이어도 섹션을 보여줄 담당자(빈 일정 작성 중)
-var pcSchedBound=false;
-function renderSched(){
-  var box=document.getElementById('viewSched'); if(!box) return;
-  pcSchedBind();
-  var assignees=pcSchedFseList();   // handover CS 담당자만
-  var fseList=Object.keys(pcQueues).filter(function(f){ return pcQueues[f]&&pcQueues[f].length; });
-  Object.keys(pcSchedDraft).forEach(function(f){ if(fseList.indexOf(f)<0) fseList.push(f); });
-  PC_FIXED_FSE.forEach(function(f){ if(fseList.indexOf(f)<0) fseList.push(f); });   // 고정 담당자 항상 표시
-  fseList.sort(function(a,b){ try{return a.localeCompare(b,'ko');}catch(e){return a<b?-1:1;} });
-  var head='<div class="dash-card sch-top">'+
-      '<div class="dash-title">🗺 '+t('schTitle')+'</div>'+
-      '<div class="sch-addfse">'+
-        '<select id="schFseSel" class="pc-assign" aria-label="'+t('schPickFse')+'">'+
-          (assignees.length?assignees:[]).map(function(a){return '<option value="'+escAttr(a)+'">'+escapeHtml(a)+'</option>';}).join('')+
-        '</select>'+
-        '<button class="sch-addfse-btn" id="schAddFseBtn" type="button">＋ '+t('schAddFse')+'</button>'+
-      '</div>'+
-      '<div class="sch-hint">'+t('schReorder')+'</div>'+
-    '</div>';
-  var body = fseList.length
-    ? fseList.map(renderSchedFse).join('')
-    : '<div class="dash-card"><div class="sch-empty">'+t('schNoFse')+'</div></div>';
-  box.innerHTML=head+body;
+var pcVisitScope='hospitals', pcVisitHospital='', pcVisitLimit=60, pcVisitSaved='';
+
+function pcVisitTableLabels(){
+  var labels={visitDateLabel:'visitDate',visitAssigneeLabel:'visitAssignee',visitCancel:'visitCancel',visitSubmit:'visitAdd'};
+  Object.keys(labels).forEach(function(id){ document.getElementById(id).textContent=t(labels[id]); });
+  var search=document.getElementById('visitSearch');
+  search.placeholder=t('visitSearch');
+  search.setAttribute('aria-label',t('visitSearch'));
+  var scope=document.getElementById('visitScope');
+  scope.setAttribute('aria-label',t('tabTable'));
+  scope.querySelector('[data-visit-scope="visits"]').textContent=t('visitScope');
+  scope.querySelector('[data-visit-scope="hospitals"]').textContent=t('hospitalScope');
+  scope.querySelector('[data-visit-scope="due"]').textContent=t('visitDue');
 }
-function renderSchedFse(fse){
-  var q=pcQueues[fse]||[];
-  var doneN=q.filter(function(x){return x.s==='done';}).length;
-  var fa=escAttr(fse);
-  var cards=q.map(function(it,i){
-    var ha=escAttr(it.h);
-    var sLabel=it.s==='prog'?('🔵 '+t('schProg')):it.s==='done'?('✅ '+t('schDone')):t('schWait');
-    var hh=pcHospByName(it.h);
-    var sub=hh?[hh.rg||'', isNcare(hh)?('N-CARE '+hh.nc):''].filter(Boolean).join(' · '):(hh&&hh.s||'');
-    var doneBtn=(it.s==='prog')?'<button class="sch-done" type="button" data-fse="'+fa+'" data-h="'+ha+'">'+t('schDone')+'</button>':'';
-    return '<div class="sch-card '+it.s+'" data-fse="'+fa+'" data-h="'+ha+'">'+
-      '<span class="sch-handle" title="'+t('schReorder')+'" aria-label="이동">⠿</span>'+
-      '<span class="sch-num">'+(i+1)+'</span>'+
-      '<div class="sch-info">'+
-        '<div class="sch-cn">'+escapeHtml(it.h)+'</div>'+
-        (sub?'<div class="sch-cs">'+escapeHtml(sub)+'</div>':'')+
-      '</div>'+
-      '<span class="sch-badge '+it.s+'">'+sLabel+'</span>'+
-      doneBtn+
-      '<span class="sch-move">'+
-        '<button class="sch-up" type="button" '+(i>0?'':'disabled')+' data-fse="'+fa+'" data-h="'+ha+'" data-to="'+(i-1)+'" aria-label="위로">▲</button>'+
-        '<button class="sch-down" type="button" '+(i<q.length-1?'':'disabled')+' data-fse="'+fa+'" data-h="'+ha+'" data-to="'+(i+1)+'" aria-label="아래로">▼</button>'+
-      '</span>'+
-      '<button class="sch-del" type="button" data-fse="'+fa+'" data-h="'+ha+'" aria-label="삭제">✕</button>'+
-    '</div>';
+function pcVisitRows(){
+  var today=pcTodayStr();
+  var cachedDay=localStorage.getItem('baz_pc_sched_day')||today;
+  var rows=[];
+  Object.keys(pcQueues||{}).forEach(function(fse){
+    pcQueues[fse].forEach(function(it){
+      if(it.s==='done' && (it.c||cachedDay)<today) return;
+      rows.push({h:it.h,fse:fse,d:it.d||cachedDay,s:it.s,c:it.c||(it.s==='done'?cachedDay:'')});
+    });
+  });
+  return rows.sort(function(a,b){ return a.d.localeCompare(b.d)||a.fse.localeCompare(b.fse,LANG); });
+}
+function pcVisitStatus(s){ return t(s==='done'?'schDone':s==='prog'?'schProg':'visitPlanned'); }
+function pcVisitButton(hospital){
+  return '<button type="button" data-visit-pick="'+escAttr(hospital)+'" aria-label="'+escAttr(hospital+' '+t('visitAdd'))+'">'+escapeHtml(t('visitAdd'))+'</button>';
+}
+function pcVisitOverlap(it,rows){
+  var others=rows.filter(function(other){ return other.fse!==it.fse; });
+  if(!others.length) return '';
+  var sameDay=others.some(function(other){ return other.d===it.d; });
+  return '<small class="visit-overlap">'+escapeHtml(t(sameDay?'visitSameDay':'visitOtherDay'))+'</small>';
+}
+function pcVisitSummary(rows){
+  return (rows||[]).map(function(it){
+    return '<div class="visit-summary"><time datetime="'+escAttr(it.d)+'">'+escapeHtml(it.d)+'</time> · '+
+      escapeHtml(it.fse||'—')+' · '+escapeHtml(pcVisitStatus(it.s))+'</div>';
+  }).join('')||'—';
+}
+function pcVisitTableHTML(rows,visitsByHospital){
+  if(!rows.length) return '<p class="empty">'+escapeHtml(t('visitEmpty'))+'</p>';
+  var headings=['colName','visitAssignee','visitDate','visitStatus'];
+  var classes=['visit-name','visit-assignee','visit-date','visit-state'];
+  var today=pcTodayStr();
+  var enabled=pcScheduleVersion>=2 && !pcProgPending;
+  var head=headings.map(function(key,i){ return '<th class="'+classes[i]+'" scope="col">'+escapeHtml(t(key))+'</th>'; }).join('');
+  var body=rows.map(function(it){
+    var actions='';
+    if(it.s!=='done'){
+      var canStart=it.s!=='prog' && it.d<=today;
+      var canFinish=it.s==='prog';
+      var button=function(op,key){
+        return '<button type="button" data-visit-op="'+op+'"'+(enabled?'':' disabled')+' aria-label="'+
+          escAttr(it.h+' '+t(key))+'">'+escapeHtml(t(key))+'</button>';
+      };
+      actions='<div class="visit-actions">'+(canStart?button('q_start','visitStart'):'')+
+        (canFinish?button('q_done','visitFinish'):'')+button('q_remove','visitDelete')+'</div>';
+    }
+    var completed=it.c?'<small class="visit-completed">'+escapeHtml(t('visitCompletedOn'))+' <time datetime="'+escAttr(it.c)+'">'+escapeHtml(it.c)+'</time></small>':'';
+    var state=it.s==='done'?'done':it.s==='prog'?'prog':'plan';
+    return '<tr data-hospital="'+escAttr(it.h)+'" data-assignee="'+escAttr(it.fse)+'" data-visit-day="'+escAttr(it.d)+'">'+
+      '<td><b>'+escapeHtml(it.h)+'</b></td><td>'+escapeHtml(it.fse||'—')+'</td><td><time datetime="'+escAttr(it.d)+'">'+
+      escapeHtml(it.d)+'</time></td><td><span class="visit-status '+state+'">'+escapeHtml(pcVisitStatus(it.s))+
+      '</span>'+completed+pcVisitOverlap(it,visitsByHospital.get(it.h)||[])+actions+'</td></tr>';
   }).join('');
-  var isFixed=(PC_FIXED_FSE.indexOf(fse)>=0);
-  return '<div class="dash-card sch-fse'+(isFixed?' fixed':'')+'" data-fse="'+fa+'">'+
-    '<div class="sch-fse-head"><span class="sch-fse-name">🧑‍🔧 '+escapeHtml(fse)+(isFixed?' <span class="sch-fixed-tag">'+t('schFixed')+'</span>':'')+'</span>'+
-      '<span class="sch-progress">'+doneN+' / '+q.length+'</span>'+
-      '<button class="sch-reset" type="button" data-fse="'+fa+'">'+t('schReset')+'</button>'+
-      (isFixed?'':'<button class="sch-fse-del" type="button" data-fse="'+fa+'" title="'+t('schDelFse')+'" aria-label="'+t('schDelFse')+'">🗑</button>')+'</div>'+
-    '<div class="sch-add"><input type="search" class="sch-search" data-fse="'+fa+'" placeholder="'+t('schAddHosp')+'" autocomplete="off"><div class="sch-results"></div></div>'+
-    '<div class="sch-list" data-fse="'+fa+'">'+(cards||('<div class="sch-empty">'+t('schEmpty')+'</div>'))+'</div>'+
-  '</div>';
+  return '<div class="pc-table-wrap"><table class="pc-table visit-table" aria-label="'+escAttr(t('visitScope'))+'"><thead><tr>'+head+
+    '</tr></thead><tbody>'+body+'</tbody></table></div>';
 }
-// 병원 추가 검색 결과 갱신 (해당 섹션만 — IME 조합 안정)
-function schSearch(inp){
-  var fse=inp.getAttribute('data-fse'); var box=inp.parentNode.querySelector('.sch-results');
-  var qn=normalize(inp.value); if(!box) return;
-  if(!qn){ box.innerHTML=''; return; }
-  var inQ={}; (pcQueues[fse]||[]).forEach(function(x){ inQ[x.h]=1; });
-  var hits=[];
-  for(var i=0;i<HOSPITALS.length && hits.length<8;i++){
-    var h=HOSPITALS[i]; if(!h.n||inQ[h.n]) continue;
-    if(normalize(h.n).indexOf(qn)>=0) hits.push(h);
+function pcRenderVisitTable(){
+  if(curTab!=='table') return;
+  var search=document.getElementById('visitSearch'), keyword=normalize(search.value);
+  var hospitals=(HOSPITALS||[]).filter(function(h){
+    return (pcVisitScope!=='due' || isDue(h)) && (!keyword || normalize(h.n).indexOf(keyword)>=0);
+  });
+  var rows=pcVisitRows(), visitsByHospital=new Map();
+  rows.forEach(function(it){
+    if(!visitsByHospital.has(it.h)) visitsByHospital.set(it.h,[]);
+    visitsByHospital.get(it.h).push(it);
+  });
+  var matches=document.getElementById('visitMatches');
+  matches.hidden=pcVisitScope!=='visits' || !keyword || !!pcVisitHospital;
+  if(!matches.hidden){
+    var hits=hospitals.slice().sort(function(a,b){
+      return Number(normalize(b.n)===keyword)-Number(normalize(a.n)===keyword);
+    }).slice(0,8);
+    matches.innerHTML=hits.length?hits.map(function(h){
+      return '<li><div><b>'+escapeHtml(h.n)+'</b><small>'+escapeHtml(h.rg||'')+'</small></div>'+pcVisitButton(h.n)+'</li>';
+    }).join(''):'<li>'+escapeHtml(t('empty'))+'</li>';
   }
-  box.innerHTML = hits.length
-    ? hits.map(function(h){ return '<button class="sch-res" type="button" data-fse="'+escAttr(fse)+'" data-h="'+escAttr(h.n)+'"><b>'+escapeHtml(h.n)+'</b><span>'+escapeHtml(h.rg||'')+(isNcare(h)?' · N-CARE '+escapeHtml(h.nc):'')+'</span></button>'; }).join('')
-    : '<div class="sch-nores">'+t('empty')+'</div>';
-}
-// 이벤트 위임 + 포인터 기반 드래그 (한 번만 바인딩)
-function pcSchedBind(){
-  if(pcSchedBound) return; pcSchedBound=true;
-  var box=document.getElementById('viewSched'); if(!box) return;
-  box.addEventListener('click', function(e){
-    var t2;
-    if((t2=e.target.closest('#schAddFseBtn'))){ var sel=document.getElementById('schFseSel'); var f=sel?sel.value:''; if(f){ pcSchedDraft[f]=1; renderSched(); } return; }
-    if((t2=e.target.closest('.sch-res'))){ pcQueueApply('q_add', t2.getAttribute('data-fse'), t2.getAttribute('data-h')); return; }
-    if((t2=e.target.closest('.sch-done'))){ var f2=t2.getAttribute('data-fse'), h2=t2.getAttribute('data-h'); pcQueueApply('q_done', f2, h2); var nx=pcqNextProg(f2); if(nx){ try{ if(typeof bazToast==='function') bazToast('✅ '+h2+' → '+t('schNext')+': '+nx); }catch(_){} } return; }
-    if((t2=e.target.closest('.sch-up, .sch-down'))){ if(t2.disabled) return; pcQueueApply('q_move', t2.getAttribute('data-fse'), t2.getAttribute('data-h'), t2.getAttribute('data-to')); return; }
-    if((t2=e.target.closest('.sch-del'))){ pcQueueApply('q_remove', t2.getAttribute('data-fse'), t2.getAttribute('data-h')); return; }
-    if((t2=e.target.closest('.sch-fse-del'))){ var fd=t2.getAttribute('data-fse'); if(!pcConfirmClear(fd)) return; pcQueueApply('q_clear', fd); delete pcSchedDraft[fd]; renderSched(); return; }
-    if((t2=e.target.closest('.sch-reset'))){ var fr=t2.getAttribute('data-fse'); if(!pcConfirmClear(fr)) return; pcQueueApply('q_clear', fr); delete pcSchedDraft[fr]; renderSched(); return; }
-    var nm=e.target.closest('.sch-cn');
-    if(nm){ var card=nm.closest('.sch-card'); var hn=card&&card.getAttribute('data-h'); if(hn) pcSchedOpenHosp(hn); return; }
+  var form=document.getElementById('visitForm'), assignee=document.getElementById('visitAssignee');
+  var date=document.getElementById('visitDate'), submit=document.getElementById('visitSubmit');
+  var today=pcTodayStr();
+  form.hidden=!pcVisitHospital;
+  if(!form.hidden){
+    document.getElementById('visitHospital').textContent=pcVisitHospital;
+    date.min=today;
+    if(!date.value || date.value<today) date.value=today;
+    var selected=assignee.value || pcWho();
+    var options=Array.from(new Set(pcSchedFseList().concat(['양승주','권오성'],Object.keys(pcQueues||{})).filter(Boolean)));
+    options.sort(function(a,b){ return a.localeCompare(b,LANG); });
+    var markup='<option value="">'+escapeHtml(t('visitPickAssignee'))+'</option>'+options.map(function(fse){
+      return '<option value="'+escAttr(fse)+'">'+escapeHtml(fse)+'</option>';
+    }).join('');
+    if(assignee.dataset.options!==markup){ assignee.innerHTML=markup; assignee.dataset.options=markup; assignee.value=selected; }
+    var existing=visitsByHospital.get(pcVisitHospital)||[];
+    var existingBox=document.getElementById('visitExisting');
+    existingBox.hidden=existing.length===0;
+    existingBox.innerHTML=existing.length?'<strong>'+escapeHtml(t('visitExisting'))+'</strong>'+pcVisitSummary(existing)+
+      pcVisitOverlap({d:date.value,fse:assignee.value},existing):'';
+    submit.disabled=pcScheduleVersion<2 || !!pcProgPending;
+  }
+  document.getElementById('visitSync').textContent=pcProgPending?t('visitSaving'):
+    pcScheduleVersion===null?t('visitConnecting'):pcScheduleVersion<2?t('visitUpdate'):pcVisitSaved?t('visitSaved'):'';
+  document.querySelectorAll('[data-visit-scope]').forEach(function(button){
+    var on=button.dataset.visitScope===pcVisitScope;
+    button.classList.toggle('on',on);
+    button.setAttribute('aria-pressed',String(on));
   });
-  box.addEventListener('input', function(e){ var s=e.target.closest('.sch-search'); if(s) schSearch(s); });
-  // 포인터 드래그로 순서 이동(마우스·터치 공용)
-  box.addEventListener('pointerdown', function(e){
-    var handle=e.target.closest('.sch-handle'); if(!handle) return;
-    var card=handle.closest('.sch-card'); var list=card&&card.parentNode; if(!card||!list) return;
+  var root=document.getElementById('visitRows');
+  if(pcVisitScope==='visits'){
+    root.innerHTML=pcVisitTableHTML(rows.filter(function(it){ return !keyword || normalize(it.h).indexOf(keyword)>=0; }),visitsByHospital);
+    return;
+  }
+  root.innerHTML=hospitals.length?pcTableHTML(hospitals,pcVisitLimit,visitsByHospital):'<p class="empty">'+escapeHtml(t('empty'))+'</p>';
+  if(hospitals.length>pcVisitLimit){
+    root.insertAdjacentHTML('beforeend','<button type="button" id="visitMore" class="load-more">'+escapeHtml(t('more'))+'</button>');
+  }
+}
+function pcBindVisitTable(){
+  var root=document.getElementById('viewTable'), search=document.getElementById('visitSearch');
+  document.getElementById('visitDate').value=pcTodayStr();
+  root.addEventListener('click',function(e){
+    var scope=e.target.closest('[data-visit-scope]');
+    if(scope){ pcVisitScope=scope.dataset.visitScope; pcVisitLimit=60; pcVisitSaved=''; pcRenderVisitTable(); return; }
+    var pick=e.target.closest('[data-visit-pick]');
+    if(pick){
+      pcVisitHospital=pick.dataset.visitPick; pcVisitSaved='';
+      pcRenderVisitTable();
+      document.getElementById('visitDate').focus();
+      return;
+    }
+    if(e.target.closest('#visitCancel')){
+      pcVisitHospital=''; pcRenderVisitTable(); search.focus(); return;
+    }
+    if(e.target.closest('#visitMore')){ pcVisitLimit+=60; pcRenderVisitTable(); return; }
+    var action=e.target.closest('[data-visit-op]');
+    if(action && !action.disabled){
+      var row=action.closest('tr');
+      var op=action.dataset.visitOp;
+      if(op==='q_remove' && !window.confirm(t('visitConfirm'))) return;
+      pcQueueApply(op,row.dataset.assignee,row.dataset.hospital,row.dataset.visitDay);
+      pcRenderVisitTable();
+      return;
+    }
+    var th=e.target.closest('th[data-sortkey]');
+    if(th){ pcSortBy(th.dataset.sortkey); return; }
+    var hospital=e.target.closest('[data-hname]');
+    if(hospital && !e.target.closest('button')) pcSelect(hospital.dataset.hname);
+  });
+  root.addEventListener('keydown',function(e){
+    var th=e.target.closest('th[data-sortkey]');
+    if(th && (e.key==='Enter' || e.key===' ')){ e.preventDefault(); pcSortBy(th.dataset.sortkey); }
+  });
+  search.addEventListener('input',function(){ pcVisitLimit=60; pcVisitHospital=''; pcVisitSaved=''; pcRenderVisitTable(); });
+  document.getElementById('visitDate').addEventListener('change',pcRenderVisitTable);
+  document.getElementById('visitAssignee').addEventListener('change',pcRenderVisitTable);
+  document.getElementById('visitForm').addEventListener('submit',async function(e){
     e.preventDefault();
-    var fse=card.getAttribute('data-fse'), h=card.getAttribute('data-h');
-    card.classList.add('dragging');
-    function onMove(ev){
-      var y=ev.clientY;
-      var others=[].slice.call(list.querySelectorAll('.sch-card:not(.dragging)'));
-      var after=null;
-      for(var i=0;i<others.length;i++){ var r=others[i].getBoundingClientRect(); if(y < r.top + r.height/2){ after=others[i]; break; } }
-      if(after) list.insertBefore(card, after); else list.appendChild(card);
+    if(!pcVisitHospital || pcProgPending || pcScheduleVersion<2) return;
+    var date=document.getElementById('visitDate');
+    var select=document.getElementById('visitAssignee');
+    var hospital=pcVisitHospital;
+    var write=pcQueueApply('q_plan',select.value,hospital,date.value);
+    pcRenderVisitTable();
+    if(await write){
+      pcVisitSaved=hospital; search.value=hospital;
+      pcVisitHospital='';
+      search.focus();
     }
-    function onUp(){
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-      card.classList.remove('dragging');
-      var all=[].slice.call(list.querySelectorAll('.sch-card'));
-      var idx=all.indexOf(card);
-      if(idx>=0) pcQueueApply('q_move', fse, h, idx); else renderSched();
-    }
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
+    pcRenderVisitTable();
   });
 }
-// 인원 일정 전체 삭제(초기화·인원 삭제)는 되돌릴 수 없고 다른 사용자 화면에도 즉시 반영되며,
-// 완료(✅) 버튼 바로 옆에 있어 오조작이 쉬우므로 한 번 확인을 받는다.
-function pcConfirmClear(fse){
-  var n=(pcQueues[fse]||[]).length;
-  if(!n) return true;
-  try{ return window.confirm(fse+' 일정 '+n+'곳을 모두 지웁니다. 계속할까요?'); }catch(e){ return true; }
-}
-function pcqNextProg(fse){ var q=pcQueues[fse]||[]; for(var i=0;i<q.length;i++){ if(q[i].s==='prog') return q[i].h; } return ''; }
-// 일정 카드의 병원명 클릭 → 병원 조회 탭으로 이동해 상세/지도 포커스
-function pcSchedOpenHosp(hosp){
-  try{
-    var tl=document.getElementById('tabList'); if(tl) tl.click();
-    setTimeout(function(){ try{ if(document.body.classList.contains('mode-window') && typeof pcSelect==='function') pcSelect(hosp); else if(typeof pcFocusHospOnMap==='function') pcFocusHospOnMap(hosp, null); }catch(e){} }, 80);
-  }catch(e){}
-}
-// 병원 조회 상단 알림: 현장 일정 미등록 / 진행중 없음
-var pcNoticeBound=false;
 function pcUpdateSchedNotice(){
   var el=document.getElementById('schedNotice'); if(!el) return;
-  if(!pcNoticeBound){ pcNoticeBound=true; el.addEventListener('click', function(){ var ts=document.getElementById('tabSched'); if(ts) ts.click(); }); }
-  var anyQueue=false; Object.keys(pcQueues||{}).forEach(function(f){ if((pcQueues[f]||[]).length) anyQueue=true; });
+  el.onclick=function(){ pcVisitScope=pcVisitRows().length?'visits':'due'; document.getElementById('tabTable').click(); };
+  var anyToday=pcVisitRows().some(function(it){ return it.d===pcTodayStr() || it.s==='prog'; });
   var anyProg=!!(pcInProgress && Object.keys(pcInProgress).length);
-  if(!anyQueue){ el.className='show none'; el.innerHTML='<span>'+escapeHtml(t('schNoticeNone'))+'</span><span class="go">'+escapeHtml(t('schGo'))+'</span>'; }
-  else if(!anyProg){ el.className='show idle'; el.innerHTML='<span>'+escapeHtml(t('schNoticeIdle'))+'</span><span class="go">'+escapeHtml(t('schGo'))+'</span>'; }
-  else { el.className=''; el.innerHTML=''; }
-  document.body.classList.toggle('pc-schednotice', el.classList.contains('show'));
+  var key=!anyToday?'schNoticeNone':!anyProg?'schNoticeIdle':'';
+  el.className=key?'show '+(!anyToday?'none':'idle'):'';
+  el.innerHTML=key?'<span>'+escapeHtml(t(key))+'</span><span class="go">'+escapeHtml(t('tabTable'))+' →</span>':'';
+  document.body.classList.toggle('pc-schednotice',!!key);
 }
+
 var pcSelName = null;
 var pcSort = { key:'st', dir:1 };
 var pcList = [];
@@ -3792,7 +3712,7 @@ function pcFsBtnSync(){
 }
 // 지도가 실제로 보이는 상태인가 — 표 뷰·접힘·비Window면 그리지 않는다(0크기 렌더 = 회색 고착 방지)
 function pcMapVisible(){
-  return pcListView!=='table'
+  return curTab==='list' && pcListView!=='table'
     && !document.body.classList.contains('pc-mapcol')
     && document.body.classList.contains('mode-window');
 }
@@ -4015,6 +3935,12 @@ function pcEnsureDOM(){
   // 뷰 토글(카드/표) — 표 뷰는 지도를 숨기므로 화면 전환으로 감싼다(중심·배율 보존)
   document.getElementById('pcViewToggle').addEventListener('click', function(e){
     var b=e.target.closest('button[data-view]'); if(!b) return;
+    if(b.dataset.view==='table'){
+      pcVisitScope='hospitals';
+      pcExitFullscreen();
+      document.getElementById('tabTable').click();
+      return;
+    }
     pcMapTransition(function(){
       pcListView=b.dataset.view;
       try{ localStorage.setItem('baz_pc_listview', pcListView); }catch(_){}
@@ -4082,7 +4008,7 @@ function pcCardsHTML(list){
   }).join('') +'</div>';
 }
 
-function pcTableHTML(list, limit){
+function pcTableHTML(list, limit, visitsByHospital){
   var cols=[
     {k:'n',  label:t('colName'),   sv:function(h){return normalize(h.n);},        cell:function(h){return (pcIsProg(h.n)?'<span class="pc-progchip tbl on" data-prog-hn="'+escAttr(h.n)+'" title="'+escAttr(t('schProg'))+'">🔵</span>':'<span class="pc-progchip tbl" data-prog-hn="'+escAttr(h.n)+'" title="'+escAttr(t('schProg'))+'">○</span>')+'<b>'+escapeHtml(h.n)+'</b>';}},
     {k:'rg', label:t('colRegion'),     sv:function(h){return h.rg||'';},              cell:function(h){return escapeHtml(h.rg||'-');}},
@@ -4094,6 +4020,14 @@ function pcTableHTML(list, limit){
     {k:'hp', label:'HP',       sv:function(h){return (h.hpv||'').trim()||getLastHpVer(h.n)||'';}, cell:function(h){var x=(h.hpv||'').trim()||getLastHpVer(h.n);return x?escapeHtml(x):'-';}},
     {k:'ui', label:'UI',       sv:function(h){return (h.uiv||'').trim()||getLastUiVer(h.n)||'';}, cell:function(h){var x=(h.uiv||'').trim()||getLastUiVer(h.n);return x?escapeHtml(x):'-';}}
   ];
+  if(visitsByHospital){
+    cols.splice(1,0,{label:t('visitAdd'),cell:function(h){ return pcVisitButton(h.n); }});
+    cols.splice(2,0,{label:t('visitScope'),cell:function(h){
+      var visits=visitsByHospital.get(h.n)||[];
+      var overlapping=visits.find(function(it){ return visits.some(function(other){ return other.d===it.d && other.fse!==it.fse; }); });
+      return pcVisitSummary(visits)+(visits.length?pcVisitOverlap(overlapping||visits[0],visits):'');
+    }});
+  }
   var col=null; for(var i=0;i<cols.length;i++){ if(cols[i].k===pcSort.key){col=cols[i];break;} }
   if(!col) col=cols[0];
   var sorted=list.slice().sort(function(a,b){
@@ -4103,6 +4037,7 @@ function pcTableHTML(list, limit){
   /* 정렬 헤더: 키보드 접근(tabindex+role=button) + 현재 정렬 방향을 aria-sort 로도 알린다.
      예전에는 cursor:pointer 인 th 뿐이라 마우스 없이는 정렬할 수 없었다. */
   var head='<tr>'+cols.map(function(c){
+    if(!c.k) return '<th scope="col">'+escapeHtml(c.label)+'</th>';
     var on=(c.k===pcSort.key);
     var ar = on ? '<span class="ar" aria-hidden="true">'+(pcSort.dir>0?'▲':'▼')+'</span>' : '<span class="ar" aria-hidden="true">↕</span>';
     return '<th data-sortkey="'+escAttr(c.k)+'" scope="col" tabindex="0" role="button"'+
@@ -4121,9 +4056,10 @@ function pcTableHTML(list, limit){
 function pcSortBy(k){
   if(!k) return;
   if(pcSort.key===k) pcSort.dir*=-1; else { pcSort.key=k; pcSort.dir=1; }
-  pcRenderLeft(pcList); pcHighlight();
+  if(curTab==='table') pcRenderVisitTable();
+  else { pcRenderLeft(pcList); pcHighlight(); }
   // 포커스가 재렌더로 날아가므로 같은 헤더에 되돌려 준다(키보드 연속 조작)
-  var th=document.querySelector('#pcLeft th[data-sortkey="'+k.replace(/"/g,'')+'"]');
+  var th=document.querySelector((curTab==='table'?'#visitRows':'#pcLeft')+' th[data-sortkey="'+k.replace(/"/g,'')+'"]');
   if(th && th.focus) try{ th.focus(); }catch(e){}
 }
 
@@ -5069,17 +5005,19 @@ function pcApplyPaneI18n(){
    공용 PC 는 탭을 하루 종일 열어 둔다. 예전에는 TODAY 가 로드 시각에 고정돼
    자정을 넘겨도 점검 경과일·상태 배지·'오늘 완료'가 어제 값에 머물렀다.
    Asia/Seoul 날짜가 바뀌면 캐시를 버리고 화면을 다시 그린다
-   (현장 일정 일일 초기화는 기존 pcDailyResetCheck 가 그대로 담당). */
+   (완료 일정의 표시 종료는 pcDailyResetCheck 에서 처리한다). */
 BazDate.onDayChange(function(day){
   console.log('[날짜] Asia/Seoul 날짜 전환 →', day);
   try{ pcDailyResetCheck(); }catch(e){}
   try{ bazClearVerMemo(); }catch(e){}
   try{ render(); }catch(e){}
+  try{ if(curTab==='table') pcRenderVisitTable(); }catch(e){}
   try{ if(curTab==='dash') renderDash(); }catch(e){}
   try{ if(curTab==='recent') renderRecent(); }catch(e){}
   try{ pcRenderRecentCard(); pcRenderRouteCard(); }catch(e){}
 });
 BazDate.startWatch(30000);
+pcBindVisitTable();
 
 // ===== 헤더 높이 → 필터 sticky 오프셋(--hdr-h) =====
 function pcSetHdrH(){ var h=document.querySelector('header'); if(h) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight+'px'); }
