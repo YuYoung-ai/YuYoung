@@ -142,6 +142,9 @@
   var pushState=null,pushRead=0,appConnectTask=null;var lastStatusRender='',statusTask=null,statusEpoch=0,statusFailures=0,lastPoll=0;var pendingKey='curejet-as-status-pending:'+requestId,pending=read(pendingKey),surveyComplete=false,surveyIntent='open';
   var retry=document.createElement('button');retry.id='retry-status';retry.textContent='같은 기록으로 다시 확인';retry.hidden=!pending;$('message').after(retry);retry.onclick=function(){if(pending)mutate(pending.action,{});};
   var changeForm=$('change-form'),changeSubmit=changeForm.querySelector('button[type="submit"]')||changeForm.querySelector('button');
+  var changeKind=$('change-kind'),changePreferences=$('change-preferences');
+  function showChangePreferences(){if(changePreferences)changePreferences.hidden=changeKind.value!=='reschedule';}
+  changeKind.addEventListener('change',showChangePreferences);
   $('change-state').setAttribute('role','status');
   function showChangeState(request){
    var state=$('change-state');
@@ -149,6 +152,12 @@
    if(request){
     var label=request.kind==='cancel'?'취소 요청':'일정 변경 요청';
     state.textContent=label+(request.state==='pending'?'이 접수되었습니다. CS 담당자 확인을 기다려 주세요.':' 처리 완료');
+    var submitted=request.preferredStartAts||[request.preferredAt].filter(Boolean);
+    if(request.kind==='reschedule'&&request.state==='pending'&&submitted.length){
+     var times=document.createElement('ol');
+     submitted.forEach(function(at){var item=document.createElement('li');item.textContent=at.replace('T',' ');times.append(item);});
+     state.append(times);
+    }
    }
    $('change-section').querySelector('summary').textContent=request?.state==='pending'?
     (request.kind==='cancel'?'취소 요청':'일정 변경 요청')+' · CS 확인 대기':'일정 변경 · 취소 요청';
@@ -169,8 +178,9 @@
     if(action==='change'){
      message('');
      $('change-section').open=true;
-     showChangeState({kind:submitted.payload.kind,state:'pending'});
+     showChangeState({kind:submitted.payload.kind,state:'pending',preferredStartAts:submitted.payload.preferredStartAts});
      changeForm.reset();
+     showChangePreferences();
     }else message('저장했습니다.');
     if(statusTask)await statusTask;
     await load();
@@ -194,7 +204,14 @@
   $('survey-later').onclick=deferSurvey;
   $('survey-dialog').addEventListener('cancel',function(){save('curejet-as-survey-prompt:'+requestId,'later');});
   $('survey-participate').onclick=async function(){this.disabled=true;$('survey-error').hidden=true;try{await $('open-survey').onclick.call(this);var error=$('message');if(!error.hidden&&error.classList.contains('error')){$('survey-error').textContent=error.textContent;$('survey-error').hidden=false;}}finally{this.disabled=false;}};
-  $('change-form').onsubmit=function(event){event.preventDefault();return mutate('change',{kind:$('change-kind').value,preferredAt:$('preferred-at').value,note:$('change-note').value});};
+  changeForm.onsubmit=function(event){
+   event.preventDefault();
+   var kind=changeKind.value,preferredStartAts=kind==='reschedule'?Array.from(
+    changePreferences?.querySelectorAll('input')||[$('preferred-at')],function(input){return input.value;}
+   ).filter(Boolean):[];
+   if(new Set(preferredStartAts).size!==preferredStartAts.length){message('서로 다른 희망 일정을 입력해 주세요.',true);return;}
+   return mutate('change',{kind:kind,preferredAt:preferredStartAts[0]||'',preferredStartAts:preferredStartAts,note:$('change-note').value});
+  };
   async function refreshPush(push){
    if(!push)return;var generation=++pushRead,state=runtime.local?{supported:true,permission:window.Notification?.permission||'default',connected:!!push.connected,code:push.connected?'connected':'default',help:''}:await QrCustomerPush.inspect(push);if(generation!==pushRead)return;pushState=state;
    $('push-state').textContent=({connected:'켜짐',denied:'Chrome 알림 차단',default:'허용 전',reconnect:'다시 연결 필요',check_failed:'점검 필요',unsupported:'지원 확인 필요',app_required:'앱에서만 가능'})[state.code]||'꺼짐';$('push-state').dataset.state=state.code;

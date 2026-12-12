@@ -90,7 +90,7 @@ async function run(){
         return json({success:false,retrySameOperation:true,error:'응답 확인 필요'});
       }
       if(p.action==='change'){
-        customerChange={kind:p.kind,state:'pending',note:p.note};
+        customerChange={kind:p.kind,state:'pending',note:p.note,preferredAt:p.preferredAt,preferredStartAts:p.preferredStartAts};
         return json({success:true});
       }
       if(p.action==='status')return json({success:true,request:{id:'fixture-qr-01',requestNumber:'AS-2030-001',
@@ -279,7 +279,18 @@ async function run(){
     await phone.locator('#request-state').filter({hasText:'접수 확인 중'}).waitFor();
     assert.doesNotMatch(await phone.locator('#status-facts').innerText(),/확정 방문|10:00/);
     await phone.locator('#change-section summary').click();
+    const proposals=phone.locator('#change-preferences input');
+    const third=day+'T16:00';
+    for(const [index, at] of [preference,alternate,third].entries())await proposals.nth(index).fill(at);
+    await phone.getByRole('button',{name:'요청하기'}).click();
+    await phone.locator('#change-state li').last().waitFor();
+    assert.deepEqual(customerChange.preferredStartAts,[preference,alternate,third]);
+    assert.equal(await phone.locator('#change-state li').count(),3);
+    customerChange=null;
+    await phone.reload();
+    await phone.locator('#change-section summary').click();
     await phone.locator('#change-kind').selectOption('cancel');
+    assert.equal(await phone.locator('#change-preferences').isVisible(),false);
     await phone.locator('#change-note').fill('테스트 취소 사유');
     await phone.getByRole('button',{name:'요청하기'}).click();
     await phone.locator('#change-state').filter({hasText:'취소 요청이 접수되었습니다'}).waitFor();

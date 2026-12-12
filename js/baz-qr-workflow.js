@@ -1,7 +1,8 @@
 (function(root){
  'use strict';if(!root.BazQrRuntime)return;
  var api=root.BazWorkAPI,$=function(id){return document.getElementById(id);},data=null,selected=null,displayedRevision=0,busy=false,pending=null,dirty=false,photoUrls=[],photoGeneration=0,photoControllers=[],photoFocus=null,renderedCase='',limit=20,photoIndex=0,zoom=1,loadTask=null,loadAgain=false,forceNext=false,readEpoch=0,pollFailures=0,lastPoll=0,loadedView='',listSignature='';
- var viewKey='qr-work-view:'+root.BazAuth.name(),view={query:'',filter:'active',sort:'priority',period:'all'};try{Object.assign(view,JSON.parse(sessionStorage.getItem(viewKey)||'{}'));}catch{}
+ var viewKey='qr-work-view:'+root.BazAuth.name(),view={query:'',filter:'active',sort:'priority',period:'all',dateType:'created'};try{Object.assign(view,JSON.parse(sessionStorage.getItem(viewKey)||'{}'));}catch{}
+ var scheduleController,retainedCase=null;
  var storageKey='qr-workflow-pending:'+root.BazAuth.name();try{pending=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{}
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function message(text){$('qr-workflow-message').textContent=text;}
@@ -16,6 +17,16 @@
  var panel=document.createElement('section');panel.id='qr-workflow-panel';panel.className='reservation-panel';panel.hidden=true;
  panel.innerHTML='<div class="reservation-heading"><div><h1>고객 AS 접수 관리</h1><p id="qr-metrics"></p></div><button id="qr-refresh" type="button">목록 새로고침</button></div><p id="qr-workflow-message" role="status" aria-live="polite"></p><button id="qr-retry" hidden>같은 기록으로 재시도</button><div id="qr-view-tools" class="qr-view-tools"><input id="qr-search" type="search" aria-label="병원·연락처·증상 검색" placeholder="병원, 연락처, 증상 검색"><select id="qr-sort" aria-label="접수 정렬"><option value="priority">처리 우선순위</option><option value="visit">방문 시간순</option><option value="new">최근 접수순</option></select><select id="qr-period" aria-label="방문 조회 기간"><option value="all">전체 기간</option><option value="today">오늘</option><option value="week">향후 7일</option><option value="month">최근·향후 30일</option></select></div><div id="qr-filters" class="qr-filters"></div><p id="qr-found" role="status"></p><div class="qr-case-layout"><div><h2>접수 목록</h2><ul id="qr-cases"></ul></div><div><button id="qr-list-back" type="button">‹ 접수 목록</button><div id="qr-case-detail"></div></div></div><details class="qr-system-tools"><summary>연동 관리</summary><div class="actions"><button id="qr-pump" type="button">대기 중인 연동 작업 처리</button><button id="qr-reconcile" type="button">연동 누락 복구</button><button id="qr-results" type="button">설문 점수·의견</button><span id="qr-admin-tools" hidden><button id="qr-toggle-ingress" type="button"></button></span></div><ul id="qr-jobs"></ul><details><summary>알림 처리 기록</summary><ul id="qr-push-log"></ul></details><div id="qr-survey-results" hidden></div></details>';
  document.querySelector('main').append(panel);
+ var listPane=panel.querySelector('.qr-case-layout>div:first-child');
+ listPane.querySelector('h2').after($('qr-found'));
+ listPane.querySelector('ul').insertAdjacentHTML('beforebegin','<div class="qr-case-columns" aria-hidden="true"><span>다음 업무</span><span>병원 · 접수번호</span><span>증상</span><span>방문 일정</span><span>엔지니어</span></div>');
+ $('qr-view-tools').before($('qr-filters'));
+ $('qr-search').placeholder='병원명 · 접수번호 · 장비 S/N · 연락처';
+ $('qr-search').setAttribute('aria-label',$('qr-search').placeholder);
+ $('qr-period').before(Object.assign(document.createElement('select'),{id:'qr-date-type',innerHTML:'<option value="created">접수일</option><option value="visit">방문일</option>'}));
+ $('qr-date-type').setAttribute('aria-label','조회 날짜 기준');
+ $('qr-date-type').value=view.dateType;
+ $('qr-date-type').onchange=function(){view.dateType=this.value;limit=20;rememberView();load(true,true);};
  var lightbox=document.createElement('dialog');lightbox.id='qr-photo-viewer';lightbox.className='qr-photo-viewer';lightbox.setAttribute('aria-label','접수 사진 확대');
  lightbox.innerHTML='<div class="qr-photo-heading"><button type="button" id="qr-photo-close" aria-label="확대 사진 닫기">닫기 ×</button></div><div class="qr-photo-viewport" tabindex="0" role="region" aria-label="사진 스크롤 영역"><div class="qr-photo-canvas"><img id="qr-photo-large" alt="확대된 접수 사진"></div></div>';
  document.body.append(lightbox);
@@ -33,6 +44,7 @@
  function openCase(r){return !['완료','취소'].includes(r.status);}
  function matches(c,f){
   var r=c.request;
+  if(f==='unchecked')return r.status==='접수';
   if(f==='awaiting')return openCase(r)&&!confirmed(r);
   if(f==='confirmed-unassigned')return openCase(r)&&confirmed(r)&&!r.engineer;
   return f==='all'||f==='active'&&openCase(r)||f==='unassigned'&&!r.engineer&&openCase(r)||f==='today'&&confirmed(r)&&r.visitAt.slice(0,10)===today()||f==='completed'&&r.status==='완료'||f==='changes'&&c.changeRequest?.state==='pending';
@@ -59,17 +71,19 @@
   if(minutes<1440)return Math.floor(minutes/60)+'시간 전 접수';
   return Math.floor(minutes/1440)+'일 전 접수';
  }
- function list(){if(!data)return;var q=view.query.trim().toLocaleLowerCase(),items=data.items.filter(function(c){var r=c.request,delta=(Date.parse(r.visitAt.slice(0,10))-Date.parse(today()))/86400000;return matches(c,view.filter)&&(!q||[r.hospitalName,r.symptom,r.engineer,c.contact.phone,c.contact.name].join(' ').toLocaleLowerCase().includes(q))&&(view.period==='all'||view.period==='today'&&delta===0||view.period==='week'&&delta>=0&&delta<7||view.period==='month'&&Math.abs(delta)<=30);});
+ function list(){if(!data)return;var q=view.query.trim().toLocaleLowerCase(),items=data.items.filter(function(c){var r=c.request,date=view.dateType==='created'?(r.registeredAt||r.createdAt):confirmed(r)?r.visitAt:'',delta=(Date.parse((date||'').slice(0,10))-Date.parse(today()))/86400000;return matches(c,view.filter)&&(!q||[r.hospitalName,r.requestNumber,r.sn,r.symptom,r.engineer,c.contact?.phone,c.contact?.name].join(' ').toLocaleLowerCase().includes(q))&&(view.period==='all'||view.period==='today'&&delta===0||view.period==='week'&&delta>=0&&delta<7||view.period==='month'&&Math.abs(delta)<=30);});
   var signature=JSON.stringify([view,selected,limit,data.admin,data.total,data.nextOffset,data.counts,items.map(function(c){return [c.request,c.canSchedule,c.changeRequest?.state,ageLabel(c.request)];})]);
   if(signature===listSignature)return;
   listSignature=signature;
 
   items.sort(function(a,b){var x=a.request,y=b.request;if(view.sort==='priority'){var ax=a.changeRequest?.state==='pending'?0:!confirmed(x)?1:!x.engineer?2:3,bx=b.changeRequest?.state==='pending'?0:!confirmed(y)?1:!y.engineer?2:3;if(ax!==bx)return ax-bx;}return view.sort==='new'?y.createdAt.localeCompare(x.createdAt):x.visitAt.localeCompare(y.visitAt);});
-  $('qr-filters').innerHTML=[['active','진행 중'],['awaiting','일정 미확정'],['confirmed-unassigned','확정·미배정'],['today','오늘 방문'],['changes','변경 요청 대기'],['completed','완료'],['all','전체']].map(function(f){return '<button type="button" data-filter="'+f[0]+'" aria-pressed="'+(view.filter===f[0])+'">'+f[1]+' <strong>'+((data.counts?.[f[0]]??data.items.filter(function(c){return matches(c,f[0]);}).length))+'</strong></button>';}).join('');$('qr-filters').querySelectorAll('button').forEach(function(b){b.onclick=function(){view.filter=b.dataset.filter;limit=20;rememberView();load(true,true);};});
+  $('qr-filters').innerHTML=[['unchecked','미확인'],['awaiting','일정 미확정'],['unassigned','미배정'],['changes','변경 요청'],['today','오늘 방문'],['active','진행 중'],['confirmed-unassigned','확정·미배정'],['completed','완료'],['all','전체']].map(function(f){return '<button type="button" data-filter="'+f[0]+'" aria-pressed="'+(view.filter===f[0])+'"><span>'+f[1]+'</span><strong>'+((data.counts?.[f[0]]??data.items.filter(function(c){return matches(c,f[0]);}).length))+'</strong></button>';}).join('');$('qr-filters').querySelectorAll('button').forEach(function(b){b.onclick=function(){view.filter=b.dataset.filter;limit=20;rememberView();load(true,true);};});
   $('qr-found').textContent=((data.total??items.length)+'건')+(items.length>limit?' · '+limit+'건 표시':'');
   $('qr-cases').innerHTML=items.slice(0,limit).map(function(c){
    var r=c.request,canConfirm=(data.admin||c.canSchedule===true)&&openCase(r)&&!confirmed(r)&&c.changeRequest?.state!=='pending';
-   return '<li class="'+[r.id===selected?'selected':'',canConfirm?'qr-case-with-confirm':''].filter(Boolean).join(' ')+'"><button type="button" data-qr-select="'+esc(r.id)+'"><span class="qr-list-heading"><strong>'+esc(r.hospitalName)+'</strong><b class="qr-state" data-state="'+esc(r.status)+'">'+esc(r.status)+'</b></span><span class="qr-list-date">'+'접수 · '+esc(root.BazDesign?root.BazDesign.date(r.registeredAt,true):(r.registeredAt||'접수 일시 미상').replace('T',' '))+'</span><span class="qr-list-date">'+esc(confirmed(r)?'확정 방문 · '+dateLabel(r.visitAt):'방문 시간 확인 중')+'</span><span class="qr-symptom">'+esc(r.symptom)+'</span><span class="qr-list-engineer">'+esc([r.engineer||'미배정',ageLabel(r),canConfirm?'':nextWork(c)].filter(Boolean).join(' · '))+'</span></button>'+
+   var change=c.changeRequest?.state==='pending'?c.changeRequest:null;
+   var wishes=(change?.preferredStartAts??[change?.preferredAt].filter(Boolean)).length;
+   return '<li class="'+[r.id===selected?'selected':'',canConfirm?'qr-case-with-confirm':''].filter(Boolean).join(' ')+'"><button type="button" data-qr-select="'+esc(r.id)+'" aria-pressed="'+(r.id===selected)+'"><b class="qr-state'+(change?' qr-pending-state':'')+'" data-state="'+esc(r.status)+'">'+esc(change?(change.kind==='cancel'?'취소 요청':'시간 변경'):nextWork(c)||r.status)+'</b><span class="qr-list-heading"><strong>'+esc(r.hospitalName)+'</strong><small>'+esc(r.requestNumber||r.id.slice(-8))+'</small></span><span class="qr-symptom">'+esc(r.symptom)+'</span><span class="qr-list-date">'+esc(confirmed(r)?'확정 '+dateLabel(r.visitAt):'일정 미확정')+(wishes?'<small>희망 '+wishes+'안</small>':'')+'</span><span class="qr-list-engineer">'+esc(r.engineer||'미배정')+'</span></button>'+
     (canConfirm?'<button type="button" class="qr-list-confirm" data-ui-icon="calendar" data-qr-confirm="'+esc(r.id)+'" aria-label="'+esc(r.hospitalName)+' 방문 확정">방문 확정</button>':'')+'</li>';
   }).join('')||'<li class="qr-empty">불러온 접수 중 조건에 맞는 건이 없습니다.</li>';
   if(data.nextOffset!==null&&data.nextOffset!==undefined&&items.length<=limit){
@@ -99,19 +113,19 @@
   var id=target.dataset.qrConfirm||target.dataset.qrSelect,shortcut=!!target.dataset.qrConfirm;
   if(selected!==id||!dirty){
    if(dirty&&!confirm('저장하지 않은 변경을 비울까요?'))return;
-   selected=id;sessionStorage.setItem(viewKey+':selected',id);dirty=false;list();
+   selected=id;retainedCase=null;sessionStorage.setItem(viewKey+':selected',id);dirty=false;list();
    try{await ensureDetail();if(busy||selected!==id)return;render();}catch(error){message(error.message);return;}
   }
   panel.dataset.listScroll=String(scrollY);
   panel.classList.add('is-detail');
-  if(shortcut&&$('qr-visit-date')&&!$('qr-visit-date').readOnly){
+  if(shortcut&&$('qr-workflow-heading')){
    $('qr-workflow-heading').focus({preventScroll:true});
    $('qr-workflow-heading').scrollIntoView({block:'start'});
   }else if(matchMedia('(max-width:760px)').matches)$('qr-case-detail').scrollIntoView({block:'start'});
  };
  $('qr-search').value=view.query;$('qr-sort').value=view.sort;$('qr-period').value=view.period;
  var searchTimer,composing=false;function searchChanged(){clearTimeout(searchTimer);if(composing)return;searchTimer=setTimeout(function(){view.query=$('qr-search').value;limit=20;rememberView();load(true,true);},150);}$('qr-search').oncompositionstart=function(){composing=true;};$('qr-search').oncompositionend=function(){composing=false;searchChanged();};$('qr-search').oninput=searchChanged;['sort','period'].forEach(function(k){$('qr-'+k).onchange=function(){view[k]=this.value;limit=20;rememberView();load(true,true);};});
- $('qr-list-back').onclick=function(){panel.classList.remove('is-detail');scrollTo({top:Number(panel.dataset.listScroll||0),behavior:'instant'});$('qr-cases [data-qr-select="'+selected+'"]')?.focus({preventScroll:true});};
+ $('qr-list-back').onclick=function(){panel.classList.remove('is-detail');scrollTo({top:Number(panel.dataset.listScroll||0),behavior:'instant'});document.querySelector('#qr-cases [data-qr-select="'+CSS.escape(selected||'')+'"]')?.focus({preventScroll:true});};
  var detailTasks=new Map();async function ensureDetail(){var id=selected,c=current();if(!c||c.detailLoaded!==false)return;var key=id+':'+c.request.revision,epoch=readEpoch;if(!detailTasks.has(key))detailTasks.set(key,api.get('qr_case',{requestId:id}).finally(function(){detailTasks.delete(key);}));var response=await detailTasks.get(key);if(!response.success)throw Error(response.error);if(epoch!==readEpoch||selected!==id)return;var index=data.items.findIndex(function(c){return c.request.id===id;});if(index>=0&&response.item.request.revision>=data.items[index].request.revision)data.items[index]=response.item;}
  async function summaries(offset){for(var attempt=0;attempt<3;attempt++){try{return await fetchSummaries(offset);}catch(e){if(e.code!=='LIST_CHANGED'||offset)throw e;}}throw Error('접수가 계속 변경되고 있습니다. 잠시 후 새로고침하세요.');}
  async function fetchSummaries(offset){
@@ -119,7 +133,7 @@
   if(!response.success)throw Object.assign(Error(response.error),{code:response.code});
   return response;
  }
- function current(){return data?.items.find(function(c){return c.request.id===selected;});}
+ function current(){return data?.items.find(function(c){return c.request.id===selected;})||(retainedCase?.request.id===selected?retainedCase:null);}
  function load(force,refresh){if(busy)return Promise.resolve();if(loadTask){if(force===true||refresh===true)loadAgain=true;if(force===true)forceNext=true;return loadTask;}panel.setAttribute('aria-busy','true');
   loadTask=(async function(){do{var requestedView=JSON.stringify(view),renderForce=force===true||forceNext;loadAgain=false;forceNext=false;force=false;var epoch=readEpoch;try{var response=await summaries();if(requestedView!==JSON.stringify(view)){loadAgain=true;continue;}if(busy||epoch!==readEpoch)continue;
   if(data){
@@ -187,7 +201,10 @@
   }
   photoCache.set(key,blob);photoCacheBytes+=blob.size;
  }
- function render(){renderedCase=JSON.stringify(current());releasePhotos();var c=current();if(!c){$('qr-case-detail').innerHTML='<p class="qr-empty">접수를 선택하세요.</p>';return;}var r=c.request,canSchedule=data.admin||c.canSchedule===true;displayedRevision=r.revision;
+ function render(){renderedCase=JSON.stringify(current());releasePhotos();scheduleController?.abort();scheduleController=new AbortController();var c=current();if(!c){$('qr-case-detail').innerHTML='<p class="qr-empty">접수를 선택하세요.</p>';return;}var r=c.request,canSchedule=data.admin||c.canSchedule===true;displayedRevision=r.revision;
+  var change=c.changeRequest?.state==='pending'?c.changeRequest:null;
+  var managed=!!root.BazQrSchedule&&root.BazQrRuntime.scheduleVersion===1&&openCase(r)&&canSchedule&&(change?change.kind==='reschedule'&&data.admin:!confirmed(r));
+  if(managed||change?.kind==='reschedule'&&!data.admin)canSchedule=false;
   var savedVisit=confirmed(r)?r.visitAt:'',savedDate=savedVisit.slice(0,10),savedTime=savedVisit.slice(11,16).replace(':',''),readOnly=openCase(r)?'':' readonly';
   $('qr-case-detail').innerHTML='<div class="qr-case-heading"><h2>'+esc(r.hospitalName)+'</h2><span class="qr-case-number">'+esc(r.requestNumber||r.id.slice(-8))+'</span></div><dl class="qr-case-facts"><dt>담당자</dt><dd>'+esc(c.contact.name||'미입력')+'</dd><dt>연락처</dt><dd>'+'<a href="tel:'+esc(c.contact.phone)+'">'+esc(c.contact.phone)+'</a></dd><dt>이메일</dt><dd>'+esc(c.contact.email||'미입력')+'</dd><dt>엔지니어</dt><dd>'+esc(r.engineer||'미배정')+'</dd></dl><h3>접수 내용</h3><p>'+esc(r.symptom)+'</p><h3>첨부 사진</h3><div id="qr-photo-list" class="photo-strip"></div>'+
    '<section class="qr-workflow-controls" aria-labelledby="qr-workflow-heading"><h3 id="qr-workflow-heading" tabindex="-1">방문 일정 확정 · 담당 배정</h3>'+
@@ -197,11 +214,37 @@
     (canSchedule?'<div class="field"><label for="qr-visit-date">방문 일시</label><div class="qr-visit-fields"><input id="qr-visit-date" type="date"'+readOnly+' value="'+esc(savedDate)+'"><input id="qr-visit-time" type="text" inputmode="numeric" maxlength="4" aria-label="방문 시간, 24시간제 네 자리" placeholder="1000"'+readOnly+' value="'+esc(savedTime)+'"></div></div><label class="field">배정 엔지니어<select id="qr-assigned-engineer"><option value="">미배정</option>'+data.engineers.map(function(n){return '<option value="'+esc(n)+'" '+(n===r.engineer?'selected ':'')+(!data.admin&&n!==data.ownEngineer?'disabled':'')+'>'+esc(n)+'</option>';}).join('')+'</select></label>':'')+
     '<label class="field">처리 상태<select id="qr-status">'+['접수','방문예정','처리중','결과확인','완료','보류','취소'].map(function(s){return '<option '+(s===r.status?'selected':'')+'>'+s+'</option>';}).join('')+'</select></label></div>'+
     '<div class="qr-workflow-footer"><p id="qr-save-feedback" role="status"></p><button id="qr-save-all" type="submit" class="primary" data-ui-icon="'+(canSchedule?'check':'save')+'">'+(canSchedule?'방문 확정':'상태 저장')+'</button></div></form>')+'</section>';
-  var heading=$('qr-case-detail').querySelector('.qr-case-heading'),status=document.createElement('span');status.className='qr-state';status.dataset.state=r.status;status.textContent=r.status;heading.append(status);var appointment=document.createElement('p');appointment.className='qr-appointment';appointment.dataset.uiIcon='calendar';appointment.textContent=(confirmed(r)?'확정 방문 · '+dateLabel(r.visitAt):'접수 확인 중');heading.after(appointment);
+  var heading=$('qr-case-detail').querySelector('.qr-case-heading'),status=document.createElement('span');status.className='qr-state'+(change?' qr-pending-state':'');status.dataset.state=r.status;status.textContent=change?.kind==='reschedule'?'일정 변경 요청':r.status;heading.append(status);
+  var appointment=document.createElement('p');appointment.className='qr-appointment';appointment.dataset.uiIcon='calendar';appointment.textContent=(confirmed(r)?'확정 방문 · '+dateLabel(r.visitAt):'접수 확인 중');appointment.hidden=managed;heading.after(appointment);
+  if(r.sn){var facts=$('qr-case-detail').querySelector('.qr-case-facts'),label=document.createElement('dt'),value=document.createElement('dd');label.textContent='장비 S/N';value.textContent=r.sn;facts.prepend(label,value);}
   var tools=document.createElement('div');tools.className='qr-detail-actions';tools.innerHTML='<button id="qr-service-open" type="button">서비스 현황에서 열기</button><button id="qr-latest" type="button">최신 내용 확인</button><span id="qr-dirty" role="status"></span>';appointment.after(tools);
   $('qr-service-open').onclick=function(){root.BazWorkTabs.show('service');root.dispatchEvent(new CustomEvent('baz-open-notification',{detail:{requestId:r.id}}));};$('qr-latest').title='선택한 접수 내용을 새로 확인합니다.';$('qr-latest').onclick=function(){if(dirty&&!confirm('저장하지 않은 변경을 비우고 최신 내용을 볼까요?'))return;dirty=false;load(true);};
-  if(!canSchedule){var preferences=document.createElement('section');preferences.id='qr-preferences';preferences.innerHTML='<h3>방문 희망 순위</h3><ol>'+(r.qrIntake?.preferredStartAts||[r.qrIntake?.requestedVisitAt||r.visitAt]).map(function(at,index){return '<li>'+(index+1)+'순위 · '+esc(root.BazDesign?root.BazDesign.date(at,true):at.replace('T',' '))+'</li>';}).join('')+'</ol>';tools.after(preferences);}
-  if(c.changeRequest?.state==='pending'){
+  if(!canSchedule&&!managed){
+   var displayedPreferences=change?.kind==='reschedule'?(change.preferredStartAts??[change.preferredAt]):(r.qrIntake?.preferredStartAts??[r.qrIntake?.requestedVisitAt||r.visitAt]);
+   var preferences=document.createElement('section');
+   preferences.id='qr-preferences';
+   preferences.innerHTML='<h3>방문 희망 순위</h3><ol>'+displayedPreferences.filter(Boolean).map(function(at,index){return '<li>'+(index+1)+'순위 · '+esc(dateLabel(at))+'</li>';}).join('')+'</ol>';
+   tools.after(preferences);
+  }
+  if(managed){
+   var controls=$('qr-case-detail').querySelector('.qr-workflow-controls'),oldForm=$('qr-workflow-form');
+   var photoList=$('qr-photo-list'),photoDisclosure=document.createElement('details');
+   photoDisclosure.className='qr-intake-attachments';
+   photoDisclosure.innerHTML='<summary>첨부 사진 '+c.photos.length+'장</summary>';
+   photoList.previousElementSibling.replaceWith(photoDisclosure);
+   photoDisclosure.append(photoList);
+   var manualStatus=document.createElement('details');manualStatus.className='qr-legacy-status';
+   if(oldForm){manualStatus.innerHTML='<summary>처리 상태 관리</summary>';manualStatus.append(oldForm);controls.after(manualStatus);}
+   controls.querySelector('#qr-workflow-heading').textContent='방문 일정 조정';
+   if(change?.note){
+    var memo=document.createElement('p');memo.className='qr-change-note';
+    memo.innerHTML='<strong>변경 요청 메모</strong> '+esc(change.note);
+    controls.before(memo);
+   }
+   root.BazQrSchedule.mount({target:controls,api:api,request:r,confirmed:confirmed(r),isChange:!!change,canEdit:true,send:send,
+    onDirty:function(){dirty=true;$('qr-dirty').textContent='저장하지 않은 변경사항';},blocked:function(){return busy||!!pending;},signal:scheduleController.signal,esc:esc});
+  }
+  if(change&&!managed){
    var change=c.changeRequest,cancel=change.kind==='cancel',request=document.createElement('details');
    request.open=true;request.className='qr-change-request';
    request.innerHTML='<summary>'+(cancel?'취소 요청':'방문 일정 변경 요청')+' · CS 확인 대기</summary>'+
@@ -218,7 +261,16 @@
     }
    }
   }
-  $('qr-case-detail').querySelectorAll('input,textarea,select').forEach(function(el){el.oninput=function(){dirty=true;if($('qr-dirty'))$('qr-dirty').textContent='저장하지 않은 변경사항';};});
+  if(c.scheduleNotice&&root.BazQrSchedule){
+   root.BazQrSchedule.outcome(tools,c.scheduleNotice,{api:api,request:r,canEdit:data.admin||c.canEdit!==false,signal:scheduleController.signal});
+   var history=document.createElement('details');history.className='qr-schedule-history';
+   history.innerHTML='<summary>이력 보기</summary>'+(c.scheduleHistory||[]).map(function(item){
+    return '<p>'+esc([item.at?.replace('T',' '),item.actor,item.startAt?.replace('T',' '),item.endAt?.replace('T',' '),item.engineer].filter(Boolean).join(' · '))+'</p>';
+   }).join('');tools.after(history);
+  }
+  $('qr-case-detail').querySelectorAll('input,textarea,select').forEach(function(el){
+   if(!el.closest('.qr-schedule-form'))el.addEventListener('input',function(){dirty=true;$('qr-dirty').textContent='저장하지 않은 변경사항';});
+  });
   var workflowForm=$('qr-workflow-form'),visitDate=$('qr-visit-date'),visitTime=$('qr-visit-time'),assignee=$('qr-assigned-engineer');
   function visitAt(){
    var time=visitTime.value;
@@ -317,7 +369,30 @@
   }catch(e){if(generation===photoGeneration){button.disabled=false;button.textContent='사진 다시 불러오기';button.title=e.message;button.onclick=function(){photoRun(download);};}}finally{clearTimeout(timer);measured({bytes:blob?.size||0});photoControllers=photoControllers.filter(function(c){return c!==ctl;});}})();}photoRun(download);});
  }
  async function send(action,p){if(busy||pending)return false;pending={action:action,payload:Object.assign({requestId:selected,operationId:api.id(),baseRevision:displayedRevision},p)};try{localStorage.setItem(storageKey,JSON.stringify(pending));}catch{pending=null;message('재시도 기록을 보관하지 못해 저장하지 않았습니다.');return false;}return retry();}
- async function retry(){if(busy||!pending)return false;readEpoch++;busy=true;panel.setAttribute('aria-busy','true');message('저장 결과를 확인하고 있습니다…');$('qr-retry').hidden=false;var success=false,finished=pending;try{var response=await api.post(pending.action,pending.payload);if(!response.success&&response.retrySameOperation)throw Error(response.error);pending=null;localStorage.removeItem(storageKey);if(!response.success)throw Error(response.error);success=true;dirty=false;message(finished.payload.status==='방문예정'?'방문 일정을 저장했습니다.':'저장했습니다.');}catch(e){message(e.message+(pending?' · 같은 기록으로 재시도하세요.':''));}finally{busy=false;panel.setAttribute('aria-busy','false');$('qr-retry').hidden=!pending;}if(finished.payload.requestId)selected=finished.payload.requestId;if(!pending)await load(success,true);return success;}
+ async function retry(){
+  if(busy||!pending)return false;
+  readEpoch++;busy=true;panel.setAttribute('aria-busy','true');message('저장 결과를 확인하고 있습니다…');$('qr-retry').hidden=false;
+  var success=false,finished=pending;
+  try{
+   var response=await api.post(finished.action,finished.payload);
+   if(!response.success&&response.retrySameOperation)throw Error(response.error);
+   pending=null;localStorage.removeItem(storageKey);
+   if(!response.success)throw Error(response.error);
+   success=true;dirty=false;
+   if(finished.action==='qr_schedule_confirm'){
+    message('방문 일정을 확정했습니다.');
+    try{
+     var detail=await api.get('qr_case',{requestId:finished.payload.requestId});
+     if(!detail.success)throw Error(detail.error);
+     retainedCase=detail.item;
+    }catch{message('방문 일정을 확정했습니다. 고객 알림 결과는 최신 내용을 확인해 주세요.');}
+   }else message(finished.payload.status==='방문예정'?'방문 일정을 저장했습니다.':'저장했습니다.');
+  }catch(e){message(e.message+(pending?' · 같은 기록으로 재시도하세요.':''));}
+  finally{busy=false;panel.setAttribute('aria-busy','false');$('qr-retry').hidden=!pending;}
+  if(finished.payload.requestId)selected=finished.payload.requestId;
+  if(!pending)await load(success,true);
+  return success;
+ }
   $('qr-refresh').onclick=function(){load(true,true);};$('qr-retry').onclick=retry;
  panel.querySelector('.qr-system-tools').addEventListener('toggle',async function(){if(!this.open)return;try{var response=await api.get('qr_cases');if(response.success){$('qr-jobs').textContent=response.serviceJobs.length+'건 연동 기록';$('qr-push-log').textContent=response.pushEvents.length+'건 알림 기록';}}catch(e){message(e.message);}});
  $('qr-pump').onclick=async function(){try{var r=await api.post('qr_pump',{});if(!r.success)throw Error(r.error);message('설문 전달 '+r.delivered+'건 · 응답 반영 '+r.responses+'건 · 시험 알림 기록 '+r.pushRecords+'건 · 실패 '+r.failed+'건');await load();}catch(e){message(e.message);}};
