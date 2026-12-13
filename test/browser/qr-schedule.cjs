@@ -449,7 +449,8 @@ async function run() {
     await controls.locator('#qr-queue-status').filter({hasText:'미반영 알림'}).waitFor();
     await page.waitForFunction(()=>window.queueAnimations.length===2);
     assert.deepEqual((await page.evaluate(()=>window.queueAnimations)).sort(),['qr-queue-attention','qr-refresh-attention']);
-    await page.clock.fastForward(900);
+    assert.deepEqual(await banner.evaluate(el=>[getComputedStyle(el).animationDuration,getComputedStyle(el.querySelector('button')).animationDuration]),['3s','3s']);
+    await page.clock.fastForward(3100);
     await push(true);
     assert.equal(await banner.getAttribute('data-attention'),null);
     assert.equal(await selectCase(missed.id).count(),0);

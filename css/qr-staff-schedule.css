@@ -30,8 +30,8 @@ html[data-theme="dark"] #qr-workflow-panel {
   color: #2d1b08; background: #ffc778; border-color: #c6894a; font-weight: 700; opacity: 1;
 }
 #qr-workflow-panel .qr-queue-update[data-missed="true"] #qr-refresh:hover:not(:disabled) { background: #ffda9f; }
-#qr-workflow-panel .qr-queue-update[data-attention="true"] { animation: qr-queue-attention .8s ease-out; }
-#qr-workflow-panel .qr-queue-update[data-attention="true"] #qr-refresh { animation: qr-refresh-attention .8s ease-out; }
+#qr-workflow-panel .qr-queue-update[data-attention="true"] { animation: qr-queue-attention 3s ease-out; }
+#qr-workflow-panel .qr-queue-update[data-attention="true"] #qr-refresh { animation: qr-refresh-attention 3s ease-out; }
 @keyframes qr-queue-attention {
   25% { box-shadow: 0 0 0 4px #ffc77859; background-color: color-mix(in srgb,#ffc778 25%,var(--qr-update-bg)); }
 }
