@@ -12,7 +12,7 @@
   if(document.getElementById('work-management-tabs')){
    document.body.classList.add('qr-enhanced');
    function script(path,version){return new Promise(function(resolve,reject){var el=document.createElement('script');el.src='js/'+path+'.js?v='+version;el.onload=resolve;el.onerror=function(){reject(Error('관리 화면을 불러오지 못했습니다. 새로고침하세요.'));};document.body.append(el);});}
-   await Promise.all([script('baz-work-reservations','313'),script('baz-qr-schedule','2').then(function(){return script('baz-qr-workflow','353');})]);
+   await Promise.all([script('baz-work-reservations','313'),script('baz-qr-schedule','2').then(function(){return script('baz-qr-workflow','354');})]);
   }
   return root.BazQrRuntime;
  })();

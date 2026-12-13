@@ -9,6 +9,13 @@
   --schedule-warning: #794714;
   --schedule-warning-bg: #fff0d4;
 }
+#qr-workflow-panel #qr-queue-status { color: var(--schedule-muted); margin-block: 5px 0; font-size: 13px; }
+#qr-workflow-panel #qr-queue-status[data-state="missed"] {
+  color: var(--schedule-warning);
+  background: var(--schedule-warning-bg);
+  padding: 6px 9px;
+  border-radius: 6px;
+}
 
 #qr-workflow-panel .qr-filters {
   display: grid;

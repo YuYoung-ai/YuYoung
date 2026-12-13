@@ -174,6 +174,7 @@ async function run() {
     browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE});
     const origin='http://127.0.0.1:' + server.address().port;
     const page = await browser.newPage({viewport:{width:1440,height:1100},locale:'ko-KR',serviceWorkers:'block'});
+    await page.clock.install();
     page.setDefaultTimeout(12000);
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
@@ -403,19 +404,47 @@ async function run() {
     assert.equal(snapshots(),beforePage,'pagination uses the snapshot');
     const source=(await kv.get(key('request','case-queue-00'))).value;
     const incoming={...source,id:'case-new-incoming',hospitalId:'fake-incoming',hospitalKey:'fake-incoming',hospitalName:'신규 가상 접수',requestNumber:'AS-NEW'};
-    const event=await work.qrMutate({action:'qr_customer',operationId:'case-incoming-create'},staff,async()=>({
-      kind:'request_create',request:incoming,qrWrites:[{parts:['qrRequest',incoming.id],value:{
-        requestId:incoming.id,contact:{name:'검증',phone:'01000000000'},documents:[],survey:{},photos:[]
-      }}],response:{success:true,request:incoming}
-    }));
-    assert.equal(event.success,true);
-    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    async function addIncoming(request) {
+      const event=await work.qrMutate({action:'qr_customer',operationId:request.id+'-create'},staff,async()=>({
+        kind:'request_create',request,qrWrites:[{parts:['qrRequest',request.id],value:{
+          requestId:request.id,contact:{name:'검증',phone:'01000000000'},documents:[],survey:{},photos:[]
+        }}],response:{success:true,request}
+      }));
+      assert.equal(event.success,true);
+    }
+    const updates=()=>calls.filter(p=>p.action==='qr_queue_updates').length;
+    const push=customerAs=>page.evaluate(value=>navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{
+      data:{type:'BAZ_NOTIFICATION_RECEIVED',customerAs:value}
+    })),customerAs);
+    await addIncoming(incoming);
+    const beforeAlert=updates();
+    await page.evaluate(()=>{window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));});
+    await push(false);
+    await page.clock.fastForward(16000);
+    assert.equal(updates(),beforeAlert,'timer, reconnect, visibility and unrelated alerts do not query the queue');
+    assert.equal(await selectCase(incoming.id).count(),0);
+    await push(true);
     await selectCase(incoming.id).waitFor();
     await selectCase('case-queue-22').waitFor();
     assert.equal(snapshots(),beforePage,'new receipt updates the queue without a replacement snapshot');
-    assert.ok(calls.some(p=>p.action==='qr_queue_updates'));
+    assert.equal(updates(),beforeAlert+1);
+
+    const missed={...incoming,id:'case-missed-incoming',hospitalId:'fake-missed',hospitalKey:'fake-missed',hospitalName:'미반영 가상 접수'};
+    await addIncoming(missed);
+    await page.getByRole('tab',{name:'예약 시간 관리'}).click();
+    await controls.waitFor({state:'hidden'});
+    await push(true);
+    await page.getByRole('tab',{name:'고객 AS 접수 관리'}).click();
+    await controls.locator('#qr-queue-status').filter({hasText:'미반영 알림'}).waitFor();
+    assert.equal(await selectCase(missed.id).count(),0);
+    assert.equal(updates(),beforeAlert+1,'returning to the tab keeps the missed indicator and does not query');
+    await controls.getByRole('button',{name:'목록 새로고침'}).click();
+    await selectCase(missed.id).waitFor();
+    await message.filter({hasText:'신규 접수 1건을 확인했습니다.'}).waitFor();
+    assert.doesNotMatch(await controls.locator('#qr-queue-status').innerText(),/미반영 알림/);
+    assert.match(await controls.locator('#qr-queue-status').innerText(),/마지막 목록 확인/);
     await controls.locator('[data-qr-confirm="case-queue-00"]').click();
-    assert.equal(await page.locator(':focus').getAttribute('id'),'qr-workflow-heading');
+    await page.waitForFunction(()=>document.activeElement?.id==='qr-workflow-heading');
     await controls.getByRole('radio').nth(1).check();
     await controls.locator('.qr-schedule-form select[name="engineer"]').selectOption('박서윤');
     await controls.getByRole('button',{name:'방문 확정 및 고객 알림'}).click();

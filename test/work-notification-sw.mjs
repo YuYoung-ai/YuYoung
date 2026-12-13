@@ -40,10 +40,13 @@ for(const payload of [
  {kind:'visit'},
  {kind:'receipt',reminder:true},
  {kind:'receipt',test:true},
- {kind:'receipt',notificationId:'not valid'}
+ {kind:'receipt',notificationId:'not valid'},
+ {kind:'receipt',requestId:'qr_fixture123'},
+ {kind:'qr_change',requestId:'qr_fixture123'},
+ {kind:'qr_change',requestId:'qr_fixture123',reminder:true}
 ]){
  await fire('push',{data:{json:()=>({recipient:uid,requestId:req,notificationId:notice,title:'알림',body:'병원 정보',...payload})}});
- assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))),
-   payload.kind==='receipt'&&!payload.reminder&&!payload.test&&!payload.notificationId
-     ?{type:'BAZ_NOTIFICATION_RECEIVED',receiptId:notice}:{type:'BAZ_NOTIFICATION_RECEIVED'});
+ const customerAs=!payload.reminder&&!payload.test&&(payload.kind==='qr_change'||payload.kind==='receipt'&&!!payload.requestId);
+ assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))),{type:'BAZ_NOTIFICATION_RECEIVED',customerAs,
+   ...(payload.kind==='receipt'&&!payload.reminder&&!payload.test&&!payload.notificationId?{receiptId:notice}:{})});
 }
