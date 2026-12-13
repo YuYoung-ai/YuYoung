@@ -38,6 +38,7 @@ function memoryKv() {
       let count = 0;
       for (const entry of ordered) {
         if (!prefix.every((part, index) => part === entry.key[index])) continue;
+        if (selector.start && entry.key.at(-1) < selector.start.at(-1)) continue;
         if (options.limit && count++ >= options.limit) break;
         yield structuredClone(entry);
       }
@@ -111,7 +112,7 @@ async function run() {
   const writes = [];
   const availabilityReads = [];
   const calls = [];
-  let failAvailability = false, failPhoto = true, failDetail = false, gateList, resumeList;
+  let failAvailability = false, failPhoto = true, failDetail = false;
   const workFixture = {success:true,requests:[],hospitals:[],engineers:Object.values(engineers),who:staff,updatedAt:'2030-06-17T10:00:00Z'};
   const apiReply = async payload => {
     calls.push(payload);
@@ -119,10 +120,6 @@ async function run() {
     if (payload.action==='qr_cases' && !payload.summaryOnly) {
       const response=await doStaff(payload);
       return {...response,serviceJobs:[{requestId:'case-preferred',state:'pending'}],pushEvents:[{requestId:'case-preferred',kind:'scheduled',state:'delivered'}]};
-    }
-    if (payload.action==='qr_cases' && gateList) {
-      gateList=false;
-      await new Promise(resolve=>{resumeList=resolve;});
     }
     if (payload.action==='work_reservation_list') return {success:true,enabled:true,off:[],schedule:[],slots:[],hours:{enabled:true},engineers:Object.values(engineers),admin:true};
     if (payload.action==='work_reservation_ingress') {
@@ -202,6 +199,7 @@ async function run() {
     const message=controls.locator('#qr-workflow-message');
     const selectCase=id=>controls.locator('[data-qr-select="'+id+'"]');
     const filter=id=>controls.locator('[data-filter="'+id+'"]');
+    const snapshots=()=>calls.filter(p=>p.action==='qr_cases'&&p.snapshot).length;
     await controls.waitFor();
     const theme=await page.locator('html').getAttribute('data-theme');
     await page.locator('#theme').click();
@@ -214,11 +212,12 @@ async function run() {
     await page.locator('#roster-close').click();
     await page.locator('#sync').click();
     await page.waitForFunction(()=>document.querySelector('#sync').getAttribute('aria-busy')==='false');
+    await filter('active').waitFor();
+    const firstSnapshot=snapshots();
     for(const name of ['unchecked','awaiting','unassigned','today','active','confirmed-unassigned','completed','all','changes']){
       await filter(name).click();
       try{await page.waitForFunction(key=>document.querySelector('#qr-filters [data-filter="'+key+'"]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#qr-workflow-panel').getAttribute('aria-busy')==='false',name);}
       catch(error){console.error({filter:name,requests:calls.filter(p=>p.action==='qr_cases').slice(-3).map(p=>p.view),message:await message.textContent(),pageErrors});throw error;}
-      assert.equal(calls.filter(p=>p.action==='qr_cases'&&p.summaryOnly).at(-1).view.filter,name);
     }
     await controls.getByLabel('조회 날짜 기준').selectOption('visit');
     await controls.getByLabel('방문 조회 기간').selectOption('today');
@@ -233,6 +232,8 @@ async function run() {
     await selectCase('case-direct').waitFor();
     await controls.getByLabel('접수 정렬').selectOption('priority');
     await controls.getByLabel('조회 날짜 기준').selectOption('created');
+    await filter('changes').click();
+    assert.equal(snapshots(),firstSnapshot,'filters, sorting, search and repeated click use the cached snapshot');
     await controls.getByRole('button',{name:'목록 새로고침'}).click();
     await message.filter({hasText:'접수 목록을 새로고침했습니다.'}).waitFor();
 
@@ -391,16 +392,28 @@ async function run() {
       put('request',id,{...slot,status:'접수',engineer:'',qrIntake:{...slot.qrIntake,appointmentConfirmed:false}});
       put('qrRequest',id,{...ext,changeRequest:null});
     }
+    await controls.getByRole('button',{name:'목록 새로고침'}).click();
+    await message.filter({hasText:'접수 목록을 새로고침했습니다.'}).waitFor();
     await filter('awaiting').click();
     const more=controls.getByRole('button',{name:'다음 접수 더 보기'});
     await more.waitFor();
-    gateList=true;
-    await controls.getByRole('button',{name:'목록 새로고침'}).click();
-    await page.waitForFunction(()=>document.querySelector('#qr-workflow-panel').getAttribute('aria-busy')==='true');
+    const beforePage=snapshots();
     await more.click();
-    assert.equal(typeof resumeList,'function');
-    resumeList();
     await selectCase('case-queue-22').waitFor();
+    assert.equal(snapshots(),beforePage,'pagination uses the snapshot');
+    const source=(await kv.get(key('request','case-queue-00'))).value;
+    const incoming={...source,id:'case-new-incoming',hospitalId:'fake-incoming',hospitalKey:'fake-incoming',hospitalName:'신규 가상 접수',requestNumber:'AS-NEW'};
+    const event=await work.qrMutate({action:'qr_customer',operationId:'case-incoming-create'},staff,async()=>({
+      kind:'request_create',request:incoming,qrWrites:[{parts:['qrRequest',incoming.id],value:{
+        requestId:incoming.id,contact:{name:'검증',phone:'01000000000'},documents:[],survey:{},photos:[]
+      }}],response:{success:true,request:incoming}
+    }));
+    assert.equal(event.success,true);
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await selectCase(incoming.id).waitFor();
+    await selectCase('case-queue-22').waitFor();
+    assert.equal(snapshots(),beforePage,'new receipt updates the queue without a replacement snapshot');
+    assert.ok(calls.some(p=>p.action==='qr_queue_updates'));
     await controls.locator('[data-qr-confirm="case-queue-00"]').click();
     assert.equal(await page.locator(':focus').getAttribute('id'),'qr-workflow-heading');
     await controls.getByRole('radio').nth(1).check();

@@ -1,8 +1,8 @@
 (function(root){
  'use strict';if(!root.BazQrRuntime)return;
- var api=root.BazWorkAPI,$=function(id){return document.getElementById(id);},data=null,selected=null,displayedRevision=0,busy=false,pending=null,dirty=false,photoUrls=[],photoGeneration=0,photoControllers=[],photoFocus=null,renderedCase='',limit=20,photoIndex=0,zoom=1,loadTask=null,loadAgain=false,forceNext=false,readEpoch=0,pollFailures=0,lastPoll=0,loadedView='',listSignature='';
+ var api=root.BazWorkAPI,$=function(id){return document.getElementById(id);},data=null,selected=null,displayedRevision=0,busy=false,pending=null,dirty=false,photoUrls=[],photoGeneration=0,photoControllers=[],photoFocus=null,renderedCase='',limit=20,photoIndex=0,zoom=1,loadTask=null,readEpoch=0,listSignature='';
  var viewKey='qr-work-view:'+root.BazAuth.name(),view={query:'',filter:'active',sort:'priority',period:'all',dateType:'created'};try{Object.assign(view,JSON.parse(sessionStorage.getItem(viewKey)||'{}'));}catch{}
- var scheduleController,retainedCase=null,selectionRead=0,listController;
+ var scheduleController,retainedCase=null,selectionRead=0,queueRead,queuePaused=false;
  var storageKey='qr-workflow-pending:'+root.BazAuth.name();try{pending=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{}
  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function message(text){$('qr-workflow-message').textContent=text;}
@@ -37,10 +37,7 @@
  function rememberView(){try{sessionStorage.setItem(viewKey,JSON.stringify(view));}catch{}}
  function changeView(){
   limit=20;rememberView();
-  $('qr-found').textContent='목록을 불러오는 중…';
-  $('qr-filters').querySelectorAll('button').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.filter===view.filter));});
-  listController?.abort();
-  load(false,true);
+  list();
  }
  function today(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);}
  function confirmed(r){
@@ -67,15 +64,27 @@
   if(!at)return '일시 미정';
   return root.BazDesign?root.BazDesign.date(at,true):at.replace('T',' ');
  }
- function list(){if(!data)return;var q=view.query.trim().toLocaleLowerCase(),items=data.items.filter(function(c){var r=c.request,date=view.dateType==='created'?(r.registeredAt||r.createdAt):confirmed(r)?r.visitAt:'',delta=(Date.parse((date||'').slice(0,10))-Date.parse(today()))/86400000;return matches(c,view.filter)&&(!q||[r.hospitalName,r.requestNumber,r.sn,r.symptom,r.engineer,c.contact?.phone,c.contact?.name].join(' ').toLocaleLowerCase().includes(q))&&(view.period==='all'||view.period==='today'&&delta===0||view.period==='week'&&delta>=0&&delta<7||view.period==='month'&&Math.abs(delta)<=30);});
-  var signature=JSON.stringify([view,selected,limit,data.admin,data.total,data.nextOffset,data.counts,items.map(function(c){return [c.request,c.canSchedule,c.changeRequest?.state];})]);
-  $('qr-found').textContent=((data.total??items.length)+'건')+(items.length>limit?' · '+limit+'건 표시':'');
+ var filters=[['unchecked','미확인'],['awaiting','일정 미확정'],['unassigned','미배정'],['changes','변경 요청'],['today','오늘 방문'],['active','진행 중'],['confirmed-unassigned','확정·미배정'],['completed','완료'],['all','전체']];
+ function list(){
+  if(!data)return;
+  var q=view.query.trim().toLocaleLowerCase(),currentDay=today();
+  var scoped=data.items.filter(function(c){
+   var r=c.request,date=view.dateType==='created'?(r.registeredAt||r.createdAt):confirmed(r)?r.visitAt:'';
+   var delta=(Date.parse((date||'').slice(0,10))-Date.parse(currentDay))/86400000;
+   return (!q||[r.hospitalName,r.requestNumber,r.sn,r.symptom,r.engineer,c.contact?.phone,c.contact?.name].join(' ').toLocaleLowerCase().includes(q))&&
+    (view.period==='all'||view.period==='today'&&delta===0||view.period==='week'&&delta>=0&&delta<7||view.period==='month'&&Math.abs(delta)<=30);
+  });
+  var counts=filters.map(function(f){return scoped.filter(function(c){return matches(c,f[0]);}).length;});
+  var items=scoped.filter(function(c){return matches(c,view.filter);});
+  items.sort(function(a,b){var x=a.request,y=b.request;if(view.sort==='priority'){var ax=a.changeRequest?.state==='pending'?0:!confirmed(x)?1:!x.engineer?2:3,bx=b.changeRequest?.state==='pending'?0:!confirmed(y)?1:!y.engineer?2:3;if(ax!==bx)return ax-bx;}return (view.sort==='new'?String(y.createdAt||'').localeCompare(x.createdAt||''):String(x.visitAt||'').localeCompare(y.visitAt||''))||x.id.localeCompare(y.id);});
+  var signature=JSON.stringify([view,selected,limit,data.admin,counts,items.slice(0,limit).map(function(c){return [c.request.id,c.request.revision,c.canSchedule];})]);
+  $('qr-found').textContent=items.length+'건'+(items.length>limit?' · '+limit+'건 표시':'');
   if(signature===listSignature)return;
   listSignature=signature;
   var focus=document.activeElement,focusFilter=focus?.closest('#qr-filters button')?.dataset.filter,focusCase=focus?.dataset.qrSelect;
 
-  items.sort(function(a,b){var x=a.request,y=b.request;if(view.sort==='priority'){var ax=a.changeRequest?.state==='pending'?0:!confirmed(x)?1:!x.engineer?2:3,bx=b.changeRequest?.state==='pending'?0:!confirmed(y)?1:!y.engineer?2:3;if(ax!==bx)return ax-bx;}return view.sort==='new'?y.createdAt.localeCompare(x.createdAt):x.visitAt.localeCompare(y.visitAt);});
-  $('qr-filters').innerHTML=[['unchecked','미확인'],['awaiting','일정 미확정'],['unassigned','미배정'],['changes','변경 요청'],['today','오늘 방문'],['active','진행 중'],['confirmed-unassigned','확정·미배정'],['completed','완료'],['all','전체']].map(function(f){return '<button type="button" data-filter="'+f[0]+'" aria-pressed="'+(view.filter===f[0])+'"><span>'+f[1]+'</span><strong>'+((data.counts?.[f[0]]??data.items.filter(function(c){return matches(c,f[0]);}).length))+'</strong></button>';}).join('');$('qr-filters').querySelectorAll('button').forEach(function(b){b.onclick=function(){view.filter=b.dataset.filter;changeView();};});
+  $('qr-filters').innerHTML=filters.map(function(f,index){return '<button type="button" data-filter="'+f[0]+'" aria-pressed="'+(view.filter===f[0])+'"><span>'+f[1]+'</span><strong>'+counts[index]+'</strong></button>';}).join('');
+  $('qr-filters').querySelectorAll('button').forEach(function(b){b.onclick=function(){if(view.filter!==b.dataset.filter){view.filter=b.dataset.filter;changeView();}};});
   $('qr-cases').innerHTML=items.slice(0,limit).map(function(c){
    var r=c.request,canConfirm=(data.admin||c.canSchedule===true)&&openCase(r)&&!confirmed(r)&&c.changeRequest?.state!=='pending';
    var change=c.changeRequest?.state==='pending'?c.changeRequest:null;
@@ -85,29 +94,15 @@
   }).join('')||'<li class="qr-empty">불러온 접수 중 조건에 맞는 건이 없습니다.</li>';
   if(focusFilter)document.querySelector('#qr-filters [data-filter="'+CSS.escape(focusFilter)+'"]')?.focus({preventScroll:true});
   if(focusCase)document.querySelector('#qr-cases [data-qr-select="'+CSS.escape(focusCase)+'"]')?.focus({preventScroll:true});
-  if(data.nextOffset!==null&&data.nextOffset!==undefined&&items.length<=limit){
-   var next=document.createElement('button');next.type='button';next.textContent='다음 접수 더 보기';
-   next.onclick=async function(){
-    if(busy||pending)return;
-    var viewKeyAtStart=JSON.stringify(view);
-    next.disabled=true;
-    try{
-     if(loadTask)await loadTask;
-     if(!next.isConnected||viewKeyAtStart!==JSON.stringify(view)||busy||pending||data.nextOffset==null)return;
-     var snapshot=data;
-     var response=await summaries(snapshot.nextOffset);
-     if(snapshot!==data||viewKeyAtStart!==JSON.stringify(view)||busy||pending)return;
-     var known=new Set(data.items.map(function(item){return item.request.id;}));
-     data.items.push.apply(data.items,response.items.filter(function(item){return !known.has(item.request.id);}));
-     data.nextOffset=response.nextOffset;limit+=20;list();
-    }catch(e){
-     if(e.code==='LIST_CHANGED'){message('목록이 변경되어 첫 페이지를 다시 불러왔습니다.');limit=20;load(false,true);}
-     else message(e.message);
-    }finally{next.disabled=false;}
+  if(items.length>limit){
+   var more=document.createElement('button');more.type='button';more.textContent='다음 접수 더 보기';
+   more.onclick=function(){
+    var firstNew=items[limit]?.request.id;
+    limit+=20;list();
+    document.querySelector('#qr-cases [data-qr-select="'+CSS.escape(firstNew||'')+'"]')?.focus({preventScroll:true});
    };
-   $('qr-cases').append(next);
+   $('qr-cases').append(more);
   }
-  if(items.length>limit){var more=document.createElement('button');more.type='button';more.textContent='20건 더 보기';more.onclick=function(){limit+=20;list();};$('qr-cases').append(more);}
  }
  function singlePane(){return document.body.classList.contains('mode-mobile')||matchMedia('(max-width:760px)').matches;}
  function moveToDetail(shortcut){
@@ -123,7 +118,7 @@
   if(changed&&dirty&&!confirm('저장하지 않은 변경을 비울까요?'))return;
   if(!panel.classList.contains('is-detail'))panel.dataset.listScroll=String(scrollY);
   panel.classList.add('is-detail');
-  if(!changed&&current()?.detailLoaded&&$('qr-case-detail').querySelector('.qr-case-heading')){
+  if(!changed&&(dirty||current()?.detailLoaded)&&$('qr-case-detail').querySelector('.qr-case-heading')){
    moveToDetail(shortcut);
    return;
   }
@@ -175,36 +170,82 @@
   if(index<0)retainedCase=response.item;
   else if(response.item.request.revision>=data.items[index].request.revision)data.items[index]=response.item;
  }
- async function summaries(offset,signal){for(var attempt=0;attempt<3;attempt++){try{return await fetchSummaries(offset,signal);}catch(e){if(e.code!=='LIST_CHANGED'||offset)throw e;}}throw Error('접수가 계속 변경되고 있습니다. 잠시 후 새로고침하세요.');}
- async function fetchSummaries(offset,signal){
-  var response=await api.get('qr_cases',{summaryOnly:true,offset:offset||0,limit:20,view:Object.assign({},view),listVersion:offset?data?.listVersion:undefined},{signal:signal});
-  if(!response.success)throw Object.assign(Error(response.error),{code:response.code});
-  return response;
- }
  function current(){return data?.items.find(function(c){return c.request.id===selected;})||(retainedCase?.request.id===selected?retainedCase:null);}
- function load(force,refresh){if(busy)return Promise.resolve();if(loadTask){if(force===true||refresh===true)loadAgain=true;if(force===true)forceNext=true;return loadTask;}panel.setAttribute('aria-busy','true');
-  loadTask=(async function(){var loaded=false;do{var requestedView=JSON.stringify(view),renderForce=force===true||forceNext;loadAgain=false;forceNext=false;force=false;var epoch=readEpoch,controller=new AbortController();listController=controller;try{var response=await summaries(0,controller.signal);if(requestedView!==JSON.stringify(view)){loadAgain=true;continue;}if(busy||epoch!==readEpoch||controller.signal.aborted)continue;
-  if(data){
-   var previous=new Map(data.items.map(function(item){return [item.request.id,item];}));
-   response.items=response.items.map(function(item){var old=previous.get(item.request.id);return old?.detailLoaded&&old.request.revision===item.request.revision?old:item;});
-   if(loadedView===requestedView&&response.listVersion!=null&&response.listVersion===data.listVersion&&data.items.length>response.items.length){
-    response.items.push.apply(response.items,data.items.slice(response.items.length));
-    response.nextOffset=data.nextOffset;
-   }
-  }
-  data=response;loadedView=requestedView;pollFailures=0;
+ function updateList(changes){
   var done=data.items.filter(function(c){return c.request.status==='완료';}).length;
-  $('qr-metrics').textContent='접수 '+(data.globalCounts?.total??data.items.length)+'건 · 진행 중 '+(data.globalCounts?.active??data.items.filter(function(c){return !['완료','취소'].includes(c.request.status);}).length)+'건 · 완료 '+(data.globalCounts?.completed??done)+'건';
-  $('qr-admin-tools').hidden=!data.admin;$('qr-toggle-ingress').textContent=data.ingress.enabled?'신규 접수 중지':'신규 접수 열기';$('qr-results').hidden=!data.admin;$('qr-reconcile').hidden=!data.admin;
+  $('qr-metrics').textContent='접수 '+data.items.length+'건 · 진행 중 '+data.items.filter(function(c){return openCase(c.request);}).length+'건 · 완료 '+done+'건';
+  $('qr-admin-tools').hidden=!data.admin;
+  $('qr-toggle-ingress').textContent=data.ingress.enabled?'신규 접수 중지':'신규 접수 열기';
+  $('qr-results').hidden=!data.admin;$('qr-reconcile').hidden=!data.admin;
   list();
-  root.dispatchEvent(new CustomEvent('baz-qr-work-changed',{detail:{requests:data.items.map(function(c){return c.request;})}}));
-  if(!selected){try{selected=sessionStorage.getItem(viewKey+':selected');}catch{}}
-  await ensureDetail();
-  if(dirty&&current()?.request.revision&&current().request.revision!==displayedRevision){
-   message('다른 담당자가 변경했습니다. 입력을 유지했습니다. 최신 내용 확인을 누르면 다시 불러옵니다.');
-  }else if(!dirty&&(renderForce||JSON.stringify(current())!==renderedCase))render();
-  loaded=true;
- }catch(e){if(!controller.signal.aborted){loaded=false;pollFailures++;message(e.message+' · 새로고침으로 다시 확인하세요.');}}finally{if(listController===controller)listController=null;}}while(loadAgain&&!busy);return loaded;})().finally(function(){loadTask=null;panel.setAttribute('aria-busy',String(busy));});return loadTask;}
+  if(changes.length)root.dispatchEvent(new CustomEvent('baz-qr-work-changed',{detail:{requests:changes.map(function(c){return c.request;})}}));
+ }
+ function mergeItems(items){
+  var byId=new Map(data.items.map(function(item){return [item.request.id,item];}));
+  var changed=items.filter(function(item){
+   var old=byId.get(item.request.id);
+   if(old&&(old.request.revision>item.request.revision||
+    old.request.revision===item.request.revision&&(old.detailLoaded||!item.detailLoaded)))return false;
+   byId.set(item.request.id,item);return true;
+  });
+  if(changed.length){data.items=Array.from(byId.values());updateList(changed);}
+  return changed;
+ }
+ async function load(){
+  if(busy)return false;
+  if(loadTask)return loadTask;
+  panel.setAttribute('aria-busy','true');
+  var epoch=readEpoch;
+  loadTask=(async function(){
+   try{
+    var response;
+    for(var attempt=0;attempt<3;attempt++){
+     response=await api.get('qr_cases',{summaryOnly:true,snapshot:true});
+     if(response.success||response.code!=='LIST_CHANGED')break;
+    }
+    if(!response.success)throw Error(response.error);
+    if(!Number.isSafeInteger(response.cursor))throw Error('접수 목록 조회 기능을 확인하고 있습니다.');
+    if(epoch!==readEpoch)return false;
+    var previous=new Map((data?.items||[]).map(function(item){return [item.request.id,item];}));
+    var changed=[];
+    response.items=response.items.map(function(item){
+     var old=previous.get(item.request.id);
+     if(old?.request.revision===item.request.revision)return old;
+     changed.push(item);return item;
+    });
+    data=response;retainedCase=null;queuePaused=false;
+    updateList(changed);
+    if(!selected){try{selected=sessionStorage.getItem(viewKey+':selected');}catch{}}
+    if(current()?.request.revision!==displayedRevision){
+     if(dirty)message('다른 담당자가 변경했습니다. 입력을 유지했습니다. 최신 내용을 확인해 주세요.');
+     else{
+      if(current()&&displayedRevision)await ensureDetail();
+      if(current()?.detailLoaded||!current())render();
+     }
+    }
+    return true;
+   }catch(error){message(error.message+' · 새로고침으로 다시 확인하세요.');return false;}
+  })().finally(function(){loadTask=null;panel.setAttribute('aria-busy',String(busy));});
+  return loadTask;
+ }
+ async function checkQueue(){
+  if(panel.hidden||document.hidden||busy||pending||loadTask||queueRead||queuePaused||!data)return;
+  var snapshot=data;
+  queueRead=(async function(){
+   var response;
+   do{
+    response=await api.get('qr_queue_updates',{cursor:snapshot.cursor});
+    if(snapshot!==data||busy||pending||!response.success)return;
+    if(response.refreshRequired){queuePaused=true;message('오래 열린 목록입니다. 목록 새로고침으로 새 접수를 확인해 주세요.');return;}
+    snapshot.cursor=response.cursor;
+    var changed=mergeItems(response.items);
+    if(changed.some(function(item){return item.request.id===selected;})){
+     message('이 접수에 새 고객 요청이 있습니다. 최신 내용 확인을 눌러 주세요.');
+    }
+   }while(response.more&&snapshot===data&&!busy&&!pending&&!panel.hidden);
+  })().catch(function(){}).finally(function(){queueRead=null;});
+  return queueRead;
+ }
  function fitPhoto(keepCenter){
   if(!lightbox.open||!largePhoto.naturalWidth||!photoViewport.clientWidth||!photoViewport.clientHeight)return;
   var frame=photoViewport.getBoundingClientRect(),before=largePhoto.getBoundingClientRect();
@@ -233,7 +274,7 @@
   var button=e.target.closest('button');
   if(!button)return;
   if(button.dataset.photoStep){
-   var count=current()?.photos.length||1,next=(photoIndex+Number(button.dataset.photoStep)+count)%count;
+   var count=photoUrls.length||1,next=(photoIndex+Number(button.dataset.photoStep)+count)%count;
    if(photoUrls[next]){photoIndex=next;showPhoto();}
    return;
   }
@@ -442,32 +483,42 @@
   if(busy||!pending)return false;
   readEpoch++;busy=true;panel.setAttribute('aria-busy','true');message('저장 결과를 확인하고 있습니다…');
   $('qr-retry').disabled=true;$('qr-retry').hidden=false;
-  var success=false,finished=pending;
+  var success=false,finished=pending,detail;
   try{
    var response=await api.post(finished.action,finished.payload);
    if(!response.success&&response.retrySameOperation)throw Error(response.error);
    pending=null;localStorage.removeItem(storageKey);
    if(!response.success)throw Error(response.error);
    success=true;dirty=false;
-   if(finished.action==='qr_schedule_confirm'){
-    message('방문 일정을 확정했습니다.');
+   if(finished.action==='work_reservation_ingress'){
+    if(data){
+     data.ingress=response.value||{...data.ingress,enabled:finished.payload.enabled};
+     data.ingressRevision=response.value?.revision??(finished.payload.baseRevision+1);
+     updateList([]);
+    }
+    message('신규 접수 설정을 저장했습니다.');
+   }else{
+    message(finished.action==='qr_schedule_confirm'?'방문 일정을 확정했습니다.':'저장했습니다.');
     try{
-     var detail=await api.get('qr_case',{requestId:finished.payload.requestId});
+     detail=await api.get('qr_case',{requestId:finished.payload.requestId});
      if(!detail.success)throw Error(detail.error);
      retainedCase=detail.item;
-    }catch{message('방문 일정을 확정했습니다. 고객 알림 결과는 최신 내용을 확인해 주세요.');}
-   }else message(finished.payload.status==='방문예정'?'방문 일정을 저장했습니다.':'저장했습니다.');
+     if(data)mergeItems([detail.item]);
+    }catch{message('저장했습니다. 최신 내용 확인으로 이 접수의 저장 결과를 다시 볼 수 있습니다.');}
+   }
   }catch(e){message(e.message+(pending?' · 같은 기록으로 재시도하세요.':''));}
   finally{busy=false;panel.setAttribute('aria-busy','false');$('qr-retry').disabled=false;$('qr-retry').hidden=!pending;}
-  if(finished.payload.requestId)selected=finished.payload.requestId;
-  if(!pending)await load(success,true);
+  if(!data&&!pending)await load();
+  if(success&&detail?.success){selected=detail.item.request.id;list();render();}
+  if(!pending)void checkQueue();
   return success;
  }
  $('qr-refresh').onclick=async function(){
   if(busy||pending)return;
   var button=this;
   button.disabled=true;message('접수 목록을 불러오고 있습니다…');
-  try{if(await load(false,true))message('접수 목록을 새로고침했습니다.');}
+  var wasDirty=dirty;
+  try{if(await load()&&(!wasDirty||current()?.request.revision===displayedRevision))message('접수 목록을 새로고침했습니다.');}
   finally{button.disabled=false;}
  };
  $('qr-retry').onclick=retry;
@@ -518,12 +569,17 @@
    return '<article><strong>'+esc(c?c.request.hospitalName:i.request_id)+'</strong><p>예약 '+esc(a.booking)+' · 응대 '+esc(a.courtesy)+' · 처리 '+esc(a.resolution)+' · 설명 '+esc(a.explanation)+'</p><p>'+esc(a.comment||'추가 의견 없음')+'</p></article>';
   }).join('');
  });
- root.addEventListener('baz-work-tab',function(e){if(e.detail.name==='customers')load(false);});
- document.addEventListener('visibilitychange',refreshWhenVisible);
- root.addEventListener('online',refreshWhenVisible);
- function refreshWhenVisible(){
-  if(!panel.hidden&&!document.hidden&&!busy&&!pending){lastPoll=Date.now();load(false,true);}
- }
- setInterval(function(){if(!panel.hidden&&!document.hidden&&!busy&&!pending&&!lightbox.open&&Date.now()-lastPoll>=Math.min(120000,8000*Math.pow(2,pollFailures))){lastPoll=Date.now();load(false);}},8000);
- if(pending){root.BazWorkTabs.show('customers');$('qr-retry').hidden=false;message('저장 결과 확인이 필요합니다. 같은 기록으로 재시도하세요.');}else if(!panel.hidden)load(false);
+ root.addEventListener('baz-work-tab',function(e){if(e.detail.name==='customers'){if(data)void checkQueue();else void load();}});
+ document.addEventListener('visibilitychange',checkQueue);
+ root.addEventListener('online',checkQueue);
+ navigator.serviceWorker?.addEventListener('message',function(event){
+  if(event.data?.type==='BAZ_NOTIFICATION_RECEIVED')void checkQueue();
+ });
+ var lastDay=today();
+ setInterval(function(){
+  var day=today();
+  if(day!==lastDay){lastDay=day;list();}
+  void checkQueue();
+ },15000);
+ if(pending){root.BazWorkTabs.show('customers');$('qr-retry').hidden=false;message('저장 결과 확인이 필요합니다. 같은 기록으로 재시도하세요.');}else if(!panel.hidden)void load();
 })(window);

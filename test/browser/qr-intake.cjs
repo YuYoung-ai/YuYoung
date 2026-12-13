@@ -58,14 +58,11 @@ async function run(){
       let body='';for await(const part of req)body+=part;const p=JSON.parse(body);
       if(p.action==='qr_cases'){
         listReads.push(p);
-        if(p.offset&&p.listVersion!==listVersion)return json({success:false,code:'LIST_CHANGED'});
-        const filtered=cases.filter(c=>p.view.filter==='awaiting'?!c.request.qrIntake.appointmentConfirmed:
-          p.view.filter==='confirmed-unassigned'?c.request.qrIntake.appointmentConfirmed&&!c.request.engineer:
-          p.view.filter==='changes'?c.changeRequest?.state==='pending':true);
         return json({success:true,admin:true,engineers:['엔지니어 A','엔지니어 B'],ingress:{enabled:true},
-          listVersion,items:filtered.slice(p.offset,p.offset+p.limit),total:filtered.length,
-          nextOffset:p.offset+p.limit<filtered.length?p.offset+p.limit:null,serviceJobs:[],pushEvents:[]});
+          cursor:listVersion,items:cases,serviceJobs:[],pushEvents:[]});
       }
+      if(p.action==='qr_queue_updates')return json({success:true,cursor:p.cursor,items:[],more:false});
+      if(p.action==='qr_case')return json({success:true,item:cases.find(c=>c.request.id===p.requestId)});
       if(p.action==='work_reservation_list')return json({success:true,off:[],schedule:[],slots:[]});
       if(p.action==='qr_update'){
         writes.push(p);
@@ -155,7 +152,7 @@ async function run(){
       assert.ok(formBounds.buttonWidth<=108&&formBounds.buttonHeight<=38,'confirmation button stays compact');
     }
     await staff.setViewportSize({width:390,height:844});
-    assert.equal(listReads[0].limit,20);
+    assert.equal(listReads[0].snapshot,true);
     assert.equal(await staff.locator('[data-qr-select]').count(),20);
     for(const width of [1280,390]){
       await staff.setViewportSize({width,height:844});
@@ -250,7 +247,7 @@ async function run(){
     await staff.locator('#qr-list-back').click();
     await staff.locator('[data-filter="confirmed-unassigned"]').click();
     await staff.locator('[data-qr-select="later-confirmed"]').waitFor();
-    assert.equal(listReads.at(-1).view.filter,'confirmed-unassigned');
+    assert.equal(listReads.length,1,'the filter does not read the queue again');
     await staff.locator('[data-filter="awaiting"]').click();
     await staff.locator('[data-qr-select="case-0002"]').waitFor();
     assert.equal(await staff.locator('[data-qr-select="later-confirmed"]').count(),0);
