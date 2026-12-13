@@ -177,6 +177,7 @@ async function run() {
     await page.clock.install();
     page.setDefaultTimeout(12000);
     const pageErrors = [];
+    let snapshotGate;
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.route('**/auth.js*',route=>route.fulfill({contentType:'text/javascript',body:
       'window.BazAuth={name:()=> "CS 검증 계정", token:()=> "fixture-token", cachedLevel:()=> 3, currentLevel:async()=>3};'
@@ -186,6 +187,10 @@ async function run() {
       const headers={'Access-Control-Allow-Origin':'*'};
       if(req.method()!=='POST')return route.fulfill({json:{success:true},headers});
       const p=JSON.parse(req.postData());
+      if(snapshotGate&&p.action==='qr_cases'&&p.snapshot){
+        await snapshotGate;
+        return route.fulfill({json:{success:false,error:'시험용 목록 조회 실패'},headers});
+      }
       if(p.action==='qr_file'){
         if(failPhoto&&p.photoId==='image-1'){failPhoto=false;return route.fulfill({status:503,headers});}
         return route.fulfill({contentType:'image/svg+xml',headers,body:p.photoId==='image-1'
@@ -431,18 +436,41 @@ async function run() {
 
     const missed={...incoming,id:'case-missed-incoming',hospitalId:'fake-missed',hospitalKey:'fake-missed',hospitalName:'미반영 가상 접수'};
     await addIncoming(missed);
+    await page.evaluate(()=>{
+      window.queueAnimations=[];
+      document.addEventListener('animationstart',e=>{if(e.target.closest('.qr-queue-update'))window.queueAnimations.push(e.animationName);});
+    });
+    const banner=controls.locator('.qr-queue-update'),refresh=controls.locator('#qr-refresh');
     await page.getByRole('tab',{name:'예약 시간 관리'}).click();
     await controls.waitFor({state:'hidden'});
     await push(true);
+    assert.equal(await banner.getAttribute('data-attention'),null);
     await page.getByRole('tab',{name:'고객 AS 접수 관리'}).click();
     await controls.locator('#qr-queue-status').filter({hasText:'미반영 알림'}).waitFor();
+    await page.waitForFunction(()=>window.queueAnimations.length===2);
+    assert.deepEqual((await page.evaluate(()=>window.queueAnimations)).sort(),['qr-queue-attention','qr-refresh-attention']);
+    await page.clock.fastForward(900);
+    await push(true);
+    assert.equal(await banner.getAttribute('data-attention'),null);
     assert.equal(await selectCase(missed.id).count(),0);
     assert.equal(updates(),beforeAlert+1,'returning to the tab keeps the missed indicator and does not query');
-    await controls.getByRole('button',{name:'목록 새로고침'}).click();
+    let release;
+    snapshotGate=new Promise(resolve=>{release=resolve;});
+    await refresh.click();
+    await controls.getByRole('button',{name:'목록 갱신 중…',exact:true}).waitFor();
+    assert.equal(await refresh.isDisabled(),true);
+    assert.equal(await banner.getAttribute('data-missed'),'true');
+    assert.equal(await refresh.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 199, 120)');
+    release();
+    await controls.getByRole('button',{name:'목록 새로고침 다시 시도',exact:true}).waitFor();
+    assert.equal(await banner.getAttribute('data-missed'),'true');
+    snapshotGate=null;
+    await refresh.click();
     await selectCase(missed.id).waitFor();
     await message.filter({hasText:'신규 접수 1건을 확인했습니다.'}).waitFor();
     assert.doesNotMatch(await controls.locator('#qr-queue-status').innerText(),/미반영 알림/);
     assert.match(await controls.locator('#qr-queue-status').innerText(),/마지막 목록 확인/);
+    assert.equal(await banner.getAttribute('data-missed'),'false');
     await controls.locator('[data-qr-confirm="case-queue-00"]').click();
     await page.waitForFunction(()=>document.activeElement?.id==='qr-workflow-heading');
     await controls.getByRole('radio').nth(1).check();
