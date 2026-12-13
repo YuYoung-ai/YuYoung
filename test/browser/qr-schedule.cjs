@@ -240,7 +240,7 @@ async function run() {
     await controls.getByLabel('조회 날짜 기준').selectOption('created');
     await filter('changes').click();
     assert.equal(snapshots(),firstSnapshot,'filters, sorting, search and repeated click use the cached snapshot');
-    await controls.getByRole('button',{name:'목록 새로고침'}).click();
+    await controls.getByRole('button',{name:'새로고침',exact:true}).click();
     await message.filter({hasText:'접수 목록을 새로고침했습니다.'}).waitFor();
 
     failDetail=true;
@@ -281,7 +281,7 @@ async function run() {
     seed('case-cancel','fake-cancel','해솔의원',hours,60,'2030-06-17T11:00:00Z');
     const cancelExt=(await kv.get(key('qrRequest','case-cancel'))).value;
     put('qrRequest','case-cancel',{...cancelExt,changeRequest:{kind:'cancel',state:'pending',note:'일정을 취소합니다.'}});
-    await controls.getByRole('button',{name:'목록 새로고침'}).click();
+    await controls.getByRole('button',{name:'새로고침',exact:true}).click();
     await selectCase('case-cancel').click();
     page.once('dialog',dialog=>dialog.dismiss());
     await controls.getByRole('button',{name:'접수 취소 확정'}).click();
@@ -398,7 +398,7 @@ async function run() {
       put('request',id,{...slot,status:'접수',engineer:'',qrIntake:{...slot.qrIntake,appointmentConfirmed:false}});
       put('qrRequest',id,{...ext,changeRequest:null});
     }
-    await controls.getByRole('button',{name:'목록 새로고침'}).click();
+    await controls.getByRole('button',{name:'새로고침',exact:true}).click();
     await message.filter({hasText:'접수 목록을 새로고침했습니다.'}).waitFor();
     await filter('awaiting').click();
     const more=controls.getByRole('button',{name:'다음 접수 더 보기'});
@@ -446,7 +446,7 @@ async function run() {
     await push(true);
     assert.equal(await banner.getAttribute('data-attention'),null);
     await page.getByRole('tab',{name:'고객 AS 접수 관리'}).click();
-    await controls.locator('#qr-queue-status').filter({hasText:'미반영 알림'}).waitFor();
+    await controls.locator('#qr-queue-status').filter({hasText:'새 AS 요청이 접수됐습니다. 새로고침을 눌러 주세요.'}).waitFor();
     await page.waitForFunction(()=>window.queueAnimations.length===2);
     assert.deepEqual((await page.evaluate(()=>window.queueAnimations)).sort(),['qr-queue-attention','qr-refresh-attention']);
     assert.deepEqual(await banner.evaluate(el=>[getComputedStyle(el).animationDuration,getComputedStyle(el.querySelector('button')).animationDuration]),['3s','3s']);
@@ -463,13 +463,13 @@ async function run() {
     assert.equal(await banner.getAttribute('data-missed'),'true');
     assert.equal(await refresh.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 199, 120)');
     release();
-    await controls.getByRole('button',{name:'목록 새로고침 다시 시도',exact:true}).waitFor();
+    await controls.getByRole('button',{name:'새로고침 다시 시도',exact:true}).waitFor();
     assert.equal(await banner.getAttribute('data-missed'),'true');
     snapshotGate=null;
     await refresh.click();
     await selectCase(missed.id).waitFor();
     await message.filter({hasText:'신규 접수 1건을 확인했습니다.'}).waitFor();
-    assert.doesNotMatch(await controls.locator('#qr-queue-status').innerText(),/미반영 알림/);
+    assert.doesNotMatch(await controls.locator('#qr-queue-status').innerText(),/새 AS 요청이 접수됐습니다/);
     assert.match(await controls.locator('#qr-queue-status').innerText(),/마지막 목록 확인/);
     assert.equal(await banner.getAttribute('data-missed'),'false');
     await controls.locator('[data-qr-confirm="case-queue-00"]').click();

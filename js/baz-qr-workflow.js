@@ -16,7 +16,7 @@
   }).join('')||'<li>알림 기록 없음</li>';
  }
  var panel=document.createElement('section');panel.id='qr-workflow-panel';panel.className='reservation-panel';panel.hidden=true;
- panel.innerHTML='<div class="reservation-heading"><div><h1>고객 AS 접수 관리</h1><p id="qr-metrics"></p></div><button id="qr-refresh" type="button">목록 새로고침</button></div><p id="qr-workflow-message" role="status" aria-live="polite"></p><button id="qr-retry" hidden>같은 기록으로 재시도</button><div id="qr-view-tools" class="qr-view-tools"><input id="qr-search" type="search" aria-label="병원·연락처·증상 검색" placeholder="병원, 연락처, 증상 검색"><select id="qr-sort" aria-label="접수 정렬"><option value="priority">처리 우선순위</option><option value="visit">방문 시간순</option><option value="new">최근 접수순</option></select><select id="qr-period" aria-label="방문 조회 기간"><option value="all">전체 기간</option><option value="today">오늘</option><option value="week">향후 7일</option><option value="month">최근·향후 30일</option></select></div><div id="qr-filters" class="qr-filters"></div><p id="qr-found" role="status"></p><div class="qr-case-layout"><div><h2>접수 목록</h2><ul id="qr-cases"></ul></div><div><button id="qr-list-back" type="button">‹ 접수 목록</button><div id="qr-case-detail"></div></div></div><details class="qr-system-tools"><summary>연동 관리</summary><div class="actions"><button id="qr-pump" type="button">대기 중인 연동 작업 처리</button><button id="qr-reconcile" type="button">연동 누락 복구</button><button id="qr-results" type="button">설문 점수·의견</button><span id="qr-admin-tools" hidden><button id="qr-toggle-ingress" type="button"></button></span></div><ul id="qr-jobs"></ul><details><summary>알림 처리 기록</summary><ul id="qr-push-log"></ul></details><div id="qr-survey-results" hidden></div></details>';
+ panel.innerHTML='<div class="reservation-heading"><div><h1>고객 AS 접수 관리</h1><p id="qr-metrics"></p></div><button id="qr-refresh" type="button">새로고침</button></div><p id="qr-workflow-message" role="status" aria-live="polite"></p><button id="qr-retry" hidden>같은 기록으로 재시도</button><div id="qr-view-tools" class="qr-view-tools"><input id="qr-search" type="search" aria-label="병원·연락처·증상 검색" placeholder="병원, 연락처, 증상 검색"><select id="qr-sort" aria-label="접수 정렬"><option value="priority">처리 우선순위</option><option value="visit">방문 시간순</option><option value="new">최근 접수순</option></select><select id="qr-period" aria-label="방문 조회 기간"><option value="all">전체 기간</option><option value="today">오늘</option><option value="week">향후 7일</option><option value="month">최근·향후 30일</option></select></div><div id="qr-filters" class="qr-filters"></div><p id="qr-found" role="status"></p><div class="qr-case-layout"><div><h2>접수 목록</h2><ul id="qr-cases"></ul></div><div><button id="qr-list-back" type="button">‹ 접수 목록</button><div id="qr-case-detail"></div></div></div><details class="qr-system-tools"><summary>연동 관리</summary><div class="actions"><button id="qr-pump" type="button">대기 중인 연동 작업 처리</button><button id="qr-reconcile" type="button">연동 누락 복구</button><button id="qr-results" type="button">설문 점수·의견</button><span id="qr-admin-tools" hidden><button id="qr-toggle-ingress" type="button"></button></span></div><ul id="qr-jobs"></ul><details><summary>알림 처리 기록</summary><ul id="qr-push-log"></ul></details><div id="qr-survey-results" hidden></div></details>';
  document.querySelector('main').append(panel);
  var queueControls=document.createElement('div');queueControls.className='qr-queue-update';
  var queueStatus=document.createElement('p');
@@ -51,8 +51,8 @@
   queueStatus.hidden=!lastQueueRead&&!queueMissed;
   queueIcon.hidden=!queueMissed;
   queueStatus.dataset.state=queueMissed?'missed':'checked';
-  var copy=(queueMissed?'미반영 알림 · 목록 새로고침으로 확인해 주세요. ':'')+
-   (lastQueueRead?'마지막 목록 확인 '+lastQueueRead:'');
+  var copy=[queueMissed?'새 AS 요청이 접수됐습니다. 새로고침을 눌러 주세요.':'',
+   lastQueueRead?'마지막 목록 확인 '+lastQueueRead:''].filter(Boolean).join(' · ');
   if(queueStatus.textContent!==copy)queueStatus.textContent=copy;
   playQueueAttention();
  }
@@ -572,7 +572,7 @@
   }
   finally{
    button.disabled=false;button.removeAttribute('aria-busy');
-   button.textContent=loaded?'목록 새로고침':'목록 새로고침 다시 시도';
+   button.textContent=loaded?'새로고침':'새로고침 다시 시도';
   }
  };
  $('qr-retry').onclick=retry;
