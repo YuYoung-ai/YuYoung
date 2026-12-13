@@ -72,7 +72,8 @@
             <label>종료 시간<input type="time" name="end"></label>
           </div>
         </section>
-        <label class="qr-schedule-engineer">담당 엔지니어<select name="engineer"><option value="">담당 선택</option></select></label>
+        <label class="qr-schedule-engineer" for="qr-schedule-engineer">담당 엔지니어</label>
+        <select id="qr-schedule-engineer" name="engineer"><option value="">담당 선택</option></select>
         <span class="qr-schedule-availability" role="status"></span>
       </div>
       <p class="qr-schedule-summary" hidden><strong>변경 요약</strong><span></span></p>
@@ -101,7 +102,7 @@
     history.hidden = true;
     form.append(history);
     let slots = [], pick = '', direct = false, loaded = false, people = [];
-    let serial = 0, timer, saving = false, historyLoaded = false;
+    let serial = 0, timer, saving = false, historyLoaded = false, historyLoading = false, checking = false;
 
     function renderChoices() {
       choices.replaceChildren();
@@ -157,7 +158,7 @@
         range(visit.startAt, visit.endAt), ' · ', assignee.value
       ].join('');
       status.textContent = ready ? '방문 가능' : '';
-      if (submit) submit.disabled = !ready || saving || blocked();
+      if (submit) submit.disabled = !ready || checking || saving || blocked();
     }
 
     async function read(params = {}) {
@@ -169,6 +170,8 @@
     async function load() {
       const attempt = ++serial;
       clearTimeout(timer);
+      checking = true;
+      choices.inert = true;
       recheck.hidden = true;
       fields.hidden = true;
       updatePeople();
@@ -186,20 +189,28 @@
         check.textContent = slots.length && !direct && !pick ? '방문 가능한 희망 일정을 선택해 주세요.' : '';
         if (canEdit) {
           fields.hidden = !direct && !pick;
-          if (direct && selectedVisit()) checkManual();
           if (pick) updatePeople(selectedVisit().available);
         }
       } catch (error) {
         if (signal.aborted || attempt !== serial) return;
         check.textContent = error.message;
         recheck.hidden = false;
+      } finally {
+        if (attempt === serial && !signal.aborted) {
+          choices.inert = false;
+          checking = false;
+          updateSummary();
+        }
       }
+      if (attempt === serial && !signal.aborted && !recheck.hidden) return;
+      if (attempt === serial && canEdit && direct && selectedVisit()) await checkManual();
     }
 
     async function checkManual() {
       const visit = selectedVisit();
       const attempt = ++serial;
       if (!direct) return;
+      recheck.hidden = true;
       updatePeople();
       if (!visit) {
         check.textContent = day.value && start.value && end.value ? '종료 시간은 시작 시간 이후로, 방문 시간은 30분 단위로 설정해 주세요.' : '';
@@ -223,7 +234,7 @@
     }
 
     choices.onchange = event => {
-      if (blocked() || saving || event.target.name !== 'preference') return;
+      if (blocked() || checking || saving || event.target.name !== 'preference') return;
       pick = event.target.value;
       fields.hidden = false;
       check.textContent = '';
@@ -269,7 +280,9 @@
     historyToggle.onclick = async () => {
       history.hidden = !history.hidden;
       historyToggle.setAttribute('aria-expanded', String(!history.hidden));
-      if (history.hidden || historyLoaded) return;
+      historyToggle.textContent = history.hidden ? '이력 보기' : '이력 닫기';
+      if (history.hidden || historyLoaded || historyLoading) return;
+      historyLoading = true;
       history.textContent = '이력을 불러오고 있습니다…';
       try {
         const result = await api.get('qr_schedule_notice', { requestId: request.id }, { signal });
@@ -284,7 +297,7 @@
         historyLoaded = true;
       } catch (error) {
         history.textContent = error.message;
-      }
+      } finally { historyLoading = false; }
     };
     signal.addEventListener('abort', () => { ++serial; clearTimeout(timer); }, { once: true });
     void load();

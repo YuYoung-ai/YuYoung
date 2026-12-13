@@ -63,7 +63,8 @@
 #qr-workflow-panel #qr-cases :is(.qr-list-heading, .qr-list-date) { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 #qr-workflow-panel #qr-cases small { font-size: 11px; color: var(--schedule-muted); }
 #qr-workflow-panel #qr-cases .qr-case-with-confirm .qr-list-engineer { padding-inline-end: 32px; }
-#qr-workflow-panel .qr-pending-state, #qr-workflow-panel .qr-change-note {
+#qr-workflow-panel :is(#qr-cases, #qr-case-detail) .qr-state.qr-pending-state,
+#qr-workflow-panel .qr-change-note {
   color: var(--schedule-warning);
   background: var(--schedule-warning-bg);
 }
@@ -79,7 +80,22 @@
 }
 #qr-workflow-panel .qr-workflow-controls:has(.qr-schedule-form) { padding: 0; border: 0; box-shadow: none; background: transparent; margin-top: 10px; }
 #qr-workflow-panel .qr-workflow-controls h3 { margin: 10px 0; }
-#qr-workflow-panel .qr-schedule-form { display: grid; gap: 8px; }
+#qr-workflow-panel #qr-case-detail .qr-schedule-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+#qr-workflow-panel #qr-case-detail .qr-case-facts {
+  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  gap: 6px 14px;
+}
+#qr-workflow-panel #qr-case-detail .qr-case-facts dd { min-width: 0; overflow-wrap: anywhere; }
 #qr-workflow-panel .qr-schedule-current,
 #qr-workflow-panel .qr-schedule-summary {
   display: flex;
@@ -135,12 +151,15 @@
 #qr-workflow-panel .qr-schedule-times { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)); gap: 8px; }
 #qr-workflow-panel .qr-schedule-times label,
 #qr-workflow-panel .qr-schedule-engineer { display: grid; gap: 4px; min-width: 0; margin: 0; font-size: 13px; font-weight: 650; }
+#qr-workflow-panel .qr-schedule-engineer { grid-column: 1 / -1; }
 #qr-workflow-panel .qr-schedule-times input,
-#qr-workflow-panel .qr-schedule-engineer select { width: 100%; min-width: 0; box-sizing: border-box; }
+#qr-workflow-panel #qr-schedule-engineer { width: 100%; min-width: 0; box-sizing: border-box; }
 #qr-workflow-panel .qr-schedule-check, #qr-workflow-panel .qr-schedule-feedback { margin: 0; font-size: 13px; }
 #qr-workflow-panel .qr-schedule-form :is(p,span):empty { display: none; }
 #qr-workflow-panel .qr-schedule-actions { display: flex; justify-content: space-between; gap: 8px; padding-block: 8px; }
+#qr-workflow-panel .qr-schedule-actions button { margin: 0; }
 #qr-workflow-panel .qr-schedule-actions .primary { color: white; background: var(--schedule-blue); }
+#qr-workflow-panel button[aria-busy="true"] { cursor: wait; }
 #qr-workflow-panel .qr-schedule-outcome { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #qr-workflow-panel .qr-schedule-outcome p { padding: 5px 8px; margin: 0; border-radius: 6px; background: var(--schedule-tint); }
 #qr-workflow-panel :is(.qr-outcome-saved, .qr-outcome-notice[data-state="delivered"]) { color: var(--schedule-success); background: var(--schedule-success-bg); }
@@ -153,13 +172,24 @@
   #qr-workflow-panel #qr-cases [data-qr-select] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #qr-workflow-panel #qr-cases .qr-symptom { grid-column: 1 / -1; }
 }
+body.staff-work.mode-mobile #qr-workflow-panel .qr-case-layout { display: block; }
+body.staff-work.mode-mobile #qr-workflow-panel:not(.is-detail) .qr-case-layout > div:last-child,
+body.staff-work.mode-mobile #qr-workflow-panel.is-detail .qr-case-layout > div:first-child,
+body.staff-work.mode-mobile #qr-workflow-panel.is-detail :is(#qr-view-tools, #qr-filters) { display: none; }
+body.staff-work.mode-mobile #qr-workflow-panel.is-detail #qr-list-back { display: inline-flex; margin-bottom: 12px; }
+body.staff-work.mode-mobile #qr-workflow-panel .qr-case-columns { display: none; }
+body.staff-work.mode-mobile #qr-workflow-panel #qr-cases [data-qr-select] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+body.staff-work.mode-mobile #qr-workflow-panel #qr-cases .qr-symptom { grid-column: 1 / -1; }
 @media (max-width: 760px) {
   #qr-workflow-panel .qr-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #qr-workflow-panel .qr-view-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #qr-workflow-panel #qr-search { grid-column: 1 / -1; }
   #qr-workflow-panel .qr-slot { grid-template-columns: auto auto minmax(0, 1fr); }
   #qr-workflow-panel .qr-slot-badge { grid-column: 3; }
+  #qr-workflow-panel :is(.qr-slot, .qr-schedule-actions button, #qr-list-back, .qr-detail-actions button) { min-height: 44px; }
+  #qr-workflow-panel.is-detail .reservation-heading { margin-bottom: 12px; }
   #qr-workflow-panel .qr-case-layout { display: block; }
+  #qr-workflow-panel #qr-case-detail .qr-case-facts { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; }
   #qr-workflow-panel .qr-schedule-times { grid-template-columns: 1fr 1fr; }
   #qr-workflow-panel .qr-schedule-times label:first-child { grid-column: 1 / -1; }
 }
