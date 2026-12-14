@@ -386,10 +386,58 @@
     var html=name==='hospitalInput'?input(name,'text','role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off"'):name==='symptom'?'<textarea data-inline-field="symptom" aria-label="접수 내용" rows="3" maxlength="4000">'+esc(f.symptom)+'</textarea>':name==='gubun'?select(['A/S','점검']):name==='status'?select(statuses):name==='engineer'?select(state.engineers,'미배정'):name==='sales'?select(dbValues('sales'),'미기록'):name==='asType'||name==='ncare'?select(dbValues(name),'병원DB 값 사용'):name==='visit'||name==='registered'||name==='deadline'?'<span class="edit-datetime">'+input(name+'Date','date')+input(name+'Time','text','inputmode="numeric" maxlength="5" placeholder="10:00 또는 1000"')+'</span>':input(name,'text','maxlength="60"');
     return '<span class="field-editor">'+html+'<button type="button" data-edit-done="'+esc(r.id)+'" aria-label="입력 적용">✓</button></span>';
   }
+  // Persist field names only. Keep the comparison values in memory for this
+  // edit so ordinary keystrokes never perform another hospital lookup.
+  var inlineBases=new WeakMap();
+  function editBaseline(d,r){
+    var cached=inlineBases.get(d);
+    if(!cached||cached.revision!==r.revision){
+      cached={revision:r.revision,values:inlineValues(r)};
+      inlineBases.set(d,cached);
+    }
+    return cached.values;
+  }
+  function changedInlineFields(form,base){
+    return Object.keys(base).filter(function(k){
+      if(k==='acknowledgeDuplicates'||k==='acknowledgeHospitalChange'||k==='hospitalInput')return false;
+      var local=form[k],server=base[k];
+      if(k.endsWith('Time')){local=normalizeTime(local)||local;server=normalizeTime(server)||server;}
+      return String(local??'')!==String(server??'');
+    });
+  }
+  function rebaseInline(d){
+    var latest=inlineValues(d.current),local=d.form;
+    var keys=Array.isArray(d.edited)?d.edited:changedInlineFields(local,latest);
+    var merged=Object.assign({},latest);
+    keys.forEach(function(k){
+      if(Object.hasOwn(merged,k)&&Object.hasOwn(local,k))merged[k]=local[k];
+    });
+    if(keys.includes('hospitalKey')){
+      // Sales and service terms are derived from the selected hospital.
+      ['hospitalInput','sales','asType','ncare'].forEach(function(k){if(Object.hasOwn(local,k))merged[k]=local[k];});
+    }
+    merged.acknowledgeDuplicates=false;merged.acknowledgeHospitalChange=false;
+    d.edited=changedInlineFields(merged,latest);
+    inlineBases.set(d,{revision:d.current.revision,values:latest});
+    d.form=merged;d.baseRevision=d.current.revision;
+    delete d.current;delete d.error;delete d.duplicate;
+  }
+  function inlineComparison(d){
+    if(!d.current)return '';
+    var current=d.current,latest=inlineValues(current),keys=Array.isArray(d.edited)?d.edited:changedInlineFields(d.form,latest);
+    var changes=keys.filter(function(k){return Object.hasOwn(latest,k)&&k!=='hospitalInput'&&latest[k]!==d.form[k];}).map(function(k){
+      var name=k.replace(/Date$|Time$/,''),caption=k==='hospitalKey'?'병원명':(editLabels[name]||name)+(k.endsWith('Date')?' 날짜':k.endsWith('Time')?' 시간':'');
+      if(k==='hospitalKey')k='hospitalInput';
+      return '<p>'+esc(caption)+' · 서버 '+esc(latest[k]||'미기록')+' → 내 입력 '+esc(d.form[k]||'미기록')+'</p>';
+    }).join('');
+    return '<details class="inline-conflict"><summary>서버의 최신 값 비교</summary><p>'+esc(current.hospitalName+' · '+current.symptom+' · '+time(current.visitAt)+' · '+current.status)+'</p>'+
+      (!Array.isArray(d.edited)?'<p class="notice">이전 버전 초안은 수정 항목을 구분할 수 없습니다. 아래 차이를 모두 확인하세요. 계속하면 표시한 항목에 초안 값을 적용합니다.</p>':'')+changes+
+      '<button type="button" data-inline-rebase="'+esc(current.id)+'">최신 값 확인 후 내 입력으로 계속 수정</button></details>';
+  }
   function inlineActions(r){
     var d=inlineDrafts[r.id];if(!d)return '';
     var f=d.form,stale=d.baseRevision!==r.revision;
-    return '<div class="inline-actions"><span class="hint">미저장 수정 · 이 PC에 보관</span>'+(hospitalChanged(r,f.hospitalKey)?'<label class="check"><input type="checkbox" data-inline-field="acknowledgeHospitalChange"'+(f.acknowledgeHospitalChange?' checked':'')+'>병원 변경 확인 · 기존 댓글·결과 유지</label>':'')+(d.duplicate?'<label class="check"><input type="checkbox" data-inline-field="acknowledgeDuplicates"'+(f.acknowledgeDuplicates?' checked':'')+'>중복 일정 확인</label>':'')+(d.error||stale?'<p class="notice">'+esc(d.error||(stale?'다른 사용자의 변경이 있습니다. 최신 값과 비교하세요.':''))+'</p>':'')+(d.current?'<details class="inline-conflict"><summary>서버의 최신 값 비교</summary><p>'+esc(d.current.hospitalName+' · '+d.current.symptom+' · '+time(d.current.visitAt)+' · '+d.current.status)+'</p><button type="button" data-inline-rebase="'+esc(r.id)+'">최신 값 확인 후 내 입력으로 계속 수정</button></details>':'')+'<button type="button" data-inline-reset="'+esc(r.id)+'">되돌리기</button><button type="button" class="primary" data-inline-save="'+esc(r.id)+'">접수 저장</button></div>';
+    return '<div class="inline-actions"><span class="hint">미저장 수정 · 이 PC에 보관</span>'+(hospitalChanged(r,f.hospitalKey)?'<label class="check"><input type="checkbox" data-inline-field="acknowledgeHospitalChange"'+(f.acknowledgeHospitalChange?' checked':'')+'>병원 변경 확인 · 기존 댓글·결과 유지</label>':'')+(d.duplicate?'<label class="check"><input type="checkbox" data-inline-field="acknowledgeDuplicates"'+(f.acknowledgeDuplicates?' checked':'')+'>중복 일정 확인</label>':'')+(d.error||stale?'<p class="notice">'+esc(d.error||(stale?'다른 사용자의 변경이 있습니다. 최신 값과 비교하세요.':''))+'</p>':'')+inlineComparison(d)+'<button type="button" data-inline-reset="'+esc(r.id)+'">되돌리기</button><button type="button" class="primary" data-inline-save="'+esc(r.id)+'">접수 저장</button></div>';
   }
   function renderEdits(){flushInlineDrafts();renderList();if(state.detail)renderDetail();}
   function beginEdit(event){
@@ -405,18 +453,23 @@
     if(b.dataset.editDone){var container=b.closest('[data-inline-form]');if(container)captureInline(container);activeField=null;renderEdits();return true;}
     if(b.dataset.inlineSave){saveInline({target:b,preventDefault:function(){}});return true;}
     if(b.dataset.inlineReset){delete inlineDrafts[b.dataset.inlineReset];flushInlineDrafts(true);activeField=null;renderEdits();return true;}
-    if(b.dataset.inlineRebase){var d=inlineDrafts[b.dataset.inlineRebase];if(d?.current){d.baseRevision=d.current.revision;delete d.current;delete d.error;flushInlineDrafts(true);renderEdits();}return true;}
+    if(b.dataset.inlineRebase){var d=inlineDrafts[b.dataset.inlineRebase];if(d?.current){rebaseInline(d);activeField=null;flushInlineDrafts(true);renderEdits();}return true;}
     return false;
   }
   function captureInline(form,changedField){
     if(busy||pending||syncing||bulkWorking||referenceRefreshing)return null;
     var r=state.requests.find(function(r){return r.id===form.dataset.inlineForm;});if(!r)return null;
-    var d=inlineDrafts[r.id]||{baseRevision:r.revision,form:inlineValues(r)},f=d.form,previousKey=f.hospitalKey,previousInput=f.hospitalInput;
+    var d=inlineDrafts[r.id]||{baseRevision:r.revision};
+    if(!d.form)d.form=Object.assign({},editBaseline(d,r));
+    var f=d.form,previousKey=f.hospitalKey,previousInput=f.hospitalInput;
+    var before=Object.assign({},f);
     form.querySelectorAll('[data-inline-field]').forEach(function(x){if(changedField&&x.dataset.inlineField!==changedField)return;f[x.dataset.inlineField]=x.type==='checkbox'?x.checked:x.value;});
     var matches=[];
     if(!changedField||f.hospitalInput!==previousInput){matches=state.hospitals.filter(function(h){return h.origin!=='flow'&&(label(h)===f.hospitalInput.trim()||h.name===f.hospitalInput.trim());});f.hospitalKey=matches.length===1?matches[0].key:'';}
     if(previousKey!==f.hospitalKey){if(matches.length===1)f.sales=matches[0].sales||'';f.asType='';f.ncare='';f.acknowledgeHospitalChange=false;var hospitalAck=form.querySelector('[data-inline-field="acknowledgeHospitalChange"]');if(hospitalAck)hospitalAck.checked=false;}
     if(changedField&&!['acknowledgeDuplicates','acknowledgeHospitalChange'].includes(changedField)){f.acknowledgeDuplicates=false;var duplicateAck=form.querySelector('[data-inline-field="acknowledgeDuplicates"]');if(duplicateAck)duplicateAck.checked=false;}
+    if(d.baseRevision===r.revision)d.edited=changedInlineFields(f,editBaseline(d,r));
+    else if(Array.isArray(d.edited))d.edited=Array.from(new Set(d.edited.concat(changedInlineFields(f,before))));
     inlineDrafts[r.id]=d;if(changedField)scheduleInlineDrafts();else flushInlineDrafts(true);form.classList.add('dirty');
     if(changedField)inlineBulkMessage='';updateInlineBulkControls();
     var ack=form.querySelector('[data-inline-hospital-ack]');if(ack)ack.hidden=!f.hospitalKey||!hospitalChanged(r,f.hospitalKey);return d;
