@@ -1761,7 +1761,8 @@ document.querySelector('.tabs').addEventListener('click',e=>{
   if(curTab==='dash') renderDash();
   if(curTab==='recent') renderRecent();
   if(curTab==='table'){
-    if(!pcRecentRequested){ pcRecentRequested=true; pcLoadRecent(pcRenderVisitTable); }
+    pcRecentRequested=true;
+    pcLoadRecent();
     pcRenderVisitTable(); pcProgWake();
   }
   // 병원조회 탭 복귀 시 relayout — display:none 이었다가 돌아오면 타일이 회색으로 깨진다.
@@ -3296,6 +3297,17 @@ window.pcAddToSchedUI=pcAddToSchedUI;
 
 var pcVisitScope='hospitals', pcVisitHospital='', pcVisitLimit=60, pcVisitSaved='';
 
+// 표의 점검 상태는 최근 현장 방문일이 병원정보DB보다 오래되지 않은 경우에 갱신한다.
+// 현장 보고 집계와 같이 N-CARE 가입 병원의 고객 방문(A/S 포함)을 점검일로 센다.
+function pcHospitalWithFieldVisit(h){
+  const last=pcFieldVisitDates.get(h.n);
+  if(!isNcare(h) || !last || last<(h.li||'')) return h;
+  const days=daysSince(last);
+  if(days==null || days<0) return h;
+  const status=days<=30?'정상':days<=60?'점검대상':days<=90?'권고':'경고';
+  return h.li===last && h.st===status ? h : Object.assign({},h,{li:last,st:status});
+}
+
 function pcVisitTableLabels(){
   var labels={visitDateLabel:'visitDate',visitAssigneeLabel:'visitAssignee',visitCancel:'visitCancel',visitSubmit:'visitAdd'};
   Object.keys(labels).forEach(function(id){ document.getElementById(id).textContent=t(labels[id]); });
@@ -3368,9 +3380,9 @@ function pcVisitTableHTML(rows,visitsByHospital){
 function pcRenderVisitTable(){
   if(curTab!=='table') return;
   var search=document.getElementById('visitSearch'), keyword=normalize(search.value);
-  var hospitals=(HOSPITALS||[]).filter(function(h){
-    return (pcVisitScope!=='due' || isDue(h)) && (!keyword || normalize(h.n).indexOf(keyword)>=0);
-  });
+  var hospitals=HOSPITALS.filter(function(h){ return !keyword || normalize(h.n).indexOf(keyword)>=0; })
+    .map(pcHospitalWithFieldVisit);
+  if(pcVisitScope==='due') hospitals=hospitals.filter(isDue);
   var rows=pcVisitRows(), visitsByHospital=new Map();
   rows.forEach(function(it){
     if(!visitsByHospital.has(it.h)) visitsByHospital.set(it.h,[]);
@@ -4264,10 +4276,42 @@ function pcSkillBadge(name){
 var PC_RECENT_TTL=5*60*1000;
 var pcRecentTs=(function(){ try{ return parseInt(localStorage.getItem('baz_pc_recent_ts')||'0',10)||0; }catch(e){ return 0; } })();
 var PC_RECENT_REV_KEY='baz_pc_recent_rev';
+var PC_FIELD_VISITS_KEY='baz_pc_field_visits_v1';
+var pcFieldVisitDates=new Map(), pcFieldVisitDay='';
 var PC_RECENT_REV=(function(){ try{return localStorage.getItem(PC_RECENT_REV_KEY)||'';}catch(e){return '';} })();
 var pcRecentInFlight=false, pcRecentBooted=false, pcRecentPromise=null, pcRecentForce=false;
 // 기기 캐시는 표시 전용이다. 자동 완료에는 현재 세션에서 서버가 확인한 행만 쓴다.
 var pcRecentBase=null, pcRecentConfirmed=null, pcVerifyRecent=false, pcRecentLocalKey=null;
+function pcReadFieldVisitsCache(){
+  try{
+    const cached=JSON.parse(localStorage.getItem(PC_FIELD_VISITS_KEY)||'null');
+    if(!PC_RECENT_REV || !cached || cached.rev!==PC_RECENT_REV || cached.day!==pcTodayStr() || !Array.isArray(cached.entries)) return;
+    pcFieldVisitDates=new Map(cached.entries);
+    pcFieldVisitDay=cached.day;
+  }catch(e){}
+}
+function pcUpdateFieldVisits(rows,rev){
+  const today=pcTodayStr(), next=new Map();
+  for(const row of rows){
+    const hospital=row.hosp.trim();
+    if(!hospital || /\[\s*데모\s*장비\s*\]/.test(String(row.detail||''))) continue;
+    const day=pcDateKey(row.date);
+    if(!parseDateYMD(day) || day>today) continue;
+    if(day>(next.get(hospital)||'')) next.set(hospital,day);
+  }
+  const changed=next.size!==pcFieldVisitDates.size || Array.from(next).some(([name,day])=>pcFieldVisitDates.get(name)!==day);
+  pcFieldVisitDates=next;
+  pcFieldVisitDay=today;
+  try{ if(rev) localStorage.setItem(PC_FIELD_VISITS_KEY,JSON.stringify({rev,day:today,entries:[...next]})); }catch(e){}
+  if(changed && curTab==='table'){
+    const detail=document.getElementById('pcDetailModal');
+    if(detail?.classList.contains('show') && pcSelName) pcRenderDetail(pcSelName);
+    if(pcVisitScope==='visits') return;
+    const sortKey=document.activeElement?.closest('#visitRows th[data-sortkey]')?.dataset.sortkey;
+    pcRenderVisitTable();
+    if(sortKey) document.querySelector('#visitRows th[data-sortkey="'+sortKey+'"]')?.focus();
+  }
+}
 function pcLoadRecent(cb, force, combined){
   var local=pcLocalRecent(), localKey=JSON.stringify(local);
   if(!pcRecentBooted){
@@ -4280,6 +4324,7 @@ function pcLoadRecent(cb, force, combined){
       pcRecentTs=0; PC_RECENT_REV='';
       try{ localStorage.removeItem(PC_RECENT_REV_KEY); }catch(e){}
     }
+    pcReadFieldVisitsCache();
     if(pcRecentBase || local.length){
       pcRecent=pcMergeRecent(local.concat(pcRecentBase||[]));
       pcRecentState='done';
@@ -4292,11 +4337,13 @@ function pcLoadRecent(cb, force, combined){
     pcRecent=pcMergeRecent(local.concat(pcRecentBase||[]));
     if(cb)cb();
   }
-  var needsBody=pcVerifyRecent && !pcRecentConfirmed;
+  var needsVisitDates=pcFieldVisitDay!==pcTodayStr();
+  var needsBody=needsVisitDates || (pcVerifyRecent && !pcRecentConfirmed);
   var supplied=combined&&combined.success===true&&
     ((combined.nochange===true&&!needsBody&&combined.rev===PC_RECENT_REV&&pcRecentBase!==null)||
       (combined.nochange!==true&&pcRecentRows(combined.data)));
-  if(!supplied && !force && !pcVerifyRecent && pcRecentTs && Date.now()>=pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
+  if(!supplied && !force && !pcVerifyRecent && (curTab!=='table' || !needsVisitDates) &&
+      pcRecentTs && Date.now()>=pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
   if(!HANDOVER_URL){ if(!pcRecent.length){ pcRecentState='done'; } return Promise.resolve(!!pcRecent.length); }
   if(pcRecentInFlight){
     if(supplied) return pcRecentPromise.then(function(){ return pcLoadRecent(cb,force,combined); });
@@ -4337,6 +4384,7 @@ function pcLoadRecent(cb, force, combined){
       pcRecentState='done';
       pcRecentTs=Date.now();
       PC_RECENT_REV=(d&&d.rev)||'';
+      pcUpdateFieldVisits(data,PC_RECENT_REV);
       try{ localStorage.setItem('baz_pc_recent_cache', JSON.stringify(pcRecentBase)); localStorage.setItem('baz_pc_recent_ts', String(pcRecentTs)); if(PC_RECENT_REV)localStorage.setItem(PC_RECENT_REV_KEY,PC_RECENT_REV); }catch(e){}
       pcVerifyRecent=false;
       pcAutoAdvanceFromHandover(pcRecentConfirmed);
@@ -4355,6 +4403,12 @@ function pcLoadRecent(cb, force, combined){
     function(){ pcRecentInFlight=false; pcRecentPromise=null; pcRecentForce=false; return false; });
   return pcRecentPromise;
 }
+// 같은 브라우저의 현장 기록 탭이 저장을 알리면 서버에서 새 스냅샷을 확인한다.
+window.addEventListener('storage',function(event){
+  if(event.key!=='baz_recent_handover' || !event.newValue || curTab!=='table') return;
+  pcRecentTs=0;
+  if(document.visibilityState==='visible') pcLoadRecent(null,true);
+});
 // 오늘 날짜(yyyy-MM-dd) — 서버(handover_gas.gs)·handover 시트와 동일하게 Asia/Seoul 고정.
 // PC 시계/표준시간대가 어긋나 있으면 하루가 엉뚱한 시각에 넘어가 일정이 근무 중에 초기화되고
 // '오늘 완료' 매칭도 빗나가므로 기기 로컬 시간을 쓰지 않는다(미지원 환경만 로컬로 폴백).
@@ -4739,6 +4793,7 @@ function pcRenderDetail(name, box){
   for(var i=0;i<HOSPITALS.length;i++){ if(HOSPITALS[i].n===name){ h=HOSPITALS[i]; break; } }
   if(!h){ for(var j=0;j<pcList.length;j++){ if(pcList[j].n===name){ h=pcList[j]; break; } } }
   if(!h){ box.innerHTML='<div class="tl-empty">'+escapeHtml(t('notFound'))+'</div>'; return; }
+  if(curTab==='table') h=pcHospitalWithFieldVisit(h);
   var hp=(h.hpv||'').trim()||getLastHpVer(h.n);
   var ui=(h.uiv||'').trim()||getLastUiVer(h.n);
   var tags='';
