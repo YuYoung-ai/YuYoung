@@ -97,7 +97,28 @@
     $('handover-status-detail').textContent=detail+(referenceError?'\n병원 기준정보 갱신 오류: '+referenceError:'');
   }
   function err(id,message){$(id).textContent=message||'';$(id).hidden=!message;}
-  function updatePending(){ $('pending').hidden=!pending; $('retry').disabled=busy||bulkWorking;updateSelection();updateRosterControls(); }
+  // A late bootstrap/sync must not overwrite QR receipts received during that read.
+  // These rows do not advance the service cursor. Only work_sync can do that.
+  var queuedQrChanges=new Map();
+  function publishQrChanges(requests){
+    if(requests.length)window.dispatchEvent(new CustomEvent('baz-service-qr-changed',{detail:{requests:requests}}));
+  }
+  function flushQrChanges(){
+    if(!queuedQrChanges.size||!state.loaded||busy||syncing||pending||bulkWorking)return;
+    if(window.BazAuth.name()!==account){queuedQrChanges.clear();return;}
+    var added=[],changed=false;
+    state.requests.forEach(function(old,index){
+      var incoming=queuedQrChanges.get(old.id);
+      if(!incoming)return;
+      queuedQrChanges.delete(old.id);
+      if(incoming.revision>old.revision){state.requests[index]=incoming;changed=true;}
+    });
+    queuedQrChanges.forEach(function(r){added.push(r);});
+    queuedQrChanges.clear();
+    if(added.length)state.requests=added.reverse().concat(state.requests);
+    if(changed||added.length){void persistSnapshot();renderList();}
+  }
+  function updatePending(){ flushQrChanges();$('pending').hidden=!pending; $('retry').disabled=busy||bulkWorking;updateSelection();updateRosterControls(); }
   function rosterLabel(r){var p=r.date.split('-');return Number(p[1])+'/'+Number(p[2])+' '+r.person+' '+r.type;}
   function rosterItems(){return state.roster.filter(function(r){return !r.deletedAt;}).sort(function(a,b){return a.date.localeCompare(b.date)||a.person.localeCompare(b.person,'ko');});}
   function rosterRows(items,empty){
@@ -646,7 +667,7 @@
     $('review-alert').hidden=!counts.globalReview;$('review-alert-count').textContent=counts.globalReview+'건';
     var sourceAlerts=requests.filter(function(r){return !r.deletedAt&&!r.purgedAt&&r.handoverReviewCount>0;});
     $('workspace-alerts').hidden=!sourceAlerts.length&&!counts.globalReview;$('workspace-alert-count').textContent='원본 변경 '+sourceAlerts.length+'건 · 결과 확인 '+counts.globalReview+'건 · 전체 기간';
-    if($('source-review-alert')){$('source-review-alert').hidden=!sourceAlerts.length;$('source-review-alert').innerHTML='<summary>Handover 원본 변경 확인 · '+sourceAlerts.length+'건 <small>전체 기간</small></summary><div>'+sourceAlerts.map(function(r){return '<button type="button" data-open="'+esc(r.id)+'">'+esc(r.hospitalName)+' · '+esc(time(r.visitAt))+' · '+r.handoverReviewCount+'개 기록</button>';}).join('')+'</div>';}
+    if($('source-review-alert')){$('source-review-alert').hidden=!sourceAlerts.length;$('source-review-alert').innerHTML='<summary>Handover 원본 변경 확인 · '+sourceAlerts.length+'건 <small>전체 기간</small></summary><div>'+sourceAlerts.map(function(r){return '<button type="button" data-open="'+esc(r.id)+'">'+esc(r.hospitalName)+' · '+esc(visitLabel(r))+' · '+r.handoverReviewCount+'개 기록</button>';}).join('')+'</div>';}
 
     $('trash-toggle').setAttribute('aria-pressed',String(state.filter==='trash'));$('trash-toggle').textContent=state.filter==='trash'?'휴지통 닫기':'휴지통';
     var rows=requests.filter(function(r){
@@ -676,11 +697,11 @@
     var shown=rows.slice((state.page-1)*50,state.page*50);shownRequests=shown;updateSelection();
     if(!shown.length){var unmapped=workspaceView==='mine'&&!role.engineer&&state.filter!=='trash';$('list').innerHTML='<div class="empty"><strong>'+(unmapped?'본인 담당자 연결을 확인해 주세요.':requests.length?(workspaceView==='attention'?'조건에 맞는 확인할 업무가 없습니다':'조건에 맞는 업무가 없습니다'):equipmentView==='demo'?'등록된 데모장비 업무가 없습니다':'등록된 A/S 업무가 없습니다')+'</strong>'+(unmapped?'<a href="install.html">앱 설치·알림 설정에서 담당자 연결 확인</a>':requests.length?'검색어나 기간·업무 범위를 변경해 보세요.':'상단의 접수 등록에서 첫 요청을 등록하세요.')+'</div>';if(inspectionList)inspectionList.hydrate($('list'),[]);return;}
     function rowButton(r){var shown=displayRequest(r);return (editMode?editable(r,'hospitalInput',shown.hospitalName)+'<button class="row-detail-link" data-open="'+esc(r.id)+'">상세 보기</button>':'<button class="row-open" data-open="'+esc(r.id)+'">'+esc(shown.hospitalName)+'</button>')+'<div class="summary">'+(r.sn?'<span>장비 S/N '+esc(r.sn)+' · </span>':'')+editable(r,'symptom',r.symptom)+'</div>';}
-    function rowCheck(r){return '<input type="checkbox" data-select-request="'+esc(r.id)+'" aria-label="'+esc(r.hospitalName+' · '+time(r.visitAt)+' · '+String(r.symptom||'').slice(0,60)+' 접수 선택')+'"'+(checkedRequests.has(r.id)?' checked':'')+(canManage(r)?'':' disabled title="등록자 또는 관리자만 선택할 수 있습니다."')+'>';}
+    function rowCheck(r){return '<input type="checkbox" data-select-request="'+esc(r.id)+'" aria-label="'+esc(r.hospitalName+' · '+visitLabel(r)+' · '+String(r.symptom||'').slice(0,60)+' 접수 선택')+'"'+(checkedRequests.has(r.id)?' checked':'')+(canManage(r)?'':' disabled title="등록자 또는 관리자만 선택할 수 있습니다."')+'>';}
     $('list').innerHTML='<div class="table-scroll"><table><thead><tr><th class="selection-cell"><span class="sr-only">접수 선택</span></th><th class="hospital-column">병원 / 접수 증상</th><th class="registration-column" scope="col">처리 결과 등록</th><th class="status-column">상태 · 유/무상</th><th class="visit-column">방문 일시</th><th class="person-column">엔지니어</th><th class="person-column">CS 접수</th><th class="person-column">영업 담당자</th><th class="recent-column">AS보고서</th><th class="read-receipts-column">'+(window.BazWorkMemos?.enabled()?'현장 메모':'알림')+'</th></tr></thead><tbody>'+shown.map(function(r){return '<tr data-inline-form="'+esc(r.id)+'" class="'+(state.detail&&state.detail.request.id===r.id?'selected':'')+(checkedRequests.has(r.id)?' checked-row':'')+'"><td class="selection-cell">'+rowCheck(r)+'</td><td class="hospital-column">'+rowButton(r)+'</td><td class="registration-column">'+(editMode?'':inspectionButton(r))+'</td><td class="status-column">'+statusGroup(r)+(overdue(r)?'<div class="overdue">마감 초과</div>':'')+'</td><td class="date visit-column">'+editable(r,'visit',visitLabel(r))+'</td><td class="person-column">'+editable(r,'engineer',r.engineer||'미배정')+'</td><td class="person-column">'+editable(r,'cs',csLabel(r))+'</td><td class="person-column">'+editable(r,'sales',salesName(r))+'</td><td class="recent-column">'+recentInspection(r)+'</td><td class="read-receipts-column">'+listMemoButton(r)+'</td></tr>'+(editMode&&inlineDrafts[r.id]?'<tr class="edit-save-row" data-inline-form="'+esc(r.id)+'"><td colspan="10">'+inlineActions(r)+'</td></tr>':'');}).join('')+'</tbody></table></div><div class="mobile-cards">'+shown.map(function(r){if(editMode){
       function mobileField(name,value){return '<div class="mobile-edit-field mobile-edit-field--'+name+'"><span class="mobile-edit-label">'+esc(editLabels[name])+'</span>'+editable(r,name,value)+'</div>';}
-      return '<article class="mobile-card editable-card" data-inline-form="'+esc(r.id)+'"><div class="mobile-edit-heading"><span class="mobile-edit-label">병원명</span><button type="button" class="row-detail-link" data-open="'+esc(r.id)+'">상세 보기</button></div><div class="mobile-edit-hospital">'+editable(r,'hospitalInput',displayRequest(r).hospitalName)+'</div>'+mobileField('symptom',r.symptom)+'<div class="mobile-edit-grid">'+mobileField('status',r.status)+mobileField('visit',time(r.visitAt))+mobileField('engineer',r.engineer||'미배정')+mobileField('cs',r.cs)+mobileField('sales',salesName(r))+mobileField('asType',fields.terms(r,hospitalRows()).asType)+'</div>'+recentInspection(r)+inlineActions(r)+'</article>';
-    }return '<div class="mobile-card '+(state.detail&&state.detail.request.id===r.id?'selected':'')+(checkedRequests.has(r.id)?' checked-row':'')+'"><label class="mobile-select">'+rowCheck(r)+'<span class="sr-only">접수 선택</span></label><button data-open="'+esc(r.id)+'"><div class="card-top"><span>'+esc(displayRequest(r).hospitalName)+'</span>'+'</div><div class="card-meta">'+esc(time(r.visitAt))+' · '+esc(r.engineer||'미배정')+(r.sn?' · S/N '+esc(r.sn):'')+(overdue(r)?' · 마감 초과':'')+'</div><div class="card-summary">'+esc(String(r.symptom||'').slice(0,130))+'</div></button><div class="mobile-registration">'+inspectionButton(r)+'</div><div class="mobile-status">'+statusGroup(r)+'</div><div class="card-people"><span>CS 접수 <strong>'+esc(csLabel(r))+'</strong></span><span>영업 담당자 <strong>'+esc(salesName(r))+'</strong></span></div>'+'<div class="mobile-report"><span>AS보고서</span>'+recentInspection(r)+'</div><div class="read-receipts-card-footer">'+listMemoButton(r)+'</div></div>';}).join('')+'</div>';updateSelection();if(inspectionList)inspectionList.hydrate($('list'),shown);window.BazWorkMemos?.hydrate(shown);
+      return '<article class="mobile-card editable-card" data-inline-form="'+esc(r.id)+'"><div class="mobile-edit-heading"><span class="mobile-edit-label">병원명</span><button type="button" class="row-detail-link" data-open="'+esc(r.id)+'">상세 보기</button></div><div class="mobile-edit-hospital">'+editable(r,'hospitalInput',displayRequest(r).hospitalName)+'</div>'+mobileField('symptom',r.symptom)+'<div class="mobile-edit-grid">'+mobileField('status',r.status)+mobileField('visit',visitLabel(r))+mobileField('engineer',r.engineer||'미배정')+mobileField('cs',r.cs)+mobileField('sales',salesName(r))+mobileField('asType',fields.terms(r,hospitalRows()).asType)+'</div>'+recentInspection(r)+inlineActions(r)+'</article>';
+    }return '<div class="mobile-card '+(state.detail&&state.detail.request.id===r.id?'selected':'')+(checkedRequests.has(r.id)?' checked-row':'')+'"><label class="mobile-select">'+rowCheck(r)+'<span class="sr-only">접수 선택</span></label><button data-open="'+esc(r.id)+'"><div class="card-top"><span>'+esc(displayRequest(r).hospitalName)+'</span>'+'</div><div class="card-meta">'+esc(visitLabel(r))+' · '+esc(r.engineer||'미배정')+(r.sn?' · S/N '+esc(r.sn):'')+(overdue(r)?' · 마감 초과':'')+'</div><div class="card-summary">'+esc(String(r.symptom||'').slice(0,130))+'</div></button><div class="mobile-registration">'+inspectionButton(r)+'</div><div class="mobile-status">'+statusGroup(r)+'</div><div class="card-people"><span>CS 접수 <strong>'+esc(csLabel(r))+'</strong></span><span>영업 담당자 <strong>'+esc(salesName(r))+'</strong></span></div>'+'<div class="mobile-report"><span>AS보고서</span>'+recentInspection(r)+'</div><div class="read-receipts-card-footer">'+listMemoButton(r)+'</div></div>';}).join('')+'</div>';updateSelection();if(inspectionList)inspectionList.hydrate($('list'),shown);window.BazWorkMemos?.hydrate(shown);
   }
   async function readSyncData(force){
     var data,nextRevision;
@@ -722,6 +743,7 @@
         var local=newer.get(r.id);
         return local&&local.revision>r.revision?local:r;
       });
+      publishQrChanges(state.requests.filter(function(r){return r.qrIntake&&r.revision>(newer.get(r.id)?.revision||0);}));
       for(var removed of state.requests.filter(function(r){return r.purgedAt;}))await forgetPurged(removed.id);
       revision=loaded.revision;kvReady=data.storage==='kv';sourceCheckedAt=data.sourceCheckedAt||sourceCheckedAt;if(Object.prototype.hasOwnProperty.call(data,'bridgeStatus'))bridgeStatus=data.bridgeStatus;if(Array.isArray(data.hospitals))state.hospitals=data.hospitals;if(Array.isArray(data.engineers))state.engineers=data.engineers;state.loaded=true;fillPeople();
       configureMemos(data.fieldMemos);
@@ -746,7 +768,7 @@
       showSyncState('done',data.updatedAt);await persistSnapshot();
       if(data.queryIndexReady===false)prepareQueryIndex();
     }catch(e){showSyncState('error');notify(e.message);if(!state.loaded){$('list').innerHTML='<div class="empty"><strong>업무 데이터를 불러오지 못했습니다</strong>로그인과 GAS 배포 상태를 확인하고 동기화 버튼으로 다시 시도하세요.</div>';$('new').disabled=true;}}
-    finally{syncing=false;$('sync').disabled=false;$('sync').textContent='↻ 동기화';updateSelection();}
+    finally{syncing=false;flushQrChanges();$('sync').disabled=false;$('sync').textContent='↻ 동기화';updateSelection();}
   }
   function resultFields(s,memo){
     var assessment={nsFill:s.nsFill||'',nsAmt:s.nsAmt||'',jet:s.jet||''};
@@ -935,7 +957,14 @@
         var d=(!force&&cached&&!cached.preview&&known&&cached.request.revision===known.revision)?cached:await api.get('work_detail',{id:id});if(seq!==detailSeq)return;if(!d.success){if(d.purged&&d.current){upsert(d.current);await forgetPurged(id);await persistSnapshot();renderList();notify(d.error);return;}throw new Error(d.error);}
         var latest=state.requests.find(function(r){return r.id===id;});
         if(latest&&latest.revision>d.request.revision)throw new Error('이 PC에서 확인한 정보보다 이전 응답입니다. 다시 확인하세요.');
-        detailLoading=false;state.detail=d;if(upsert(d.request))renderList();
+        detailLoading=false;state.detail=d;
+        if(upsert(d.request)){
+          renderList();
+          if(d.request.qrIntake&&d.request.revision>(latest?.revision||0)){
+            publishQrChanges([d.request]);
+            void persistSnapshot();
+          }
+        }
         // 조회한 상세는 이 PC에 보관한다. 다른 PC의 변경은 수동 동기화로 확인한다.
         detailCache.delete(id);detailCache.set(id,d);cache.saveDetail(account,id,d).catch(function(){});if(detailCache.size>20)detailCache.delete(detailCache.keys().next().value);
         renderDetail();
@@ -1064,6 +1093,7 @@
       if(data.schedule){rosterSaved(data,operation);$('save-status').textContent='서버 저장 완료 '+time(data.schedule.updatedAt);await persistSnapshot();if(!rosterBatchWorking)await refreshTodayRoster();return data;}
       if(operation.context==='inline-request'){activeField=null;delete inlineDrafts[data.request.id];flushInlineDrafts(true);}
       upsert(data.request);
+      if(data.request.qrIntake)publishQrChanges([data.request]);
       if(operation.context==='request'||operation.context==='inline-request'&&!inlineBulkWorking&&state.detail?.request.id===data.request.id)showRequestView(data.request);
       renderList();$('save-status').textContent='서버 저장 완료 '+time(data.request.updatedAt);
       if(data.request.purgedAt){await forgetPurged(data.request.id);await persistSnapshot();notify('접수를 영구 삭제했습니다.');return data;}
@@ -1106,7 +1136,7 @@
     var payload={id:state.editing?state.editing.id:'',baseRevision:state.editing?state.editing.revision:0,form:formValues(),acknowledgeDuplicates:$('ack').checked};
     saveDraft();var data=await write('work_save',payload,'request');if(!data||data.success)return;
     if(data.conflict){conflictForm(data);return;}
-    if(data.duplicate){$('duplicate-ack').hidden=false;err('form-error',data.error+'\n'+(data.candidates||[]).concat(data.overlaps||[]).map(function(r){return r.hospitalName+' · '+r.status+' · '+time(r.visitAt)+' · '+(r.engineer||'미배정');}).join('\n'));return;}
+    if(data.duplicate){$('duplicate-ack').hidden=false;err('form-error',data.error+'\n'+(data.candidates||[]).concat(data.overlaps||[]).map(function(r){return r.hospitalName+' · '+r.status+' · '+visitLabel(r)+' · '+(r.engineer||'미배정');}).join('\n'));return;}
     err('form-error',data.error);
   }
   function updateStatusControl(){
@@ -1434,7 +1464,7 @@
     lifecyclePlan={action:action,items:requests.map(function(r){return {id:r.id,revision:r.revision,hospitalName:r.hospitalName,visitAt:r.visitAt,symptom:r.symptom};})};
     $('lifecycle-title').textContent=action==='purge'?'휴지통 '+requests.length+'건 비우기':'선택한 접수 '+requests.length+'건 '+(action==='delete'?'삭제':'복원');
     $('lifecycle-description').textContent=action==='purge'?'아래는 검색·페이지 필터와 관계없이 현재 탭의 휴지통에 있는 전체 접수입니다. 접수와 댓글·처리 결과를 영구 삭제하며 복원할 수 없습니다. Handover 원본과 병원 정보는 유지됩니다.':action==='delete'?'아래 접수만 휴지통으로 이동합니다. 댓글과 처리 이력은 보존되며 휴지통에서 복원할 수 있습니다. Handover 원본과 병원 정보는 유지됩니다.':'아래 접수를 목록으로 복원합니다. 상태·댓글·처리 이력은 그대로 유지됩니다.';
-    $('lifecycle-list').innerHTML=requests.map(function(r){return '<li><strong>'+esc(r.hospitalName)+'</strong><span>'+esc(time(r.visitAt))+' · '+esc(r.status)+'</span><p>'+esc(r.symptom)+'</p></li>';}).join('');
+    $('lifecycle-list').innerHTML=requests.map(function(r){return '<li><strong>'+esc(r.hospitalName)+'</strong><span>'+esc(visitLabel(r))+' · '+esc(r.status)+'</span><p>'+esc(r.symptom)+'</p></li>';}).join('');
     $('restore-duplicate-label').hidden=action!=='restore';$('restore-duplicate').checked=false;
     $('purge-confirm-label').hidden=action!=='purge';$('purge-confirm').checked=false;$('confirm-lifecycle').disabled=action==='purge';
     $('confirm-lifecycle').textContent=action==='purge'?'영구 삭제':action==='delete'?'휴지통으로 이동':'선택 접수 복원';$('confirm-lifecycle').className=action==='restore'?'primary':'danger selection-delete';$('lifecycle-progress').textContent='';
@@ -1518,6 +1548,7 @@
       }
     }
     else await sync();
+    flushQrChanges();
     await refreshInspectionCard();
     if(state.loaded&&!embedded)await refreshTodayRoster();
     if(embedded){$('receipt-launch-status').hidden=state.loaded;$('receipt-launch-retry').hidden=state.loaded;$('receipt-launch-message').textContent=state.loaded?'':'접수 정보를 불러오지 못했습니다. 다시 불러오거나 패널을 닫은 뒤 재시도하세요.';}
@@ -1534,9 +1565,11 @@
   window.addEventListener('pageshow',function(event){if(event.persisted)refreshInspectionCard();});
   start().then(async function(){var date=new URLSearchParams(window.location.search).get('roster');if(!embedded&&/^\d{4}-\d{2}-\d{2}$/.test(date||'')&&state.loaded&&!notificationBusy()){await loadRoster(date.slice(0,7));await openRoster(date);}});
   window.addEventListener('baz-qr-work-changed',function(event){
-    if(!state.loaded||busy||syncing||pending||bulkWorking)return;
-    var changed=false;for(var request of event.detail?.requests||[]){var old=state.requests.find(function(r){return r.id===request.id;});if(!old||request.revision>old.revision){upsert(request);changed=true;}}
-    if(changed){persistSnapshot();renderList();}
+    for(var request of event.detail?.requests||[]){
+      var old=queuedQrChanges.get(request.id);
+      if(!old||request.revision>old.revision)queuedQrChanges.set(request.id,request);
+    }
+    flushQrChanges();
   });
 })();
 

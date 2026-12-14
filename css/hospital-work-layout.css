@@ -156,3 +156,10 @@ body.staff-work.mode-mobile .editable-card .inline-actions :is(.hint,.check,.inl
  body.staff-work.mode-mobile .top-actions{width:100%;justify-content:flex-start;margin:0}
  body.staff-work.mode-mobile .work-management-tabs{flex-wrap:wrap;gap:8px 16px;overflow:visible}
 }
+/* Keep the normal bottom shortcut, but let the expanded management controls
+   and history scroll past it without covering buttons or keyboard focus. */
+body.staff-work #detail:has(#detail-tools[open]) > .work-flow-panel {
+  position: static;
+  box-shadow: none;
+}
+body.staff-work #detail { scroll-padding-block-end: calc(90px + env(safe-area-inset-bottom)); }

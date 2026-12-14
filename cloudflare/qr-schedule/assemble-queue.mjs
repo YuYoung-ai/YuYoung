@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { queueEntriesSource } from './queue-entries.mjs';
 
 const [baseline, output] = process.argv.slice(2);
 if (!baseline || !output || baseline === output) throw Error('Usage: node assemble-queue.mjs BASELINE.mjs OUTPUT.mjs');
@@ -47,11 +48,9 @@ replace(anchor, `  function queueSummary(r, ext, who) {
     }
     if (cursor === since) return { success: true, cursor: head, items: [], more: false, refreshRequired: true };
     const ids = [...changed];
-    const entries = type => {
-      const keys = ids.map(id => key9(type, id));
-      return kv.getMany ? kv.getMany(keys) : Promise.all(keys.map(key => kv.get(key)));
-    };
-    const [requests, extensions] = await Promise.all([entries("request"), entries("qrRequest")]);
+    ${queueEntriesSource}
+    const [requests, extensions] = await Promise.all(["request", "qrRequest"].map(type =>
+      queueEntries(kv, ids.map(id => key9(type, id)))));
     const items = requests.map((request, index) => {
       const r = request.value, ext = extensions[index].value;
       if (!r?.qrIntake || !ext || r.deletedAt || r.purgedAt) return null;
