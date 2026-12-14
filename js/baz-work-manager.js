@@ -1083,7 +1083,12 @@
       busy=false;
       if(data.request.deletedAt){if(state.detail&&state.detail.request.id===data.request.id)closeDetail(false);notify('선택한 접수를 휴지통으로 이동했습니다.');renderList();}
       else if((['inline-request','inspection-result'].includes(operation.context)?state.detail?.request.id===data.request.id:operation.context.indexOf('bulk-')!==0||state.detail?.request.id===data.request.id)){
-        state.detail=detail;detailLoading=false;detailError='';renderDetail();
+        state.detail=detail;detailLoading=false;detailError='';
+        // A committed edit may lack workDetail after a version conflict or delayed
+        // matching. A preview has no current history. Resolve it once, with the
+        // normal close/switch guard, without resubmitting the committed write.
+        if(detail.preview)void openDetail(data.request.id,true);
+        else renderDetail();
         if(operation.context==='inspection-result'){
           var feedback=Array.from($('detail').querySelectorAll('[data-inspection-save-feedback]')).find(function(node){return node.dataset.inspectionSaveFeedback===operation.payload.historyId;});
           if(feedback){feedback.hidden=false;feedback.textContent='처리 결과를 저장했습니다.';}
