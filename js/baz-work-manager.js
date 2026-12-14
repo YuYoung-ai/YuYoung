@@ -11,7 +11,7 @@
   var listSearchTimer=null,listSearchComposing=false;
   var rosterLoading=false,rosterEdit=null,rosterDelete=null,calendarDate=localNow().slice(0,10),rosterTab='calendar',todayRoster=[],todayRosterDate='',todayRosterLoading=false;
   var detailSeq=0,hospitalSeq=0,sourceSeq=0,resultDialogSeq=0,busy=false,syncing=false,syncCheckedAt='';
-  var detailCache=new Map(),detailLoading=false,detailError='',detailTask=null;
+  var detailCache=new Map(),detailLoading=false,detailError='',detailTask=null,historyLoading=null;
   var account=window.BazAuth.name(),scope='baz_work_v1_'+encodeURIComponent(account),draftKey=scope+'_draft',pendingKey=scope+'_pending';
   var inspectionReturnKey=scope+'_inspection_return';
   var inspectionList=window.BazWorkInspections?window.BazWorkInspections.create({account:account,api:api,cache:cache}):null;
@@ -648,7 +648,8 @@
         data=await api.get('work_bootstrap',Object.assign({rosterMonth:state.rosterMonth},page?{pageCursor:page,snapshotSeq:base}:{}));
         if(!data.success)throw new Error(data.error);
         if(base===undefined)base=data.revision;
-        all=all.concat(data.requests||[]);page=data.pageCursor;
+        else if(data.storage==='kv'&&String(data.revision)!==String(base))throw new Error('전체 조회 범위가 변경되었습니다. 다시 시도하세요.');
+        (data.requests||[]).forEach(function(r){all.push(r);});page=data.pageCursor;
         if(page&&seen.has(page))throw new Error('전체 조회 커서가 전진하지 않습니다. 다시 시도하세요.');
         if(page)seen.add(page);
       }while(page);
@@ -663,8 +664,11 @@
       var loaded=await readSyncData(force),data=loaded.data;
       if(window.BazAuth.name()!==account)throw new Error('계정이 변경되었습니다. 다시 접속하세요.');
       // 늦게 도착한 목록으로 이 PC에서 저장한 더 높은 버전을 덮지 않는다.
-      var newer=state.requests;state.requests=data.requests;
-      newer.forEach(function(r){var x=state.requests.find(function(v){return v.id===r.id;});if(x&&x.revision<r.revision)upsert(r);});
+      var newer=new Map(state.requests.map(function(r){return [r.id,r];}));
+      state.requests=data.requests.map(function(r){
+        var local=newer.get(r.id);
+        return local&&local.revision>r.revision?local:r;
+      });
       for(var removed of state.requests.filter(function(r){return r.purgedAt;}))await forgetPurged(removed.id);
       revision=loaded.revision;kvReady=data.storage==='kv';sourceCheckedAt=data.sourceCheckedAt||sourceCheckedAt;if(Object.prototype.hasOwnProperty.call(data,'bridgeStatus'))bridgeStatus=data.bridgeStatus;if(Array.isArray(data.hospitals))state.hospitals=data.hospitals;if(Array.isArray(data.engineers))state.engineers=data.engineers;state.loaded=true;fillPeople();
       configureMemos(data.fieldMemos);
@@ -790,6 +794,28 @@
     var diff=Object.keys(labels).filter(function(k){return before[k]!==after[k];}).map(function(k){return labels[k]+': '+(before[k]||'미정')+' → '+(after[k]||'미정');});
     return diff.join(' / ')||'기본 정보 수정';
   }
+  // Mobile WebKit may keep a full-screen modal at the layout viewport origin
+  // while the visible viewport is offset. Preserve the list's scroll position.
+  var detailShiftX=0,detailShiftY=0,detailFrame=0;
+  function alignDetail(){
+    var view=window.visualViewport,panel=$('detail');
+    if(!view||!panel.open||detailFrame)return;
+    detailFrame=requestAnimationFrame(function(){
+      detailFrame=0;
+      if(!panel.open)return;
+      var box=panel.getBoundingClientRect(),left=box.left-detailShiftX,top=box.top-detailShiftY;
+      var full=view.scale===1&&Math.abs(box.height-view.height)<2&&matchMedia('(max-width:700px)').matches;
+      var x=full&&left<-1&&Math.abs(left+view.offsetLeft)<2?-left:0;
+      var y=full&&top<-1&&Math.abs(top+view.offsetTop)<2?-top:0;
+      if(x===detailShiftX&&y===detailShiftY)return;
+      detailShiftX=x;detailShiftY=y;
+      panel.style.translate=x||y?x+'px '+y+'px':'';
+    });
+  }
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize',alignDetail);
+    window.visualViewport.addEventListener('scroll',alignDetail);
+  }
   function renderDetail(){
     flushInlineDrafts();
     var d=state.detail,r=displayRequest(d.request);
@@ -801,7 +827,7 @@
     var results=entries.filter(function(h){return h.kind==='result';});
     results=results.filter(function(h){return h.source.origin!=='flow'||!h.source.sn||!results.some(function(other){return other.source.origin!=='flow'&&other.source.sn===h.source.sn&&other.source.date===h.source.date;});});
     renderHost='detail';$('detail').innerHTML=detailMarkup(d,r,results,entries.filter(function(h){return h.kind!=='result'&&!h.deletedAt&&!(h.kind==='comment'&&h.flowImport);}));
-    $('detail').hidden=false;if(!$('detail').open)$('detail').showModal();commentEdit=null;
+    $('detail').hidden=false;if(!$('detail').open)$('detail').showModal();alignDetail();commentEdit=null;
     refreshPdfReviews(d);
     $('detail-tools').open=!!keepToolsOpen;
     var commentDraft=read(scope+'_comment_'+r.id)||{};
@@ -1377,7 +1403,49 @@
       notify(completed+'건 '+(plan.action==='purge'?'영구 삭제':plan.action==='delete'?'휴지통 이동':'복원')+' 완료'+(errors.length?'\n'+errors.join('\n')+'\n처리되지 않은 접수는 유지됩니다. 저장 결과 확인 또는 동기화 후 다시 시도하세요.':''));
     }
   }
-  async function loadMoreHistory(){var d=state.detail;try{var next=await api.get('work_detail',{id:d.request.id,historyCursor:d.historyCursor||'',auditCursor:d.auditCursor||''});if(!next.success)throw new Error(next.error);var hm=new Map(d.history.map(function(h){return [h.id,h];}));next.history.forEach(function(h){hm.set(h.id,h);});next.history=Array.from(hm.values());next.logs=d.logs.concat(next.logs).filter(function(l,i,a){return a.findIndex(function(x){return x.at===l.at&&x.kind===l.kind&&x.actor===l.actor;})===i;});state.detail=next;detailCache.set(next.request.id,next);await cache.saveDetail(account,next.request.id,next);renderDetail();}catch(e){notify(e.message);}}
+  async function loadMoreHistory(){
+    var d=state.detail,seq=detailSeq;
+    if(!d||detailLoading||(!d.historyCursor&&!d.auditCursor))return;
+    if(historyLoading&&historyLoading.detail===d&&historyLoading.seq===seq)return;
+    var id=d.request.id,version=d.request.revision,task={detail:d,seq:seq};
+    var button=$('detail').querySelector('[data-action="more-history"]');
+    function current(){
+      return seq===detailSeq&&d===state.detail&&d.request.revision===version&&window.BazAuth.name()===account;
+    }
+    historyLoading=task;
+    if(button)button.disabled=true;
+    try{
+      var next=await api.get('work_detail',{id:id,historyCursor:d.historyCursor||'',auditCursor:d.auditCursor||''});
+      if(!current())return;
+      if(!next.success)throw new Error(next.error);
+      if(!next.request||next.request.id!==id||next.request.revision!==version)
+        throw new Error('접수 정보가 변경됐습니다. 상세를 새로고침해 주세요.');
+      if((d.historyCursor&&d.historyCursor===next.historyCursor)||(d.auditCursor&&d.auditCursor===next.auditCursor))
+        throw new Error('이력 조회 위치가 바뀌지 않았습니다. 다시 시도해 주세요.');
+      // 두 목록의 길이는 서로 다르다. 한쪽이 끝났으면 서버가 다시 보낸 첫 페이지는 합치지 않는다.
+      if(d.historyCursor){
+        var hm=new Map(d.history.map(function(h){return [h.id,h];}));
+        next.history.forEach(function(h){hm.set(h.id,h);});
+        next.history=Array.from(hm.values());
+      }else{next.history=d.history;next.historyCursor=null;}
+      if(d.auditCursor){
+        // 변경 이력은 이전 페이지부터 보관하고 표시할 때만 역순으로 변환한다.
+        var seen=new Set();
+        next.logs=next.logs.concat(d.logs).filter(function(log){
+          var key=log.id?'id:'+log.id:'legacy:'+JSON.stringify(log);
+          if(seen.has(key))return false;
+          seen.add(key);return true;
+        });
+      }else{next.logs=d.logs;next.auditCursor=null;}
+      state.detail=next;detailCache.set(id,next);
+      cache.saveDetail(account,id,next).catch(function(){});
+      renderDetail();
+    }catch(e){if(current())notify(e.message);}
+    finally{
+      if(historyLoading===task)historyLoading=null;
+      if(button)button.disabled=false;
+    }
+  }
   async function start(){
     if(!embedded)loadRoleContext();else{workspaceView='all';state.filter='week';}
     pending=read(pendingKey)||await cache.pending(account).catch(function(){return null;});updatePending();
