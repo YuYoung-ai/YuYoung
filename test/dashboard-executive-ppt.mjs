@@ -668,7 +668,7 @@ ck('16:9 비율(13.33 × 7.5 inch)', Math.abs(D.L.page.w / D.L.page.h - 16 / 9) 
   ck('K2. 상세 분석·토요일 당직 분석 유지',
     /function renderDetailedDashboard/.test(SRC) && /토요일/.test(SRC));
   ck('K3. 대시보드가 buildExecutiveNotes() 결과를 그대로 쓴다',
-    /var s=buildExecutiveNotes\(x, \{up:up, monthNote:mNote\}\);/.test(SRC));
+    /var s=buildExecutiveNotes\(x, \{monthNote:mNote\}\);[\s\S]{0,240}s\.map\(function\(t\)/.test(SRC));
   ck('K4. 회사 로고 자산 참조 유지', /logo\.png/.test(SRC));
   ck('K5. PPT 라이브러리 로드 경로 유지', /pptxgenjs@3\.12\.0/.test(SRC));
 }
