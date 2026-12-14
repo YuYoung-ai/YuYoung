@@ -19,7 +19,7 @@
    status.textContent=text;
    options.onStatus?.(text,s.context);
   }
-  function progress(s,stage,value){s.stages[stage]=value;if(visible(s)&&options.onProgress)options.onProgress({...s.stages},s.context);}
+  function progress(s,stage,value,paused=false){s.stages[stage]=value;if(visible(s)&&options.onProgress)options.onProgress({...s.stages},s.context,paused);}
   function notice(s,text){message(s,text+(s.storageWarning?' · 이 기기에 재전송 파일을 보관하지 못했습니다. 화면을 닫기 전에 PDF를 따로 저장하세요.':''));}
   async function persist(s){
    if(!outbox){if(s.context.requireSheetLink||s.context.batchDevice)s.storageWarning=true;return;}try{if(!s.ownerKey)s.ownerKey=await ownerKey(s.owner);checkAccount(s.owner);
@@ -348,9 +348,11 @@
     s.lastError=e;
     s.autoResumeEligible=!s.needsTarget&&retryable(e);s.nextAutoResumeAt=Date.now()+5000;
     if(s.context.sourcePreparationError&&!e.transient)s.preparationRetryable=false;
-    if(e.sheetLink){progress(s,'handover','pending');}
+    // Timed retries have ended. Keep the pending receipt for reconnection,
+    // but tell the visible dialog that no check is running right now.
+    if(e.sheetLink){progress(s,'handover','pending',true);}
     else if(s.context.transferVersion===2&&e.sourceConflict){progress(s,'source','blocked');}
-    else progress(s,s.saved?'comment':s.context.transferVersion===2&&s.stages.drive==='done'?'handover':'drive',e.pending||s.context.transferVersion===2&&s.stages.drive==='done'&&retryable(e)?'pending':'error');
+    else progress(s,s.saved?'comment':s.context.transferVersion===2&&s.stages.drive==='done'?'handover':'drive',e.pending||s.context.transferVersion===2&&s.stages.drive==='done'&&retryable(e)?'pending':'error',true);
     await persist(s);
     notice(s,(s.saved?'PDF는 Drive와 AS 처리 현황에 저장되었습니다. ':'PDF는 생성되었습니다. ')+(e.message||'저장 확인 실패'));
     if(visible(s)){retry.textContent=s.saved?'댓글 연결 다시 시도':s.context.sourcePreparationError&&s.preparationRetryable?'원본 확인·저장 다시 시도':s.uploadAttempted?'저장 확인·재시도':'Drive 저장 다시 시도';retry.hidden=(!!s.context.sourcePreparationError&&!s.preparationRetryable)||!!e.sourceConflict||!!e.noRetry;}
@@ -507,7 +509,7 @@
     // Earlier clients classified this incomplete success response as a terminal
     // failure. Recheck the real source before sending the preserved file.
     if(!current.saved&&/^(AS 처리 현황의 기록 ID를 확인하지 못했습니다\.|.*잠금.*시간\s*초과.*)$/.test(current.context.sourcePreparationError||''))current.preparationRetryable=true;
-    if(visible(current)&&options.onRecovered)options.onRecovered({...job,context:current.context});progress(current,job.saved?'comment':'drive','pending');notice(current,'이전에 중단된 전송입니다. 같은 파일로 저장·댓글 연결을 다시 확인할 수 있습니다.');
+    if(visible(current)&&options.onRecovered)options.onRecovered({...job,context:current.context});progress(current,job.saved?'comment':'drive','pending',true);notice(current,'이전에 중단된 전송입니다. 같은 파일로 저장·댓글 연결을 다시 확인할 수 있습니다.');
     retry.hidden=false;retry.textContent=current.needsTarget&&options.chooseTarget?'기존 접수 연결':current.context.transferVersion===2?'이어서 전송':job.saved?'댓글 연결 다시 시도':'저장 확인·재시도';if(job.saved){link.href=safeLink(job.saved);link.hidden=false;}current.autoResumeEligible=false;return true;
    },
    reset(){current=null;status.textContent='';retry.hidden=true;link.hidden=true;newButton.disabled=false;if(options.onProgress)options.onProgress({},{});}

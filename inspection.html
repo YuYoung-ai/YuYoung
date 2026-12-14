@@ -336,7 +336,7 @@
   .task-actions .ta-cloud-tag{flex:1.2;justify-content:center;padding:8px 4px;}
   .task-cloud-note{font-size:11.5px;color:var(--text-muted);text-align:center;padding:4px 0 8px;}
 </style>
-<script src="auth.js?v=251"></script><link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=407"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-work-cache.js"></script><script src="js/baz-inspection-relink.js?v=396"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-inspection-workflow.js?v=411"></script>
+<script src="auth.js?v=251"></script><link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=407"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-work-cache.js"></script><script src="js/baz-inspection-relink.js?v=396"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-inspection-workflow.js?v=428"></script>
 <style>.inspection-relink .work-flow-records button[aria-pressed=true]{outline:2px solid var(--teal);outline-offset:1px;font-weight:700}#pdfOpenLink[hidden],#pdfUploadRetry[hidden]{display:none!important}#pdfUploadStatus{font-size:13px;line-height:1.65;white-space:pre-wrap}#pdfOpenLink{display:inline-block;margin:5px 0 12px;color:#1b5da8;font-weight:700}#pdfUploadRetry{margin:5px 0 12px;padding:10px 15px;border:1px solid #c9d7e5;border-radius:9px;cursor:pointer}</style>
 <link rel="stylesheet" href="css/baz-theme.css?v=307">
 <link rel="stylesheet" href="css/baz-dark-inspection.css?v=295">
@@ -661,7 +661,7 @@
 
 <script src="js/baz-perf.js?v=401"></script><script src="js/baz-inspection-media.js?v=302"></script><script src="js/baz-inspection-pdf.js?v=421"></script><script src="js/baz-inspection-share.js"></script>
 <script src="js/baz-browser-storage.js?v=342"></script><script src="js/baz-inspection-repository.js?v=352"></script><script src="js/baz-inspection-storage-ui.js?v=342"></script>
-<script src="js/baz-inspection-outbox.js?v=342"></script><script src="js/baz-inspection-upload.js?v=411"></script>
+<script src="js/baz-inspection-outbox.js?v=342"></script><script src="js/baz-inspection-upload.js?v=428"></script>
 <script src="js/baz-inspection-hospitals.js?v=360"></script><script src="js/baz-autocomplete.js?v=257"></script>
 <script src="js/baz-handover-parts.js?v=385"></script>
 
@@ -1832,8 +1832,8 @@ repairTarget(context){
 },
 chooseTarget(context,onLinked){return window.BazInspectionRelink.open({recordId:context.recordId,onLinked});},
 prepareContext(context){if(!window.BazInspectionFlow)throw new Error('접수 연결을 확인할 수 없습니다. 다시 열어 주세요.');return window.BazInspectionFlow.prepareContext(context);},confirmAttachment(saved,context,options){return window.BazInspectionFlow.confirmAttachment(saved,context,options);},
-onProgress(stages,context){
-  if(window.BazInspectionFlow)window.BazInspectionFlow.progress(stages);
+onProgress(stages,context,paused){
+  if(window.BazInspectionFlow)window.BazInspectionFlow.progress(stages,paused);
   if(combinedBatchActive&&context.batchDevice&&stages.drive){
     const stage=stages.comment==='done'?'발행 확인 중':stages.handover==='done'?'접수 댓글 연결 중':'PDF 전송 확인 중';
     setCombinedProgress(context.taskId,stage);

@@ -61,8 +61,8 @@
    }
    return complete(status);
   }
-  function progress(state){
-   var done=state.drive==='done'&&state.handover==='done'&&(state.comment==='done'||state.comment==='skipped'),needs=Object.values(state).some(function(s){return s==='error'||s==='blocked';});
+  function progress(state,paused){
+   var done=state.drive==='done'&&state.handover==='done'&&(state.comment==='done'||state.comment==='skipped'),needs=paused===true||Object.values(state).some(function(s){return s==='error'||s==='blocked';});
    var title=document.getElementById('doneTitle'),icon=document.getElementById('doneIcon'),lead=document.getElementById('doneLead');
    if(title)title.textContent=done?'점검 내역서 저장 완료':state.source==='blocked'?'PDF 생성 완료 · Handover 원본 확인 필요':state.handover==='done'?'PDF 저장 완료 · 댓글 연결 '+(needs?'확인 필요':'확인 중'):state.drive==='done'?'Drive 저장 완료 · Handover 연결 '+(needs?'확인 필요':'확인 중'):'PDF 생성 완료 · 저장 '+(needs?'확인 필요':'확인 중');
    if(icon)icon.textContent=done?'✅':needs?'⚠️':'⏳';
