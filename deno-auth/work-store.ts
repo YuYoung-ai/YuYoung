@@ -126,6 +126,9 @@ export function createWorkStore(kv:any,options:Obj={}){
    const ev=await build();if(ev.response?.success===false)return ev.response;
    const seq=Number(meta.value.seq||0)+1,now=new Date().toISOString();
    const checks=ev.checks||[];delete ev.checks;
+   // The builder rereads this exact request on each retry. Check its version on
+   // commit and keep the KV entry out of the audit, outbox and reply.
+   const requestEntry=ev.requestEntry;delete ev.requestEntry;
    ev.id=op;ev.seq=seq;ev.actor=who.name;ev.at=now;
    const response=copy({...ev.response,event:{id:ev.id,kind:ev.kind,at:ev.at,actor:ev.actor,before:ev.before,requestBefore:ev.requestBefore,after:ev.history||ev.request},storage:'kv',mirrorPending:true});
    if(ev.compactResponse){
@@ -160,7 +163,7 @@ export function createWorkStore(kv:any,options:Obj={}){
    if(ev.hospital)tx=tx.set(key('hospitalRef',ev.hospital.key),ev.hospital);
    if(ev.flowImport)tx=tx.set(key('flowImport',ev.flowImport.sourceId),{...ev.flowImport,requestId:ev.request.id});
    if(checks.length)tx=tx.check(...checks);
-   const previousRequest=await get('request',ev.request.id);
+   const previousRequest=requestEntry??await get('request',ev.request.id);
    tx=updateRequestIndexes(tx.check(previousRequest),previousRequest.value,ev.request);
    if(['request_create','request_update','restore','delete','purge','status_change'].includes(ev.kind))tx=matching.enqueue(tx,[previousRequest.value,ev.request]);
    const indexState=await indexes.writeState(Number(meta.value.seq||0),seq);
@@ -223,10 +226,10 @@ export function createWorkStore(kv:any,options:Obj={}){
   if(old&&old.hospitalId!==h.id&&(old.hospitalName!==h.name||String(old.region||'')!==String(h.region||''))&&p.action!=='work_request_edit'&&(await history(id)).length)throw new Error('이력이 있는 요청의 병원은 목록의 수정 모드에서 변경하세요.');
   const {duplicates,overlaps}=await conflicts(r);
   if((duplicates.length||overlaps.length)&&!p.acknowledgeDuplicates)return {response:{success:false,duplicate:true,candidates:duplicates,overlaps,error:'진행 중인 요청 또는 같은 엔지니어의 동일 방문 일시가 있습니다. 확인 후 저장하세요.'}};
-  return {kind:old?'request_update':'request_create',before:old||null,request:r,hospital:h,checks:[selected],response:{success:true,request:r}};
+  return {kind:old?'request_update':'request_create',before:old||null,request:r,hospital:h,requestEntry:original,checks:[selected],response:{success:true,request:r}};
  });}
  async function comment(p:Obj,who:Actor){return mutate(p,who,async()=>{
-  const r=copy((await request(p.requestId)).value),old=p.historyId?(await get('history',r.id,String(p.historyId))).value:null;
+  const original=await request(p.requestId),r=copy(original.value),oldEntry=p.historyId?await get('history',r.id,String(p.historyId)):null,old=oldEntry?.value;
   if(p.historyId&&(!old||old.kind!=='comment'))throw new Error('댓글을 찾지 못했습니다.');
   if(old&&old.author!==who.name&&who.level<3)throw new Error('본인 댓글 또는 관리자만 수정할 수 있습니다.');
   if(old&&String(old.revision)!==String(p.baseHistoryRevision))return {response:clash(old)};
@@ -241,7 +244,7 @@ export function createWorkStore(kv:any,options:Obj={}){
   r.revision++;r.updatedAt=now;r.updatedBy=who.name;
   const latest=(await history(r.id)).filter(x=>x.id!==h.id&&!x.deletedAt).concat(p.deleted?[]:[h]).sort((a,b)=>String(b.updatedAt||b.createdAt).localeCompare(String(a.updatedAt||a.createdAt)))[0];
   r.latest=latest?String(latest.source?.result||latest.body||'').slice(0,120):'';
-  return {kind:lifecycle?(p.deleted?'comment_delete':'comment_restore'):old?'comment_update':'comment_add',before:old||null,requestBefore:before,request:r,history:h,response:{success:true,request:r,history:h}};
+  return {kind:lifecycle?(p.deleted?'comment_delete':'comment_restore'):old?'comment_update':'comment_add',before:old||null,requestEntry:original,checks:oldEntry?[oldEntry]:[],requestBefore:before,request:r,history:h,response:{success:true,request:r,history:h}};
  });}
  async function claim(p:Obj,who:Actor){return mutate(p,who,async()=>{
   const reference=await refs(),engineer=who.engineer;
@@ -254,7 +257,7 @@ export function createWorkStore(kv:any,options:Obj={}){
   const {overlaps}=await conflicts(r);
   if(overlaps.length&&!p.acknowledgeDuplicates)return {response:{success:false,duplicate:true,candidates:[],overlaps,error:'같은 담당자의 방문 일정이 겹칩니다. 확인 후 다시 가져오세요.'}};
   r.revision++;r.updatedAt=new Date().toISOString();r.updatedBy=who.name;
-  return {kind:'request_update',before,request:r,checks:[original],response:{success:true,request:r}};
+  return {kind:'request_update',before,request:r,requestEntry:original,response:{success:true,request:r}};
  });}
  async function changeStatus(p:Obj,who:Actor){return mutate(p,who,async()=>{
   const original=await request(p.requestId),r=copy(original.value);
@@ -262,10 +265,10 @@ export function createWorkStore(kv:any,options:Obj={}){
   const next=String(p.status||'');if(!STATES.includes(next))throw new Error('알 수 없는 상태입니다.');
   const before=copy(r),now=new Date().toISOString();r.status=next;completionFields(r,before.status,who,now);
   r.revision++;r.updatedAt=now;r.updatedBy=who.name;
-  return {kind:'status_change',before,request:r,checks:[original],response:{success:true,request:r}};
+  return {kind:'status_change',before,request:r,requestEntry:original,response:{success:true,request:r}};
  });}
  async function result(p:Obj,who:Actor,automatic=false){return mutate(p,who,async()=>{
-  const r=copy((await request(p.requestId)).value);
+  const original=await request(p.requestId),r=copy(original.value);
   if(String(r.revision)!==String(p.baseRevision))return {response:clash(r)};
   const src=await get('source',r.hospitalName,String(p.recordId)),s=src.value;
   if(!s||!kind(s))throw new Error('A/S 또는 점검 기록을 선택하세요.');
@@ -278,17 +281,17 @@ export function createWorkStore(kv:any,options:Obj={}){
    if(!['접수','방문예정','처리중','결과확인'].includes(r.status)||!plan.matches.some(x=>x.recordId===s.recordId)||!s.result||hs.some(h=>!plan.matches.some(x=>x.recordId===h.source.recordId)||h.source.recordId===s.recordId)||binding.inUse)return {response:{success:false,skipped:true}};
   }
   if(binding.inUse&&linked.value.requestId!==r.id)throw new Error('이 결과는 다른 접수에 연결되어 있습니다. 해당 접수를 먼저 확인하세요.');
-  const old=linked.value?.requestId===r.id?(await get('history',r.id,linked.value.historyId)).value:null;
+  const oldEntry=linked.value?.requestId===r.id?await get('history',r.id,linked.value.historyId):null,old=oldEntry?.value;
   if(old&&String(old.revision)!==String(p.baseHistoryRevision||0))return {response:clash(old)};
   const now=new Date().toISOString(),before=copy(r),h:Obj={id:old?.id||crypto.randomUUID(),requestId:r.id,kind:'result',source:s,body:s.detail||'',memo:automatic||p.action==='work_field_result_link'?old?.memo||'':text(p.memo,2000,'보완 메모'),auto:automatic||old?.auto||false,author:old?.author||who.name,createdAt:old?.createdAt||now,updatedAt:now,updatedBy:who.name,revision:(old?.revision||0)+1};
   if(old){const review=await sourceReview(old,s,r.status==='완료',now);if(review)h.sourceReview=review;r.handoverReviewCount=Math.max(0,Number(r.handoverReviewCount||0)+(review?.pending?1:0)-(old.sourceReview?.pending?1:0));}
   r.revision++;r.updatedAt=now;r.updatedBy=who.name;r.latest=s.result||s.detail?.slice(0,120)||'';r.gubun=workKind(s.gubun);
   r.status=p.complete||r.status==='완료'?'완료':p.action==='work_field_result_link'&&['보류','취소'].includes(r.status)?r.status:'결과확인';
   if(p.complete){r.completedAt=r.completedAt||now;r.completedBy=r.completedBy||who.name;}
-  return {kind:automatic?'result_auto':'result_save',...(p.action==='work_field_result_link'?{compactResponse:true}:{}),before:old||null,requestBefore:before,request:r,history:h,link:s.recordId,...(s.pdf?{pdfPending:{hospitalName:s.hospitalName,recordId:s.recordId}}:{}),checks:[src,linked,...(binding.owner?[binding.owner]:[])],response:{success:true,request:r,history:h}};
+  return {kind:automatic?'result_auto':'result_save',...(p.action==='work_field_result_link'?{compactResponse:true}:{}),before:old||null,requestEntry:original,requestBefore:before,request:r,history:h,link:s.recordId,...(s.pdf?{pdfPending:{hospitalName:s.hospitalName,recordId:s.recordId}}:{}),checks:[src,linked,...(binding.owner?[binding.owner]:[]),...(oldEntry?[oldEntry]:[])],response:{success:true,request:r,history:h}};
  });}
  async function lifecycle(p:Obj,who:Actor){return mutate(p,who,async()=>{
-  const r=copy((await request(p.requestId,p.action==='work_restore')).value);
+  const original=await request(p.requestId,p.action==='work_restore'),r=copy(original.value);
   if(String(r.revision)!==String(p.baseRevision))return {response:clash(r)};
   const before=copy(r),now=new Date().toISOString();
   if(p.action==='work_complete'){
@@ -303,7 +306,7 @@ export function createWorkStore(kv:any,options:Obj={}){
    }else{r.deletedAt=now;r.deletedBy=who.name;}
   }
   r.revision++;r.updatedAt=now;r.updatedBy=who.name;
-  return {kind:p.action.slice(5),before,request:r,response:{success:true,request:r}};
+  return {kind:p.action.slice(5),before,requestEntry:original,request:r,response:{success:true,request:r}};
  });}
  async function cleanupPurge(r:Obj){
   await kv.delete(key('inspectionLinks',r.id));
