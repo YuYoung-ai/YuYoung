@@ -118,12 +118,34 @@ self.addEventListener('notificationclick',(event)=>{
  })());
 });
 
-// 같은 출처의 200 응답만 캐시에 갱신
-function putCache(request, res) {
-  if (res && res.status === 200 && request.url.startsWith(self.location.origin)) {
-    const copy = res.clone();
-    caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+// 같은 정적 HTML을 쓰는 업무 화면만 경로로 캐시한다. 주소의 병원·접수 정보는
+// 브라우저 탐색에만 필요하며 캐시 키와 저장한 Response.url 둘 다에서 제외한다.
+function shellPath(url) {
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return '';
+  const path = url.pathname.slice(scope.pathname.length);
+  return /^(hospital-work|hospital-pc|hospital-registrations|handover-inspection|handover|inspection-pdf|inspection|notification)\.html$/.test(path)
+    ? url.origin + url.pathname : '';
+}
+
+function putCache(event, res) {
+  const request = event.request, url = new URL(request.url);
+  if (!res || res.status !== 200 || res.redirected || url.origin !== self.location.origin ||
+      /(?:^|,)\s*(?:private|no-store)\b/i.test(res.headers.get('Cache-Control') || '')) return res;
+  let key = request, copy;
+  const shell = url.search && shellPath(url);
+  if (shell) {
+    if (request.mode !== 'navigate' || !/^text\/html(?:\s*;|$)/i.test(res.headers.get('Content-Type') || '')) return res;
+    const headers = new Headers(res.headers);
+    // fetch가 이미 압축을 푼 본문을 새 응답에 넣는다.
+    headers.delete('Content-Encoding');
+    headers.delete('Content-Length');
+    key = shell;
+    copy = new Response(res.clone().body, {headers});
+  } else {
+    copy = res.clone();
   }
+  event.waitUntil(caches.open(CACHE_VERSION).then(cache => cache.put(key, copy)).catch(() => {}));
   return res;
 }
 
@@ -136,6 +158,9 @@ self.addEventListener('fetch', (event) => {
   const requestUrl=new URL(req.url),customerRoot=new URL('as-app/',self.registration.scope);
   if(requestUrl.origin===customerRoot.origin&&requestUrl.pathname.startsWith(customerRoot.pathname)){
     event.respondWith(fetch(req,{cache:'no-store'}));return;
+  }
+  if (req.cache === 'no-store') {
+    event.respondWith(fetch(req));return;
   }
 
   // Apps Script(인증/데이터 서버) 요청은 절대 캐시하지 않는다.
@@ -156,7 +181,7 @@ self.addEventListener('fetch', (event) => {
   if (IMMUTABLE.test(req.url) || TYPE_EXAMPLE_IMMUTABLE.test(new URL(req.url).pathname)) {
     event.respondWith(
       caches.match(req).then((cached) =>
-        cached || fetch(req).then((res) => putCache(req, res))
+        cached || fetch(req).then((res) => putCache(event, res))
       )
     );
     return;
@@ -167,9 +192,9 @@ self.addEventListener('fetch', (event) => {
   // ② 그 외: 네트워크 우선(항상 최신) → 실패 시에만 캐시로 폴백
   event.respondWith(
     fetch(req)
-      .then((res) => putCache(req, res))
+      .then((res) => putCache(event, res))
       .catch(() =>
-        caches.match(req).then((cached) => {
+        caches.match((isNav && requestUrl.search && shellPath(requestUrl)) || req).then((cached) => {
           if (cached) return cached;
           // 오프라인 내비게이션만: 쿼리스트링이 붙은 주소(hospital-pc.html?hosp=…)는
           // 정확 일치 캐시가 없다. 같은 경로의 캐시가 있으면 그것을 돌려준다.
