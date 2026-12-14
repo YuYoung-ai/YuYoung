@@ -23,19 +23,32 @@
  function store(){return outbox||=root.BazInspectionOutbox.create(root.indexedDB);}
  function findJob(owner,requestId,taskId){return store().find(owner,{requestId,taskId:'owner:'+taskId});}
  async function publish({owner,requestId,taskId,deviceSlot,fields,existingRecordId,capture,check,progress,stages}){
+   const token=root.BazAuth.token();
+   function current(){
+     check();
+     if(!token||token!==root.BazAuth.token())throw Error('로그인 계정이 변경되었습니다.');
+   }
+   current();
    const context={requestId,taskId:'owner:'+taskId},key=JSON.stringify([owner,context.taskId,requestId]);
    let job=await findJob(owner,requestId,taskId);
+   current();
+   let recordId=existingRecordId||job?.existingRecordId;
+   function validateReceipt(result){
+     if(result.requestId!==requestId||!result.recordId||(recordId&&recordId!==result.recordId)||
+        (result.state==='complete'&&!result.pdf?.fileId))throw Error('서버 발행 결과가 일치하지 않습니다.');
+     recordId=result.recordId;
+   }
    if(job&&JSON.stringify(job.fields)!==JSON.stringify(fields))throw Error('발행을 시작할 때 보관한 현장 입력으로 이어서 전송하세요.');
    if(job?.completed){
      const saved=job.completed;
+     validateReceipt(saved);
      stages?.({rendered:true,drive:true,comment:true,recordId:saved.recordId,
        sheet:!saved.separateSheet||saved.sheetDone,sheetInBackground:saved.separateSheet&&!saved.sheetDone});
-     return {finish:async()=>saved};
+     return {finish:async()=>{current();return saved;}};
    }
    const identityKey=JSON.stringify([requestId,fields.date,fields.sn.normalize('NFKC').toUpperCase()]);
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identityKey));
    const operationId=job?.operationId||'cfi_'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-   const token=root.BazAuth.token();
    const identity={requestId,operationId};
    const metadata={deviceSlot,existingRecordId,sheetFields:fields};
    const update=result=>{
@@ -69,13 +82,13 @@
      if(!(file?.blob instanceof Blob)||!file.blob.size)throw Error('PDF 파일 생성을 확인하세요.');
      job={key,context,owner,operationId,fields,existingRecordId,blob:file.blob,filename:file.filename,updatedAt:Date.now()};
      progress?.('PDF 생성 완료 · 기기에 보관하는 중…');
-     check();await store().put(job);
+     current();await store().put(job);
    }
+   current();
    stages?.({rendered:true});
    progress?.('PDF 생성 완료 · 전송할 파일을 읽는 중…');
    async function request(action,fields={}){
-     check();
-     if(token!==root.BazAuth.token())throw Error('로그인 계정이 변경되었습니다.');
+     current();
      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),120000);
      try{
        const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},cache:'no-store',
@@ -89,8 +102,14 @@
    }
    const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    async function send(action,data){
-     try{return await request(action,data);}
-     catch(e){check();if(token!==root.BazAuth.token())throw e;return {status:503};}
+     let response;
+     try{response=await request(action,data);}
+     catch(e){current();return {status:503};}
+     // Do not surface successful stages or checkpoint a reply from a different
+     // session, request or record. A mismatch is not a transient network fault.
+     current();
+     if(response.success)validateReceipt(response);
+     return response;
    }
    let result,base64,delay=1200;
    const begin=await preparation;
@@ -134,10 +153,11 @@
          void send('work_inspection_advance').then(update,()=>{});
        delay=Math.min(delay*1.5,5000);
      }
-     check();
+     current();
      if(!result.success||result.requestId!==requestId||!result.recordId||!result.pdf?.fileId)throw Error('서버 발행 결과가 일치하지 않습니다.');
      result.pdf={...result.pdf,uploadId:job.operationId,access:'request',commentAttached:true};
      try{await store().put({...job,blob:undefined,completed:result,updatedAt:Date.now()});}catch{}
+     current();
      return result;
    }};
  }
