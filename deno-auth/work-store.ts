@@ -59,6 +59,21 @@ function datetime(v:any,required:boolean,label:string){
 }
 async function hash(v:any){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))))].map(b=>b.toString(16).padStart(2,'0')).join('');}
 function bounded(v:any){if(new TextEncoder().encode(JSON.stringify(v)).length>48000)throw new Error('기록이 너무 큽니다. 내용을 줄여주세요.');return v;}
+// A valid 4,000-character symptom and comment can exceed 48 kB in UTF-8.
+// Keep the cell character guard and leave room below the 65,536-byte value limit.
+function commentEvent(e:Obj){
+ return ['comment_add','comment_update','comment_delete','comment_restore'].includes(e.kind);
+}
+function fitsCommentJournal(value:Obj){
+ const json=JSON.stringify(value),bytes=new TextEncoder().encode(json).length;
+ return bytes<=48000||(json.length<=44000&&bytes<=64000);
+}
+function mirrorEvent(e:Obj){
+ // The optional response is a copy of fields already on the event. Restore only that exact shape.
+ if(commentEvent(e)&&!e.response&&e.request&&e.history)
+  return {...e,response:{success:true,request:e.request,history:e.history}};
+ return e;
+}
 function hospitalReferenceValue(h:Obj){return JSON.stringify(h,Object.keys(h).sort());}
 
 export function createWorkStore(kv:any,options:Obj={}){
@@ -120,9 +135,20 @@ export function createWorkStore(kv:any,options:Obj={}){
     response.event.after={id:ev.history?.id,kind:ev.history?.kind,sourceReview:ev.history?.sourceReview};
     delete ev.response;delete ev.compactResponse;
    }
-   bounded(ev);
+   const receipt={actor:who.name,fingerprint,response};
+   if(commentEvent(ev)){
+    // Never truncate the original, revision history or idempotent reply. Only the optional
+    // duplicate on a large audit/outbox value may be omitted, as for compact results.
+    if(!fitsCommentJournal(receipt))throw new Error('기록이 너무 큽니다. 내용을 줄여주세요.');
+    if(!fitsCommentJournal(ev)){
+     if(JSON.stringify(ev).length>44000||JSON.stringify(ev.response)!==JSON.stringify({success:true,request:ev.request,history:ev.history}))
+      throw new Error('기록이 너무 큽니다. 내용을 줄여주세요.');
+     delete ev.response;
+     if(!fitsCommentJournal(ev))throw new Error('기록이 너무 큽니다. 내용을 줄여주세요.');
+    }
+   }else{bounded(ev);bounded(receipt);}
    let tx=kv.atomic().check(meta,previous).set(key('meta'),{...meta.value,seq})
-    .set(key('operation',op),bounded({actor:who.name,fingerprint,response}))
+    .set(key('operation',op),receipt)
     .set(key('change',seq),{seq,request:ev.request})
     .set(key('audit',ev.request.id,seq),ev)
     .set(key('outbox',seq),ev)
@@ -317,23 +343,23 @@ export function createWorkStore(kv:any,options:Obj={}){
    try{await cleanupPurge(r);}catch{console.warn('work_purge_cleanup_pending');}
   }
  }
- async function detail(p:Obj){
+ async function detail(p:Obj,reference?:Obj){
   const e=await request(p.id,true),r=e.value;
   const limit=100,his=kv.list({prefix:key('history',r.id)},{limit,cursor:p.historyCursor||undefined}),audit=kv.list({prefix:key('audit',r.id)},{limit,cursor:p.auditCursor||undefined,reverse:true});
   const hs:Obj[]=[],logs:Obj[]=[];for await(const x of his){const h=x.value;if(h.kind==='result'&&h.source?.recordId){const doc=(await get('document',h.source.recordId)).value;if(doc)h.source={...h.source,pdf:doc.pdf};}hs.push(h);}for await(const x of audit){const ev=x.value;logs.push({id:ev.id,kind:ev.kind,at:ev.at||ev.request.updatedAt,actor:ev.actor||ev.request.updatedBy,before:ev.before,requestBefore:ev.requestBefore,after:ev.history||ev.request});}
-  logs.reverse();const ref=await refs();
+  logs.reverse();const ref=reference??await refs();
   return {success:true,request:r,history:hs,logs,requests:(await hospitalRequests(r.hospitalId)).filter(live),historyCursor:hs.length===limit?his.cursor:null,auditCursor:logs.length===limit?audit.cursor:null,updatedAt:new Date().toISOString(),sourceCheckedAt:ref?.sourceCheckedAt||'',storage:'kv'};
  }
- async function bootstrap(p:Obj,who:Actor){
-  const meta=await status(),reference=await refs(),it=kv.list({prefix:key('request')},{limit:200,cursor:p.pageCursor||undefined}),requests:Obj[]=[];
+ async function bootstrap(p:Obj,who:Actor,meta:Obj,reference:Obj){
+  const it=kv.list({prefix:key('request')},{limit:200,cursor:p.pageCursor||undefined}),requests:Obj[]=[];
   for await(const e of it)requests.push(e.value);
   return {...await roster.read(p.rosterMonth),success:true,storage:'kv',requests,revision:String(p.snapshotSeq??meta.seq),pageCursor:requests.length===200?it.cursor:null,hospitals:await values(['hospitalRef']),engineers:reference.engineers,who,referencesIncluded:true,queryIndexReady:await indexes.ready(),updatedAt:new Date().toISOString(),sourceCheckedAt:reference.sourceCheckedAt||'',bridgeStatus:(await get('bridgeStatus')).value};
  }
- async function sync(p:Obj){
-  const meta=await status(),after=Number(p.revision||0),upper=Number(p.snapshotSeq??meta.seq);
+ async function sync(p:Obj,meta:Obj,reference:Obj){
+  const after=Number(p.revision||0),upper=Number(p.snapshotSeq??meta.seq);
   if(!Number.isSafeInteger(after)||after<0||!Number.isSafeInteger(upper)||upper<after||upper>meta.seq)return {success:false,code:'REVISION_INVALID',error:'동기화 기준이 잘못됐습니다. 전체 동기화를 실행하세요.'};
   const rows:Obj[]=[],it=kv.list({start:key('change',after+1),end:key('change',upper+1)},{limit:100});for await(const e of it)rows.push(e.value);
-  const map=new Map();rows.filter(x=>x.request).forEach(x=>map.set(x.request.id,x.request));const revision=rows.length?rows.at(-1)!.seq:after,reference=await refs();
+  const map=new Map();rows.filter(x=>x.request).forEach(x=>map.set(x.request.id,x.request));const revision=rows.length?rows.at(-1)!.seq:after;
   return {...await roster.read(p.rosterMonth),success:true,storage:'kv',requests:[...map.values()],revision:String(revision),snapshotSeq:String(upper),nochange:!rows.length,more:revision<upper,queryIndexReady:await indexes.ready(),hospitals:await values(['hospitalRef']),engineers:reference.engineers,updatedAt:new Date().toISOString(),sourceCheckedAt:reference.sourceCheckedAt||'',bridgeStatus:(await get('bridgeStatus')).value};
  }
  async function flowContext(writing=false){return {hospitals:await values(['hospitalRef']),requests:writing?null:await values(['request']),imports:writing?null:new Map((await values(['flowImport'])).map(r=>[r.sourceId,r]))};}
@@ -474,7 +500,9 @@ export function createWorkStore(kv:any,options:Obj={}){
  }
  async function handle(p:Obj,who:Actor){
   try{
-   await access(who);if(!(await status()).ready)throw new Error('업무 데이터 전환 중입니다.');
+   // Reuse only this call's access and readiness snapshots. Never cache them across users or requests.
+   const reference=await access(who),meta=await status();
+   if(!meta.ready)throw new Error('업무 데이터 전환 중입니다.');
    switch(p.action){
     case 'work_memo_save':case 'work_memo_archive':case 'work_memo_counts':case 'work_memo_summary':case 'work_memo_list':return await memos(p,who);
     case 'work_review_config':return await review.config(who);
@@ -485,15 +513,15 @@ export function createWorkStore(kv:any,options:Obj={}){
     case 'work_review_inbox':return await review.inbox(p,who);
     case 'work_review_activate':return await review.activate(who);
     case 'work_index_prepare':return await indexes.prepare();
-    case 'work_bootstrap':return await bootstrap(p,who);
-    case 'work_sync':return await sync(p);
+    case 'work_bootstrap':return await bootstrap(p,who,meta,reference);
+    case 'work_sync':return await sync(p,meta,reference);
     case 'work_roster':return await roster.read(p.rosterMonth);
     case 'work_roster_save':case 'work_roster_delete':return await roster.save(p,who);
     case 'work_flow_preview':return await flowPreview(p,who);
     case 'work_flow_import':return await flowImport(p,who);
     case 'work_flow_relink_preview':return await flowRelinkPreview(p,who);
     case 'work_flow_relink':return await flowRelink(p,who);
-    case 'work_detail':return await detail(p);
+    case 'work_detail':return await detail(p,reference);
     case 'work_inspection_links':return await createInspectionLinks(kv)(p);
     case 'work_document_status':return await documentStatus(p);
     case 'work_document_retry':await reconcileDocuments();return await documentStatus(p);
@@ -637,7 +665,10 @@ export function createWorkStore(kv:any,options:Obj={}){
    await kv.atomic().check(pending,src,binding.entry).delete(pending.key).commit();
   }
  }
- async function inspectionTarget(p:Obj){
+ async function inspectionTarget(p:Obj):Promise<
+   {success:true;ready:true;recordId:string;requestId:string} |
+   {success:true;ready:false;code:string;message:string}
+ >{
   const recordId=text(p.recordId,120,'기록 ID');
   const owner=await sourceLink(recordId);
   const linkedId=String(owner.entry.value?.requestId||'');
@@ -863,7 +894,7 @@ export function createWorkStore(kv:any,options:Obj={}){
   if(verb==='inspection_target')return inspectionTarget(p);
   if(verb==='inspection_complete')return completeInspectionDelivery(p);
   if(verb==='sources')return {success:true,...await ingestSources(p.sources||[])};
-  if(verb==='pending'){for(const r of await values(['purgeCleanup'],{limit:2}))await cleanupPurge(r);const rows=await values(['outbox'],{limit:21});return {success:true,events:rows.slice(0,20),more:rows.length>20,seq:(await status()).seq};}
+  if(verb==='pending'){for(const r of await values(['purgeCleanup'],{limit:2}))await cleanupPurge(r);const rows=await values(['outbox'],{limit:21});return {success:true,events:rows.slice(0,20).map(mirrorEvent),more:rows.length>20,seq:(await status()).seq};}
   if(verb==='ack'){
    for(const item of p.items||[]){const e=await get('outbox',Number(item.seq));if(e.value?.id===item.id){let tx=kv.atomic().check(e).delete(e.key);if(e.value.projection){const applied=await get('reviewApplied',e.value.projection.recordId);tx=tx.check(applied).set(applied.key,{version:Math.max(Number(applied.value?.version||0),e.value.projection.version),appliedAt:new Date().toISOString()});}await tx.commit();}}
    return {success:true};

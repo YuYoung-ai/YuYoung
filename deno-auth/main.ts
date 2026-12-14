@@ -521,7 +521,8 @@ async function dashboardRefresh(p:Record<string,unknown>):Promise<Response>{
   try{
     const out=await readDashboardSheets({allRev:p.allRev,hospitalRev:p.hospitalRev});
     const ms=Math.round(performance.now()-started);
-    console.info('dashboard-sheets-refresh',{ms,all:out.all.count,hospitals:out.hospdb.count,allSame:!!out.all.nochange,hospitalsSame:!!out.hospdb.nochange});
+    console.info('dashboard-sheets-refresh',{ms,all:out.all.count,hospitals:out.hospdb.count,
+      allSame:'nochange' in out.all&&!!out.all.nochange,hospitalsSame:'nochange' in out.hospdb&&!!out.hospdb.nochange});
     const res=json(out);res.headers.set('Server-Timing',`dashboard;dur=${ms}`);return res;
   }catch{return json({success:false,error:'대시보드 최신 원본을 불러오지 못했습니다.'},502);}
 }
