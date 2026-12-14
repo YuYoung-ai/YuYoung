@@ -6,6 +6,8 @@ const zoomOut=byId('zoom-out'),zoomIn=byId('zoom-in'),zoomFit=byId('zoom-fit');
 const zoomLevels=[1,1.25,1.5,2,2.5];
 const maxPagePixels=5500000,tileSide=896,tileBleed=2;
 const token=window.BazAuth.token();
+const transfer=new AbortController();
+let expiryTimer;
 const params=new URLSearchParams(location.search);
 const requestId=params.get('request'),recordId=params.get('record');
 const valid=id=>/^[A-Za-z0-9_-]{8,90}$/.test(id||'');
@@ -16,6 +18,24 @@ let pageNumber=1,zoomLevel=0,epoch=0,fitWidth=0,firstPaint=false,closed=false;
 function requireLogin(){
   status.textContent='YuYoung에 로그인한 뒤 접수에서 다시 열어 주세요.';
   byId('login').hidden=false;
+}
+
+// Check the same session as auth.js, including while a rendered page is idle.
+function sessionActive(){
+  if(closed)return false;
+  const expiry=Date.parse(window.BazAuth.expires?.()||'');
+  if(!token||window.BazAuth.token()!==token||expiry<=Date.now()){
+    clearSessionView();
+    return false;
+  }
+  return true;
+}
+
+function watchSession(){
+  clearTimeout(expiryTimer);
+  if(!sessionActive())return;
+  const remaining=Date.parse(window.BazAuth.expires?.()||'')-Date.now();
+  if(Number.isFinite(remaining))expiryTimer=setTimeout(watchSession,Math.min(2147483647,Math.max(1,remaining)));
 }
 
 function updateControls(){
@@ -130,7 +150,7 @@ async function drawTile(record,layer,viewport,tile,revision){
   try{
     activeTask=record.page.render({canvas,viewport,transform:[1,0,0,1,bleed-tile.x,bleed-tile.y]});
     await activeTask.promise;
-    if(revision!==epoch||closed||window.BazAuth.token()!==token)return;
+    if(revision!==epoch||!sessionActive())return;
     const node=document.createElement('div');node.className='pdf-tile';
     const percent=(part,whole)=>`${part*100/whole}%`;
     Object.assign(node.style,{left:percent(tile.x,layer.width),top:percent(tile.y,layer.height),width:percent(tile.width,layer.width),height:percent(tile.height,layer.height)});
@@ -150,7 +170,7 @@ async function paint(){
   requested=false;rendering=true;
   const revision=epoch;
   try{
-    if(window.BazAuth.token()!==token){clearSessionView();return;}
+    if(!sessionActive())return;
     const view=viewBounds(),near={...view,top:view.top-180,bottom:view.bottom+180};
     const visible=[];
     for(const record of pages){
@@ -185,7 +205,7 @@ async function paint(){
       }
       if(revision===epoch&&tiles.every(tile=>layer.tiles.has(tile.key))){releaseLayer(record.back);record.back=null;}
     }
-    if(window.BazAuth.token()!==token)clearSessionView();
+    sessionActive();
   }catch(error){
     if(!closed&&revision===epoch&&error.name!=='RenderingCancelledException'){
       status.textContent='미리보기를 표시하지 못했습니다. PDF를 내려받아 주세요.';
@@ -226,6 +246,7 @@ visual?.addEventListener('scroll',queuePaint,{passive:true});
 
 async function showDocument(){
   const first=await pdf.getPage(1),size=first.getViewport({scale:1});
+  if(!sessionActive())return;
   const fragment=document.createDocumentFragment();
   for(let number=1;number<=pdf.numPages;number++){
     const node=document.createElement('section');node.className='pdf-page';
@@ -236,38 +257,49 @@ async function showDocument(){
 }
 
 async function openReport(){
-  if(!token){requireLogin();return;}
+  watchSession();
+  if(closed)return;
   if(!valid(requestId)||!valid(recordId)){status.textContent='접수에서 AS보고서를 다시 열어 주세요.';return;}
   try{
     const res=await fetch('https://yuyoung-production.coaptation.workers.dev',{
-      method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      method:'POST',cache:'no-store',signal:transfer.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({action:'work_inspection_private_pdf',token,requestId,recordId})
     });
     if(!res.ok)throw Object.assign(Error(),{status:res.status});
     if(!/^application\/pdf(?:;|$)/i.test(res.headers.get('content-type')||''))throw Error();
     const file=await res.blob();
-    if(window.BazAuth.token()!==token){requireLogin();return;}
+    if(!sessionActive())return;
     if(!file.size)throw Error();
     fileUrl=URL.createObjectURL(file);
     download.href=fileUrl;download.download='점검 내역서.pdf';download.hidden=false;
     status.textContent='점검 내역서 첫 페이지를 표시하고 있습니다.';
     const renderer=new URL('./vendor/pdfjs-6.5.438/',import.meta.url);
     const pdfjs=await import(new URL('pdf.min.mjs',renderer));
+    if(!sessionActive())return;
     pdfjs.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.min.mjs',renderer).href;
-    loading=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useWasm:false,enableXfa:false});
+    const data=new Uint8Array(await file.arrayBuffer());
+    if(!sessionActive())return;
+    loading=pdfjs.getDocument({data,useWasm:false,enableXfa:false});
     pdf=await loading.promise;
+    if(!sessionActive())return;
     await showDocument();
   }catch(error){
-    if(error.status===401)requireLogin();
+    if(!sessionActive())return;
+    if(error.status===401)clearSessionView();
     else if(error.status===403||error.status===404)status.textContent='이 접수에서 열 수 있는 PDF를 찾지 못했습니다.';
     else status.textContent=fileUrl?'미리보기를 표시하지 못했습니다. PDF를 내려받아 주세요.':'저장된 PDF를 불러오지 못했습니다. 다시 열어 주세요.';
   }
 }
 
 function dispose(){
-  closed=true;clearTimeout(resizeTimer);cancelAnimationFrame(frame);
+  if(closed)return;
+  closed=true;clearTimeout(expiryTimer);clearTimeout(resizeTimer);cancelAnimationFrame(frame);
+  transfer.abort();
   activeTask?.cancel();
   if(fileUrl)URL.revokeObjectURL(fileUrl);
+  download.removeAttribute('href');
+  for(const record of pages)clearPage(record);
+  pages.length=0;
   loading?.destroy().catch(()=>{});
 }
 
@@ -277,5 +309,9 @@ function clearSessionView(){
 }
 
 window.addEventListener('pagehide',event=>{if(!event.persisted)dispose();});
-window.addEventListener('pageshow',event=>{if(event.persisted&&window.BazAuth.token()!==token)clearSessionView();});
+window.addEventListener('pageshow',watchSession);
+window.addEventListener('focus',watchSession);
+window.addEventListener('baz-auth-logout',clearSessionView);
+window.addEventListener('baz-auth-login',watchSession);
+document.addEventListener('visibilitychange',watchSession);
 openReport();
