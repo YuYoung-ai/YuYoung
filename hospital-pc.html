@@ -740,12 +740,12 @@
 <!-- 공용 모듈 (빌드 없음 · 정적 호스팅 그대로 동작 · sw.js 는 런타임 캐시)
      각 파일은 window.Baz* 로 노출되고 node require() 로도 로드된다(테스트 공유). -->
 <script src="js/baz-dom.js"></script>
-<script src="js/baz-date.js"></script>
+<script src="js/baz-date.js?v=430"></script>
 <script src="js/baz-scroll-lock.js"></script>
 <script src="js/baz-modal.js"></script>
 <script src="js/baz-map-controller.js"></script>
 <script src="js/baz-hospital-data.js"></script>
-<script src="js/baz-history-api.js"></script>
+<script src="js/baz-history-api.js?v=430"></script>
 <style>
 .pc-receipt-open{display:block;width:100%;margin:0 0 12px;padding:12px;border-radius:10px;border:1px solid var(--border,#385474);background:var(--accent,#4285d4);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #pcReceiptPanel{position:fixed;inset:72px 12px 12px auto;width:580px;max-width:calc(100vw - 24px);z-index:10050;border:1px solid var(--border,#385474);border-radius:14px;background:var(--card,#16273c);box-shadow:0 14px 48px #0006;overflow:hidden}
@@ -934,13 +934,13 @@ function bazGet(url, ms){
   var t=ctl?setTimeout(function(){ try{ ctl.abort(); }catch(_){} }, ms||BAZ_GET_TIMEOUT):null;
   return fetch(_tk(url), ctl?{method:'GET', signal:ctl.signal}:{method:'GET'})
     .then(function(r){
-      if(t){ clearTimeout(t); t=null; }
       if(!r.ok) throw {kind:'http',status:r.status};
       return r.text().then(function(txt){
+        if(t){ clearTimeout(t); t=null; }
         if(/^\s*</.test(txt)) throw {kind:'html'};        /* 데이터 대신 로그인/권한 페이지 */
         var d; try{ d=JSON.parse(txt); }catch(e){ throw {kind:'parse'}; }
         /* 서버가 명시적으로 인증 거부 → 조용히 무시하지 않고 위로 올린다 */
-        if(d && d.success===false && /unauthorized|토큰|로그인/i.test(String(d.error||''))) throw {kind:'auth', error:d.error};
+        if(d && d.success===false && /unauthorized|토큰|로그인/i.test(String(d.error||''))) throw {kind:'auth'};
         bazAuthOk();                                      /* 정상 응답 1회 → 만료 배너 해제 */
         return d;
       });
@@ -1022,7 +1022,7 @@ function bazAuthBanner(show){
 function bazAuthBlocked(){ return bazAuthBannerOn; }
 
 /* [보안] 처리 이력도 정적 파일에 두지 않는다 — 인증된 이슈이력 API에서 런타임 로드(applyIssueHist) */
-const HISTORY = {};
+const HISTORY = Object.create(null);
 
 // ===== i18n =====
 const I18N = {
@@ -1073,7 +1073,15 @@ const I18N = {
     histSaving:'저장 중…', histServerSaved:'서버에 저장되었습니다', histSaveFail:'저장 실패 — 잠시 후 다시 시도해 주세요',
     histConflict:'다른 사용자가 먼저 저장했습니다. 서버의 최신 이력을 불러왔으니 다시 확인 후 저장하세요.',
     histNeedAuth:'이력 편집은 관리자(레벨2) 인증이 필요합니다.',
-    histDraft:'이 기기에만 저장된 편집본이 있습니다 (서버 미반영).', histDraftApply:'서버에 반영', histDraftDrop:'초안 삭제',
+    histAiUnavailable:'AI 문의 페이지에 연결할 수 없습니다. 잠시 후 다시 시도하세요.', histAiEditing:'편집을 저장하거나 취소한 후에 AI 문의를 열 수 있습니다.',
+    histDraft:'아직 서버에 반영되지 않은 초안이 있습니다.', histDraftApply:'초안 확인', histDraftDrop:'초안 삭제',
+    histReview:'초안 작성 이후 이력이 바뀌었거나 버전을 확인할 수 없습니다. 아래 최신 이력에서 필요한 부분만 수정하세요.',
+    histLimit:'이력은 최대 300건, 각 항목은 2,000자까지 저장할 수 있습니다. 입력을 확인하세요.',
+    histIncomplete:'날짜, 현상, 상세 내용, 처리 내용 중 하나를 입력하거나 빈 행을 삭제하세요.',
+    histDraftUnavailable:'기기에 초안을 저장하지 못했습니다. 창을 닫기 전에 입력 내용을 확인하세요.',
+    histUnconfirmed:'저장 결과를 확인하지 못했습니다. 최신 이력을 확인하세요.',
+    visitFailed:'일정을 저장하지 못했습니다. 새로고침 후 다시 시도하세요.', visitBusy:'다른 일정을 저장 중입니다. 잠시 후 다시 시도하세요.',
+    visitUnknown:'일정 저장 결과를 확인하지 못했습니다. 서버 상태를 다시 확인합니다.',
     histDraftKept:'서버 저장 전까지 이 기기에 초안으로 보관합니다.',
     tabTable:"표", visitScope:"방문 일정", hospitalScope:"전체 병원", visitDue:"점검 대상", visitSameDay:"같은 날 다른 담당자 일정 있음", visitOtherDay:"다른 날 다른 담당자 일정 있음", visitExisting:"등록된 방문 일정", visitSaved:"방문 일정을 등록했습니다.", visitSearch:"병원명 검색", visitAdd:"일정 등록", visitDate:"방문일", visitAssignee:"방문 담당자", visitStatus:"방문 상태", visitPlanned:"방문 예정", visitStart:"방문 시작", visitFinish:"방문 완료", visitDelete:"일정 삭제", visitEmpty:"등록된 방문 일정이 없습니다.", visitCancel:"선택 취소", visitPickAssignee:"방문 담당자 선택", visitConnecting:"일정 서버 연결 확인 중", visitUpdate:"일정 서버 업데이트가 필요합니다.", visitSaving:"저장 중…", visitConfirm:"일정을 삭제할까요?", visitCompletedOn:"완료일",
     colName:'병원명', colRegion:'지역', colSales:'영업담당', colStatus:'상태', colDays:'점검경과',
@@ -1125,7 +1133,15 @@ const I18N = {
     histSaving:'Saving…', histServerSaved:'Saved to the server', histSaveFail:'Save failed — please try again',
     histConflict:'Someone else saved first. The latest server history was loaded — review and save again.',
     histNeedAuth:'Editing history requires admin (level 2) sign-in.',
-    histDraft:'A draft exists on this device only (not sent to the server).', histDraftApply:'Send to server', histDraftDrop:'Discard draft',
+    histAiUnavailable:'The AI help page is unavailable. Try again later.', histAiEditing:'Save or cancel your edits before opening AI help.',
+    histDraft:'An unsaved draft is available on this device.', histDraftApply:'Review draft', histDraftDrop:'Discard draft',
+    histReview:'History changed or the draft version is unknown. Review the draft and edit only the necessary fields in the current history below.',
+    histLimit:'Up to 300 records and 2,000 characters per field can be saved. Check your input.',
+    histIncomplete:'Enter a date, symptom, description or resolution, or delete the empty row.',
+    histDraftUnavailable:'Could not save a local draft. Check your input before closing.',
+    histUnconfirmed:'Save not confirmed. Check the latest history.',
+    visitFailed:'Could not save this visit. Refresh and retry.', visitBusy:'Another visit is being saved. Try again shortly.',
+    visitUnknown:'Visit not confirmed. Checking the server again.',
     histDraftKept:'Kept as a local draft until it is saved to the server.',
     tabTable:"Table", visitScope:"Field visits", hospitalScope:"All hospitals", visitDue:"Inspection due", visitSameDay:"Another assignee on this date", visitOtherDay:"Another assignee on a different date", visitExisting:"Scheduled visits", visitSaved:"Visit scheduled.", visitSearch:"Search hospitals", visitAdd:"Schedule visit", visitDate:"Visit date", visitAssignee:"Assignee", visitStatus:"Visit status", visitPlanned:"Scheduled", visitStart:"Start", visitFinish:"Complete", visitDelete:"Delete visit", visitEmpty:"No visits scheduled.", visitCancel:"Cancel", visitPickAssignee:"Select assignee", visitConnecting:"Connecting to the schedule server", visitUpdate:"The schedule server needs an update.", visitSaving:"Saving…", visitConfirm:"Delete this visit?", visitCompletedOn:"Completed on",
     colName:'Hospital', colRegion:'Region', colSales:'Sales', colStatus:'Status', colDays:'Since insp.',
@@ -1177,7 +1193,15 @@ const I18N = {
     histSaving:'保存中…', histServerSaved:'サーバーに保存しました', histSaveFail:'保存失敗 — しばらくしてから再試行してください',
     histConflict:'他のユーザーが先に保存しました。サーバーの最新履歴を読み込みましたので、確認して再度保存してください。',
     histNeedAuth:'履歴編集には管理者(レベル2)認証が必要です。',
-    histDraft:'この端末にのみ保存された編集内容があります(サーバー未反映)。', histDraftApply:'サーバーに反映', histDraftDrop:'下書き削除',
+    histAiUnavailable:'AI 問い合わせページに接続できません。後でもう一度お試しください。', histAiEditing:'編集を保存またはキャンセルしてから AI 問い合わせを開いてください。',
+    histDraft:'未保存の下書きがあります。', histDraftApply:'下書きを確認', histDraftDrop:'下書き削除',
+    histReview:'履歴が変更されたか、下書きの版を確認できません。下の最新履歴で必要な項目だけを修正してください。',
+    histLimit:'履歴は300件、各項目は2,000文字までです。入力内容を確認してください。',
+    histIncomplete:'日付、現象、詳細、処理内容のいずれかを入力するか、空の行を削除してください。',
+    histDraftUnavailable:'端末に下書きを保存できません。閉じる前に入力内容を確認してください。',
+    histUnconfirmed:'保存結果を確認できません。最新履歴を確認してください。',
+    visitFailed:'訪問予定を保存できません。更新して再試行してください。', visitBusy:'別の予定を保存中です。しばらくしてから再試行してください。',
+    visitUnknown:'保存結果を確認できません。サーバーを再確認します。',
     histDraftKept:'サーバー保存までこの端末に下書きとして保管します。',
     tabTable:"表", visitScope:"訪問予定", hospitalScope:"すべての病院", visitDue:"点検対象", visitSameDay:"同日に別の担当者の予定あり", visitOtherDay:"別日に別の担当者の予定あり", visitExisting:"登録済みの訪問予定", visitSaved:"訪問予定を登録しました。", visitSearch:"病院名を検索", visitAdd:"訪問登録", visitDate:"訪問日", visitAssignee:"訪問担当者", visitStatus:"訪問状況", visitPlanned:"訪問予定", visitStart:"開始", visitFinish:"完了", visitDelete:"予定を削除", visitEmpty:"訪問予定はありません。", visitCancel:"キャンセル", visitPickAssignee:"訪問担当者を選択", visitConnecting:"予定サーバーに接続中", visitUpdate:"予定サーバーの更新が必要です。", visitSaving:"保存中…", visitConfirm:"この予定を削除しますか？", visitCompletedOn:"完了日",
     colName:'病院名', colRegion:'地域', colSales:'営業担当', colStatus:'状態', colDays:'点検経過',
@@ -1271,7 +1295,7 @@ function applyLang(){
 }
 document.getElementById('langSwitch').addEventListener('click',e=>{
   const b=e.target.closest('[data-lang]'); if(!b) return;
-  LANG=b.getAttribute('data-lang'); localStorage.setItem('baz_lang',LANG); applyLang();
+  LANG=b.getAttribute('data-lang'); try{ localStorage.setItem('baz_lang',LANG); }catch(e){} applyLang();
 });
 
 // Theme preference and toggle are managed by js/baz-theme.js.
@@ -1935,8 +1959,9 @@ function parseDateYMD(s){
   if(!s) return null;
   const m = String(s).match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);
   if(!m) return null;
-  const d = new Date(+m[1], +m[2]-1, +m[3]);
-  return isNaN(d) ? null : d;
+  // 업무일 비교에 기기의 표준시간대와 서머타임을 개입시키지 않는다.
+  const d = new Date(Date.UTC(+m[1], +m[2]-1, +m[3]));
+  return d.getUTCFullYear()===+m[1] && d.getUTCMonth()===+m[2]-1 && d.getUTCDate()===+m[3] ? d : null;
 }
 
 // 최근 처리 집계에서 제외할 항목 (실제 병원이 아닌 데모/테스트 장비)
@@ -1963,8 +1988,7 @@ function flattenHistory(){
 // [B1] 최근 30일 일별 처리 추이 — 인라인 SVG 에어리어(단일 시계열, 범례 없음)
 // dataviz: 얇은 라인 2px, 은은한 그리드, 끝점 강조, 상태색과 무관한 accent(teal)
 function dashTrendCard(){
-  var DAYS=30, now=new Date();
-  var today=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+  var DAYS=30, today=BazDate.ymdToUtc(BazDate.todayStr());
   var counts=new Array(DAYS).fill(0);
   flattenHistory().forEach(function(it){
     if(!it.dt) return;
@@ -1984,7 +2008,7 @@ function dashTrendCard(){
   var hits='';
   for(var i=0;i<DAYS;i++){
     var d=new Date(today-(DAYS-1-i)*86400000);
-    var lbl=(d.getMonth()+1)+'/'+d.getDate()+' · '+counts[i]+'건';
+    var lbl=(d.getUTCMonth()+1)+'/'+d.getUTCDate()+' · '+counts[i]+'건';
     var w=plotW/(DAYS-1||1);
     hits+='<rect x="'+(X(i)-w/2).toFixed(1)+'" y="0" width="'+w.toFixed(1)+'" height="'+base+'" fill="transparent"><title>'+lbl+'</title></rect>';
   }
@@ -2006,26 +2030,25 @@ function dashTrendCard(){
 
 function renderRecent(){
   const wrap = document.getElementById('viewRecent');
-  const now = new Date();
-  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayMid = BazDate.ymdToUtc(BazDate.todayStr());
 
   // 기간 시작일 (rcRange일 전 자정). '오늘'은 rcRange=1 → 오늘 0시부터
-  const startMid = new Date(todayMid);
-  startMid.setDate(startMid.getDate() - (rcRange - 1));
+  const startMid = todayMid - (rcRange-1)*86400000;
 
   const salesMap = hospSalesMap();
 
   // 기간 내 기록 추출 + 처리자 필터
-  let items = flattenHistory().filter(it => it.dt >= startMid && it.dt <= todayMid);
+  const historyRows = flattenHistory();
+  let items = historyRows.filter(it => it.dt >= startMid && it.dt <= todayMid);
   if(rcFse) items = items.filter(it => (it.rec.f||'') === rcFse);
 
   // 날짜 내림차순 (같은 날은 병원명 가나다)
   items.sort((a,b)=> b.dt - a.dt || a.name.localeCompare(b.name,'ko'));
 
   // 처리자 목록 (필터 드롭다운용 — 현재 보이는 전체 기간 무관, 30일 내 등장한 처리자)
-  const fseStartMid = new Date(todayMid); fseStartMid.setDate(fseStartMid.getDate()-29);
-  const fseSet = {};
-  flattenHistory().forEach(it=>{ if(it.dt>=fseStartMid && it.dt<=todayMid && it.rec.f) fseSet[it.rec.f]=(fseSet[it.rec.f]||0)+1; });
+  const fseStartMid = todayMid - 29*86400000;
+  const fseSet = Object.create(null);
+  historyRows.forEach(it=>{ if(it.dt>=fseStartMid && it.dt<=todayMid && it.rec.f) fseSet[it.rec.f]=(fseSet[it.rec.f]||0)+1; });
   const fseList = Object.keys(fseSet).sort((a,b)=>fseSet[b]-fseSet[a]);
 
   // 기간 선택 칩
@@ -2096,25 +2119,24 @@ function rcUnit(){ return LANG==='ja' ? '件' : (LANG==='en' ? '' : '건'); }
 function rcDateLabel(ds){
   const dt = parseDateYMD(ds);
   if(!dt) return ds;
-  const now = new Date();
-  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayMid = BazDate.ymdToUtc(BazDate.todayStr());
   const diff = Math.round((todayMid - dt)/86400000);
   const wkKo=['일','월','화','수','목','금','토'];
-  const wk = wkKo[dt.getDay()];
-  const md = (dt.getMonth()+1)+'월 '+dt.getDate()+'일';
+  const wk = wkKo[dt.getUTCDay()];
+  const md = (dt.getUTCMonth()+1)+'월 '+dt.getUTCDate()+'일';
   if(LANG==='en'){
     const wkEn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-    const mdEn=(dt.getMonth()+1)+'/'+dt.getDate();
-    if(diff===0) return 'Today · '+mdEn+' ('+wkEn[dt.getDay()]+')';
-    if(diff===1) return 'Yesterday · '+mdEn+' ('+wkEn[dt.getDay()]+')';
-    return mdEn+' ('+wkEn[dt.getDay()]+')';
+    const mdEn=(dt.getUTCMonth()+1)+'/'+dt.getUTCDate();
+    if(diff===0) return 'Today · '+mdEn+' ('+wkEn[dt.getUTCDay()]+')';
+    if(diff===1) return 'Yesterday · '+mdEn+' ('+wkEn[dt.getUTCDay()]+')';
+    return mdEn+' ('+wkEn[dt.getUTCDay()]+')';
   }
   if(LANG==='ja'){
     const wkJa=['日','月','火','水','木','金','土'];
-    const mdJa=(dt.getMonth()+1)+'月'+dt.getDate()+'日';
-    if(diff===0) return '今日 · '+mdJa+'('+wkJa[dt.getDay()]+')';
-    if(diff===1) return '昨日 · '+mdJa+'('+wkJa[dt.getDay()]+')';
-    return mdJa+'('+wkJa[dt.getDay()]+')';
+    const mdJa=(dt.getUTCMonth()+1)+'月'+dt.getUTCDate()+'日';
+    if(diff===0) return '今日 · '+mdJa+'('+wkJa[dt.getUTCDay()]+')';
+    if(diff===1) return '昨日 · '+mdJa+'('+wkJa[dt.getUTCDay()]+')';
+    return mdJa+'('+wkJa[dt.getUTCDay()]+')';
   }
   if(diff===0) return '오늘 · '+md+' ('+wk+')';
   if(diff===1) return '어제 · '+md+' ('+wk+')';
@@ -2141,6 +2163,13 @@ function bindRecent(){
 // 이력 편집은 Google 로그인 계정의 레벨2 이상 권한을 확인합니다.
 let histEditing = false;
 let histCurName = null;
+let histEditor = null; // 표시 순서의 편집본과 편집을 시작한 시점의 버전
+let histViewId = 0, histAuthId = 0, histReadEpoch = 0;
+function histBeginEditor(){
+  const name=histCurName;
+  histEditor={name:name, rows:(HISTORY[name]||[]).slice(),
+    baseRev:histServerRev[name]||0, baseSourceRev:histServerSourceRev[name]||0};
+}
 
 /* ── 이력 편집 저장 위치 전환 (localStorage → 서버) ────────────────────────
    예전에는 관리자(레벨2) 인증까지 받은 편집을 baz_hosp_history 에만 저장했다.
@@ -2151,8 +2180,8 @@ let histCurName = null;
      "서버에 아직 못 보낸 초안" 보관용으로만 쓴다(js/baz-history-api.js).
    기존 로컬 편집본은 지우지 않고 초안으로 옮겨, 사용자가 확인 후 서버에
    반영하거나 버릴 수 있게 한다. */
-var histServerRev = {};        // 병원명 → 서버 rev (충돌 판정 기준)
-var histServerSourceRev = {};  // 병원명 → 마지막 현장 원본 행(편집 중 새 기록 충돌 판정)
+var histServerRev = Object.create(null);        // 병원명 → 서버 rev (충돌 판정 기준)
+var histServerSourceRev = Object.create(null);  // 병원명 → 마지막 현장 원본 행(편집 중 새 기록 충돌 판정)
 var histLegacyNames = {};      // 마이그레이션된 구버전 편집본 병원 목록
 (function migrateHistEdits(){
   try{
@@ -2164,7 +2193,11 @@ var histLegacyNames = {};      // 마이그레이션된 구버전 편집본 병�
 
 var histNoteState = null;      // {kind:'info'|'ok'|'err', msg, draft:boolean}
 function openHist(name){
+  histViewId++;
+  histEditor=null;
+  histPendingDraftApply=false;
   histCurName = name;
+  histSetBusy(false);
   histEditing = false;
   histNoteState = null;
   var d=null; try{ d=BazHistoryApi.readDraft(localStorage, name); }catch(e){}
@@ -2178,6 +2211,8 @@ function openHist(name){
   BazModal.open(document.getElementById('histModal'), {
     name:'hist', sheet:'.hist-sheet', initialFocus:'#histClose',
     onClose:function(){
+      histViewId++;
+      histEditor=null;
       histEditing=false;
       histNoteState=null;
       histPendingDraftApply=false;
@@ -2201,12 +2236,19 @@ function histNoteHTML(){
     '</div>';
   }
   return '<div class="hist-note'+(histNoteState.kind==='err'?' err':histNoteState.kind==='ok'?' ok':'')+'" role="status">'+
-    escapeHtml(histNoteState.msg)+acts+'</div>';
+    escapeHtml(histNoteState.msg)+acts+histDraftPreview()+'</div>';
+}
+function histDraftPreview(){
+  // 충돌한 초안은 원본과 나란히 확인한다. 기준 버전을 바꿔 통째로 다시 쓰지 않는다.
+  const rows=histNoteState && histNoteState.preview;
+  if(!rows) return '';
+  return '<details open><summary>'+escapeHtml(t('histDraftApply'))+' ('+rows.length+')</summary>'+
+    rows.map(r=>'<div class="tl-memo">'+escapeHtml(BazHistoryApi.ALLOWED_FIELDS.map(k=>r[k]).filter(Boolean).join(' · '))+'</div>').join('')+'</details>';
 }
 
 function renderHistBody(){
   const name = histCurName;
-  const recs = HISTORY[name] || [];
+  const recs = histEditing && histEditor ? histEditor.rows : HISTORY[name] || [];
   document.getElementById('histName').textContent = name;
   document.getElementById('histSub').textContent = t('histCount').replace('{n}', recs.length) + (histEditing?' · '+t('histEditMode'):'');
   const body = document.getElementById('histBody');
@@ -2264,116 +2306,135 @@ function histEditRow(r,i){
   '</div>';
 }
 
-// 편집 모드의 입력값을 HISTORY에 반영
+// 삭제 버튼의 인덱스는 DOM 순서다. 정렬과 빈 행 제거는 전송할 때만 수행한다.
 function histCollectEdits(){
-  const name = histCurName;
-  const rows = document.querySelectorAll('#histBody .tl-edit');
-  const newRecs=[];
-  rows.forEach(row=>{
+  if(!histEditor) return [];
+  histEditor.rows=Array.from(document.querySelectorAll('#histBody .tl-edit'),row=>{
     const rec={};
-    row.querySelectorAll('[data-f]').forEach(el=>{
-      const f=el.getAttribute('data-f');
-      const val=el.value.trim();
-      if(val) rec[f]=val;
-    });
-    if(rec.d || rec.sy || rec.m) newRecs.push(rec);
+    row.querySelectorAll('[data-f]').forEach(el=>{ if(el.value) rec[el.dataset.f]=el.value; });
+    return rec;
   });
-  // 날짜 내림차순 정렬
-  newRecs.sort((a,b)=>(b.d||'').localeCompare(a.d||''));
-  HISTORY[name]=newRecs;
+  return histEditor.rows;
 }
-
 function histDelRow(i){
-  histCollectEdits();
-  HISTORY[histCurName].splice(i,1);
+  if(!histEditor || histEditor.busy) return;
+  histCollectEdits().splice(i,1);
   renderHistBody();
 }
-
 function histAddRow(){
-  histCollectEdits();
-  const ds=BazDate.todayStr();   // Asia/Seoul — 자정 넘겨 열어 둔 탭도 오늘로 찍힌다
-  if(!HISTORY[histCurName]) HISTORY[histCurName]=[];
-  HISTORY[histCurName].unshift({d:ds, t:'A/S'});
+  if(!histEditor || histEditor.busy) return;
+  const rows=histCollectEdits();
+  if(rows.length>=BazHistoryApi.MAX_RECORDS){ histSetNote('err',t('histLimit')); return; }
+  rows.unshift({d:BazDate.todayStr(),t:'A/S'});
   renderHistBody();
 }
 
-/* ── 서버 저장 ────────────────────────────────────────────────────────────
-   성공했을 때만 화면을 "저장됨"으로 바꾼다. 실패·권한부족·충돌은 편집 모드를
-   유지하고 초안을 남긴다(입력을 잃지 않게). */
 var histSaving=false;
-function histSetNote(kind, msg, draft){
-  histNoteState = msg ? {kind:kind, msg:msg, draft:!!draft} : null;
-  renderHistBody();
+function histSetNote(kind,msg,draft,preview){
+  histNoteState=msg?{kind:kind,msg:msg,draft:!!draft,preview:preview}:null;
+  const body=document.getElementById('histBody');
+  const previous=body.querySelector('.hist-note');
+  if(previous) previous.remove();
+  if(msg){
+    body.insertAdjacentHTML('afterbegin',histNoteHTML());
+    body.scrollTop=0;
+    bazAnnounce(msg);
+  }
 }
-function histPostSave(payload){
-  /* 이력 저장은 쓰기 경로다 — 조회용 bazGet 이 아니라 진행상태 저장과 같은 POST 규약
-     (text/plain + 토큰 동봉)을 쓴다. GAS 콜드스타트가 JSON 대신 HTML 을 주면 실패로 본다. */
-  return fetch(HANDOVER_URL, {
-    method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)
-  }).then(function(r){ return r.text(); })
-    .then(function(txt){
-      if(/^\s*</.test(txt)) throw {kind:'html'};
-      return JSON.parse(txt);
+function histSetBusy(busy){
+  document.querySelectorAll('#histBody input,#histBody select,#histBody textarea,#histBody button,#histAdd,#histCancel,#histLock').forEach(el=>{el.disabled=busy;});
+  document.getElementById('histSave').disabled=histSaving;
+}
+async function histPostSave(payload){
+  const ctl=new AbortController();
+  const timer=setTimeout(()=>ctl.abort(),BAZ_TIMEOUT_FULL);
+  try{
+    const r=await fetch(HANDOVER_URL,{
+      method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),signal:ctl.signal
     });
+    if(!r.ok) throw {kind:'http'};
+    const d=await r.json();
+    if(!d || typeof d.success!=='boolean') throw {kind:'response'};
+    if(d.success || d.conflict){
+      if(d.hosp!==payload.hosp || !Array.isArray(d.records) || !Number.isSafeInteger(d.rev) ||
+         d.rev<0 || !Number.isSafeInteger(d.sourceRev) || d.sourceRev<0 ||
+         (d.success && (d.rev!==payload.baseRev+1 || d.sourceRev!==payload.baseSourceRev ||
+          JSON.stringify(d.records)!==JSON.stringify(payload.records)))) throw {kind:'response'};
+    }
+    return d;
+  }finally{clearTimeout(timer);}
 }
-function histSaveEdits(){
-  if(histSaving) return;
-  histCollectEdits();
-  var name=histCurName;
-  var records=BazHistoryApi.sanitizeRecords(HISTORY[name]||[]);
-  var token=''; try{ token=(window.BazAuth&&BazAuth.token&&BazAuth.token())||''; }catch(e){}
-  if(!token){ histSetNote('err', t('histNeedAuth')); return; }
-  // 서버 왕복 중 브라우저가 닫혀도 입력이 남도록 먼저 초안으로 보관
-  try{ BazHistoryApi.saveDraft(localStorage, name, records); }catch(e){}
-  var payload=BazHistoryApi.buildPayload({
-    hosp:name, records:records, who:pcWho(), baseRev:(histServerRev[name]||0),
-    baseSourceRev:(histServerSourceRev[name]||0), token:token
-  });
-  histSaving=true;
-  histSetNote('info', t('histSaving'));
-  var save=document.getElementById('histSave'); if(save) save.disabled=true;
-  histPostSave(payload)
-    .then(function(d){
-      var r=BazHistoryApi.classifyResponse(d);
-      if(r.ok){
-        histServerRev[name]=r.rev;
-        histServerSourceRev[name]=r.sourceRev;
-        HISTORY[name]=Array.isArray(r.records)?r.records:records;
-        try{ BazHistoryApi.clearDraft(localStorage, name); }catch(e){}
-        delete histLegacyNames[name];
-        histInvalidateIssueCache();          // 다음 동기화가 서버 최신본을 다시 받게
-        bazAuthOk();
-        histNoteState=null;
+async function histSaveEdits(){
+  if(histSaving || !histEditing || !histEditor) return;
+  const editor=histEditor, name=editor.name;
+  const rows=histCollectEdits();
+  if(rows.length>BazHistoryApi.MAX_RECORDS || rows.some(row=>Object.values(row).some(v=>v.trim().length>BazHistoryApi.MAX_LEN))){
+    histSetNote('err',t('histLimit')); return;
+  }
+  const records=BazHistoryApi.sanitizeRecords(rows);
+  if(records.length!==rows.length){histSetNote('err',t('histIncomplete'));return;}
+  let token='';
+  try{token=BazAuth.token()||'';}catch(e){}
+  if(!token){histSetNote('err',t('histNeedAuth'));return;}
+  const payload=BazHistoryApi.buildPayload({hosp:name,records:records,who:pcWho(),
+    baseRev:editor.baseRev,baseSourceRev:editor.baseSourceRev,token:token});
+  let kept=false;
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2);
+  try{kept=BazHistoryApi.saveDraft(localStorage,name,records,{baseRev:editor.baseRev,baseSourceRev:editor.baseSourceRev,id:id});}catch(e){}
+  const active=()=>histEditor===editor;
+  function failure(message){
+    if(active()) histSetNote('err',message+' '+t(kept?'histDraftKept':'histDraftUnavailable'),kept);
+  }
+  editor.busy=histSaving=true;
+  histSetNote('info',t('histSaving'));
+  histSetBusy(true);
+  try{
+    const r=BazHistoryApi.classifyResponse(await histPostSave(payload));
+    if(r.ok){
+      histAdoptReply(name,r);
+      if(kept)try{BazHistoryApi.clearDraft(localStorage,name,id);}catch(e){}
+      delete histLegacyNames[name];
+      bazAuthOk();
+      if(active()){
         histExitEdit();
-        try{ bazClearVerMemo(); }catch(e){}  // 이력 변경 → HP/UI 버전 메모 무효화
-        try{ render(); }catch(e){}
         showHistToast(t('histServerSaved'));
         bazAnnounce(t('histServerSaved'));
-        return;
       }
-      if(r.conflict){
-        /* 조용히 덮어쓰지 않는다 — 서버 최신본을 화면에 반영하고 다시 확인받는다 */
-        if(Array.isArray(r.records)) HISTORY[name]=r.records;
-        histServerRev[name]=r.rev;
-        histServerSourceRev[name]=r.sourceRev;
-        histInvalidateIssueCache();
+    }else if(r.conflict && Array.isArray(r.records)){
+      histAdoptReply(name,r);
+      if(active()){
+        histBeginEditor();
+        histNoteState=null;
         renderHistBody();
-        histSetNote('err', t('histConflict')+(r.updatedBy?' ('+r.updatedBy+(r.updatedAt?' · '+r.updatedAt:'')+')':''), true);
-        bazAnnounce(t('histConflict'));
-        return;
+        histSetNote('err',t('histConflict')+(kept?'':' '+t('histDraftUnavailable')),kept,kept?null:records);
       }
-      if(r.unauthorized){ bazAuthFail(); histSetNote('err', t('histNeedAuth'), true); return; }
-      histSetNote('err', t('histSaveFail')+(r.error?' ('+r.error+')':''), true);
-    })
-    .catch(function(e){
-      console.warn('[이력] 서버 저장 실패:', (e&&e.kind)||e);
-      histSetNote('err', t('histSaveFail')+' · '+t('histDraftKept'), true);
-    })
-    .then(function(){
-      histSaving=false;
-      var s=document.getElementById('histSave'); if(s) s.disabled=false;
-    });
+    }else if(r.unauthorized){
+      bazAuthFail();failure(t('histNeedAuth'));
+    }else{
+      const reason=/검수|용량 초과|busy|이력이 너무 많습니다/.test(r.error)?' ('+r.error+')':'';
+      failure(t('histSaveFail')+reason);
+    }
+  }catch(e){
+    failure(t('histUnconfirmed'));
+  }finally{
+    editor.busy=histSaving=false;
+    histSetBusy(false);
+  }
 }
+function histAdoptReply(name,r){
+  if((histServerRev[name]||0)<=r.rev && (histServerSourceRev[name]||0)<=r.sourceRev){
+    histServerRev[name]=r.rev;
+    histServerSourceRev[name]=r.sourceRev;
+    HISTORY[name]=r.records;
+  }
+  histReadEpoch++;
+  histInvalidateIssueCache();
+  bazClearVerMemo();
+  render();
+  if(curTab==='recent')renderRecent();
+  if(curTab==='dash')renderDash();
+}
+
 /* 저장·충돌 뒤에는 이슈이력 캐시를 버려야 다음 동기화가 서버 최신본을 받는다 */
 function histInvalidateIssueCache(){
   try{
@@ -2383,25 +2444,32 @@ function histInvalidateIssueCache(){
   }catch(e){}
   try{ if(typeof window.bazRefreshIssueHist==='function') window.bazRefreshIssueHist(); }catch(e){}
 }
-/* 이 기기 초안 → 서버 반영 / 버리기.
-   서버 반영은 편집과 같은 권한(레벨2)이 필요하므로, 잠금 상태면 먼저 인증을 받는다. */
+// 초안은 인증 후 확인한다. 버전이 다르면 최신 이력을 변경하지 않고 비교용으로 표시한다.
 var histPendingDraftApply=false;
 function histApplyDraft(){
-  var d=null; try{ d=BazHistoryApi.readDraft(localStorage, histCurName); }catch(e){}
-  if(!d){ histSetNote(null,''); return; }
-  if(!histEditing){ histPendingDraftApply=true; histOpenPwModal(); return; }
-  HISTORY[histCurName]=d.records.slice();
+  if(histEditor && histEditor.busy) return;
+  const d=BazHistoryApi.readDraft(localStorage,histCurName);
+  if(!d){histSetNote(null,'');return;}
+  if(!histEditing){histPendingDraftApply=true;histOpenPwModal();return;}
+  histCollectEdits();
+  if(d.baseRev!==histEditor.baseRev || d.baseSourceRev!==histEditor.baseSourceRev ||
+     d.baseRev!==(histServerRev[histCurName]||0) || d.baseSourceRev!==(histServerSourceRev[histCurName]||0)){
+    histSetNote('info',t('histReview'),true,d.records);return;
+  }
+  histEditor.rows=d.records.slice();
   histNoteState=null;
   renderHistBody();
-  histSaveEdits();
 }
 function histDropDraft(){
-  try{ BazHistoryApi.clearDraft(localStorage, histCurName); }catch(e){}
+  if(histEditor && histEditor.busy)return;
+  let removed=false;
+  try{removed=BazHistoryApi.clearDraft(localStorage,histCurName);}catch(e){}
+  if(!removed && BazHistoryApi.readDraft(localStorage,histCurName))return;
   delete histLegacyNames[histCurName];
   histSetNote(null,'');
 }
-
 function histEnterEdit(){
+  histBeginEditor();
   histEditing=true;
   document.getElementById('histEditBar').style.display='flex';
   document.getElementById('histLock').classList.add('on');
@@ -2410,6 +2478,8 @@ function histEnterEdit(){
 }
 function histExitEdit(){
   histEditing=false;
+  histEditor=null;
+  histNoteState=BazHistoryApi.readDraft(localStorage,histCurName)?{kind:'info',msg:t('histDraft'),draft:true}:null;
   document.getElementById('histEditBar').style.display='none';
   document.getElementById('histLock').classList.remove('on');
   document.getElementById('histLock').textContent='🔒';
@@ -2470,9 +2540,21 @@ document.getElementById('histBody').addEventListener('click', function(e){
 })();
 
 // 🤖 AI 문의 버튼 → 현재 장비 정보·이력을 챗봇으로 전달
-document.getElementById('histAiBtn').addEventListener('click', ()=>{
-  const name = histCurName;
-  if(!name) return;
+document.getElementById('histAiBtn').addEventListener('click', async event=>{
+  const name=histCurName, view=histViewId, button=event.currentTarget;
+  if(!name || button.disabled)return;
+  if(histEditing || histSaving){ showHistToast(t('histAiEditing')); return; }
+  // 배포본에 연결 페이지가 없으면 이력·병원 정보를 담은 주소로 이동하지 않는다.
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+  button.disabled=true;
+  let available=false;
+  try{
+    const r=await fetch('chatbot.html',{method:'HEAD',cache:'no-store',redirect:'error',
+      credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+    available=r.ok && /^text\/html\b/i.test(r.headers.get('content-type')||'');
+  }catch(e){}finally{clearTimeout(timer);button.disabled=false;}
+  if(view!==histViewId || histEditing || histSaving)return;
+  if(!available){ showHistToast(t('histAiUnavailable')); bazAnnounce(t('histAiUnavailable')); return; }
   const hosp = HOSPITALS.find(h=>h.n===name) || {};
   const recs = (HISTORY[name] || []).slice(0, 12);  // 최근 12건만 전달
 
@@ -2503,10 +2585,13 @@ document.getElementById('histAiBtn').addEventListener('click', ()=>{
 
 // 잠금 버튼 → Google 편집 권한 확인
 async function histOpenPwModal(){
+  const view=histViewId,request=++histAuthId;
   const level=await BazAuth.currentLevel(true);
+  if(view!==histViewId || request!==histAuthId || histEditing || !BazModal.isOpen(document.getElementById('histModal')))return;
   if(level>=2){var pending=histPendingDraftApply;histPendingDraftApply=false;histEnterEdit();if(pending)histApplyDraft();return;}
   document.getElementById('histPwErr').textContent=level?t('histWrongPw'):'';
-  BazModal.open(document.getElementById('histPwModal'),{name:'histGoogle',sheet:'.pw-box',initialFocus:'#histPwOk'});
+  BazModal.open(document.getElementById('histPwModal'),{name:'histGoogle',sheet:'.pw-box',initialFocus:'#histPwOk',
+    onClose:function(){histPendingDraftApply=false;}});
 }
 function histClosePwModal(){
   histPendingDraftApply=false;
@@ -2523,13 +2608,7 @@ document.getElementById('histPwModal').addEventListener('click', e=>{
 });
 document.getElementById('histAdd').addEventListener('click', histAddRow);
 document.getElementById('histSave').addEventListener('click', histSaveEdits);
-document.getElementById('histCancel').addEventListener('click', ()=>{
-  /* 취소 = 서버 값으로 되돌리기. 예전에는 localStorage 편집본을 되살렸는데,
-     그 값이 곧 "덮어쓰던 로컬본"이라 취소해도 서버와 어긋난 상태가 남았다.
-     이제 서버가 진실이므로 이슈이력 캐시를 버리고 다시 받아온다. */
-  histInvalidateIssueCache();
-  histExitEdit();
-});
+document.getElementById('histCancel').addEventListener('click',histExitEdit);
 
 // ===== 초기화 =====
 populateFilters();
@@ -2564,32 +2643,23 @@ applyLang();
     return out;
   }
 
-  // 시트 이슈이력을 HISTORY에 반영 (서버가 진실)
-  function applyIssueHist(data, revs){
-    if(!data || typeof data!=='object') return false;
-    var names=Object.keys(data);
-    if(!names.length) return false;
-    names.forEach(function(name){
-      if(!Array.isArray(data[name])) return;
-      data[name]=data[name].map(cleanIssueRec);
-      /* 시트가 전 기간(2025~) 이력을 제공하므로 서버 응답을 그대로 사용한다.
-         ※ 예전처럼 기존 HISTORY의 2025년을 보존해 합치면, 캐시 적용 후
-            네트워크 응답이 다시 적용될 때 2025 이력이 중복 누적된다. */
-      var combined=data[name].slice();
-      combined.sort(function(a,b){ return (b.d||'').localeCompare(a.d||''); });
-      HISTORY[name]=combined;
-    });
-    /* [수정] 로컬 편집본 재적용을 없앤다.
-       예전에는 여기서 baz_hosp_history 를 매번 다시 덮어써, 서버(=다른 관리자)가
-       고친 최신 이력이 이 PC 에서만 영영 보이지 않았다. 편집은 이제 서버에 저장되고,
-       아직 못 보낸 편집은 '초안'으로만 남아 이력 창에서 사용자 확인 후 반영된다. */
-    if(revs && typeof revs==='object'){
-      Object.keys(revs).forEach(function(n){
-        var r=revs[n];
-        histServerRev[n]=(r && typeof r.rev==='number')?r.rev:(Number(r)||0);
-        histServerSourceRev[n]=(r && typeof r.sourceRev==='number')?r.sourceRev:0;
-      });
+  // 전체 스냅샷만 받는다. 불완전한 응답은 이전 화면과 캐시를 모두 유지한다.
+  function applyIssueHist(data,revs){
+    if(!data || typeof data!=='object' || Array.isArray(data))return false;
+    if(revs!=null && (typeof revs!=='object' || Array.isArray(revs)))return false;
+    const next=Object.create(null),versions=Object.create(null),sources=Object.create(null);
+    for(const name of Object.keys(data)){
+      const rows=data[name];
+      if(!Array.isArray(rows) || rows.some(r=>!r || typeof r!=='object' || Array.isArray(r) || (r.d!=null && typeof r.d!=='string')))return false;
+      next[name]=rows.map(cleanIssueRec).sort((a,b)=>(b.d||'').localeCompare(a.d||''));
+      const info=revs && revs[name];
+      versions[name]=Number(info && typeof info==='object'?info.rev:info)||0;
+      sources[name]=Number(info && info.sourceRev)||0;
     }
+    Object.keys(HISTORY).forEach(name=>{if(!(name in next))delete HISTORY[name];});
+    Object.assign(HISTORY,next);
+    histServerRev=versions;
+    histServerSourceRev=sources;
     return true;
   }
 
@@ -2597,66 +2667,70 @@ applyLang();
     try{ if(typeof bazClearVerMemo==='function') bazClearVerMemo(); }catch(e){}   // HISTORY 변경 → 버전 캐시 무효화
     try{ if(typeof render==='function') render(); }catch(e){}
     try{ if(typeof renderRecent==='function' && curTab==='recent') renderRecent(); }catch(e){}
+    try{ if(curTab==='dash') renderDash(); }catch(e){}
     try{
       var modal=document.getElementById('histModal');
-      if(modal && modal.classList.contains('show') && typeof renderHistBody==='function'){
+      if(!histEditing && modal && modal.classList.contains('show') && typeof renderHistBody==='function'){
         renderHistBody();
       }
     }catch(e){}
   }
 
-  function cacheFresh(tsKey, ttl){
-    try{ var ts=parseInt(localStorage.getItem(tsKey)||'0',10); return !!ts && (Date.now()-ts)<ttl; }
-    catch(e){ return false; }
-  }
-  /* 서버 응답 채택 — 캐시 기록 + 화면 반영을 한곳에서 (bootstrap·개별 요청 공용) */
-  function acceptIssueHist(data, revs, dataRev){
-    ISSUE_DATA_REV=dataRev||ISSUE_DATA_REV;
+  function cacheFresh(tsKey,ttl){
     try{
-      localStorage.setItem(ISSUE_CACHE_KEY, JSON.stringify({data:data, revs:revs||null}));
-      localStorage.setItem(ISSUE_CACHE_TS, String(Date.now()));
-      if(ISSUE_DATA_REV) localStorage.setItem(ISSUE_CACHE_REV, ISSUE_DATA_REV);
+      const age=Date.now()-Number(localStorage.getItem(tsKey)||0);
+      return age>=0 && age<ttl;
+    }catch(e){return false;}
+  }
+  function saveSnapshot(key,tsKey,revKey,data,rev){
+    try{
+      // 마지막 쓰기에서만 신선한 캐시로 표시한다. 용량 초과 시 오래된 본문을 인증하지 않는다.
+      localStorage.removeItem(tsKey);
+      localStorage.removeItem(revKey);
+      localStorage.setItem(key,JSON.stringify(data));
+      if(rev)localStorage.setItem(revKey,rev);
+      localStorage.setItem(tsKey,String(Date.now()));
     }catch(e){}
-    if(applyIssueHist(data, revs)){
-      refreshHistViews();
-      console.log('[이슈이력] '+Object.keys(data).length+'개 병원 동기화');
-      return true;
-    }
-    return false;
+  }
+  function confirmSnapshot(d,rev,tsKey,revKey){
+    if(!rev || d.rev!==rev)return false;
+    try{
+      if(localStorage.getItem(revKey)===rev)localStorage.setItem(tsKey,String(Date.now()));
+    }catch(e){}
+    return true;
+  }
+  function acceptIssueHist(d,epoch){
+    // 저장 또는 더 최근의 읽기가 시작된 이후 도착한 과거 응답은 버린다.
+    if(epoch!==histReadEpoch)return true;
+    if(!d || d.success!==true)return false;
+    if(d.nochange)return confirmSnapshot(d,ISSUE_DATA_REV,ISSUE_CACHE_TS,ISSUE_CACHE_REV);
+    if(!applyIssueHist(d.data,d.revs))return false;
+    ISSUE_DATA_REV=d.rev||'';
+    saveSnapshot(ISSUE_CACHE_KEY,ISSUE_CACHE_TS,ISSUE_CACHE_REV,{data:d.data,revs:d.revs||null},ISSUE_DATA_REV);
+    refreshHistViews();
+    return true;
   }
   function applyIssueCache(){
     try{
-      var raw=localStorage.getItem(ISSUE_CACHE_KEY);
-      if(!raw) return false;
+      const o=JSON.parse(localStorage.getItem(ISSUE_CACHE_KEY)||'null');
+      const wrapped=o && o.data && typeof o.data==='object' && !Array.isArray(o.data);
+      if(!applyIssueHist(wrapped?o.data:o,wrapped?o.revs:null))return false;
       ISSUE_DATA_REV=localStorage.getItem(ISSUE_CACHE_REV)||'';
-      var o=JSON.parse(raw);
-      /* 구버전 캐시는 data 자체가 최상위였다 — 형태를 보고 갈라 읽는다 */
-      var data=(o && o.data && typeof o.data==='object') ? o.data : o;
-      var revs=(o && o.revs) ? o.revs : null;
-      if(applyIssueHist(data, revs)){ refreshHistViews(); console.log('[이슈이력] 캐시 적용'); return true; }
-    }catch(e){ console.warn('[이슈이력] 캐시 읽기 오류(무시):',e); }
-    return false;
+      refreshHistViews();
+      return true;
+    }catch(e){return false;}
   }
   function syncIssueHist(force){
-    if(ISSUE_HIST_URL.indexOf('여기에_')===0) return Promise.resolve(true);
-    if(!force && cacheFresh(ISSUE_CACHE_TS, ISSUE_CACHE_TTL)){
-      console.log('[이슈이력] 캐시 신선 — 동기화 생략'); return Promise.resolve(true);
-    }
-    var q=force?'&force=1':(ISSUE_DATA_REV?'&rev='+encodeURIComponent(ISSUE_DATA_REV):'');
+    const epoch=++histReadEpoch;
+    const q=force?'&force=1':(ISSUE_DATA_REV?'&rev='+encodeURIComponent(ISSUE_DATA_REV):'');
     return bazGet(ISSUE_HIST_URL+q,BAZ_TIMEOUT_FULL)
-      .then(function(d){
-        if(d&&d.nochange){
-          ISSUE_DATA_REV=d.rev||ISSUE_DATA_REV;
-          try{ localStorage.setItem(ISSUE_CACHE_TS,String(Date.now())); }catch(e){}
-          return true;
-        }
-        if(!d.success || !d.data){ console.warn('[이슈이력] 응답 형식 이상:',d); return false; }
-        acceptIssueHist(d.data, d.revs, d.rev); return true;
-      })
-      .catch(function(e){ console.warn('[이슈이력] 읽기 실패:',e); return false; });
+      .then(d=>acceptIssueHist(d,epoch))
+      .catch(function(e){console.warn('[이슈이력] 읽기 실패:',(e&&e.kind)||'response');return false;});
   }
-  /* 이력 편집 저장 직후 최신본을 다시 받기 위한 진입점 */
-  window.bazRefreshIssueHist=function(){ syncIssueHist(true); };
+  window.bazRefreshIssueHist=function(){
+    ISSUE_DATA_REV='';
+    return syncIssueHist(true);
+  };
 
   // 날짜를 yyyy-MM-dd로 정규화 (깨진 형식 방어)
   function cleanDate(v){
@@ -2702,52 +2776,45 @@ applyLang();
     }
     return false;
   }
-  function acceptHospDB(rows, dataRev){
-    if(!rows || !rows.length) return false;
-    HDB_DATA_REV=dataRev||HDB_DATA_REV;
-    try{
-      localStorage.setItem(HDB_CACHE_KEY, JSON.stringify(rows));
-      localStorage.setItem(HDB_CACHE_TS, String(Date.now()));
-      if(HDB_DATA_REV) localStorage.setItem(HDB_CACHE_REV, HDB_DATA_REV);
-    }catch(e){}
-    try{
-      if(applyHospDB(rows)){ console.log('[병원정보DB] '+rows.length+'건 동기화'); return true; }
-    }catch(e){ console.warn('[병원정보DB] 적용 오류(무시):',e); }
-    return false;
+  var hdbEpoch=0,hdbRead=null;
+  function validHospitals(rows){
+    return Array.isArray(rows) && rows.length>0 && rows.every(row=>row && typeof row.name==='string' && row.name.trim());
+  }
+  function acceptHospDB(d,epoch){
+    if(epoch!==hdbEpoch)return true;
+    if(!d || d.success!==true)return false;
+    if(d.nochange)return confirmSnapshot(d,HDB_DATA_REV,HDB_CACHE_TS,HDB_CACHE_REV);
+    if(!validHospitals(d.data))return false;
+    applyHospDB(d.data);
+    HDB_DATA_REV=d.rev||'';
+    saveSnapshot(HDB_CACHE_KEY,HDB_CACHE_TS,HDB_CACHE_REV,d.data,HDB_DATA_REV);
+    return true;
   }
   function applyHospDBCache(){
     try{
-      var cached=localStorage.getItem(HDB_CACHE_KEY);
-      if(!cached) return false;
+      const arr=JSON.parse(localStorage.getItem(HDB_CACHE_KEY)||'null');
+      if(!validHospitals(arr))return false;
+      applyHospDB(arr);
       HDB_DATA_REV=localStorage.getItem(HDB_CACHE_REV)||'';
-      var arr=JSON.parse(cached);
-      if(arr && arr.length && applyHospDB(arr)){
-        console.log('[병원정보DB] 캐시 적용 '+arr.length+'건');
-        return true;
-      }
-    }catch(e){ console.warn('[병원정보DB] 캐시 읽기 오류(무시):',e); }
-    return false;
+      return true;
+    }catch(e){return false;}
   }
-
   function syncHospDB(force){
-    if(!force && cacheFresh(HDB_CACHE_TS, HDB_CACHE_TTL)){
-      console.log('[병원정보DB] 캐시 신선 — 동기화 생략'); return Promise.resolve(true);
+    if(!force){
+      if(BAZ_BOOT_IN_FLIGHT)return BAZ_BOOT_IN_FLIGHT;
+      if(hdbRead)return hdbRead;
+      if(HOSPITALS.length && cacheFresh(HDB_CACHE_TS,HDB_CACHE_TTL))return Promise.resolve(true);
     }
-    var q=force?'&force=1':(HDB_DATA_REV?'&rev='+encodeURIComponent(HDB_DATA_REV):'');
-    return bazGet(HOSPITAL_DB_URL+q,BAZ_TIMEOUT_FULL)
-      .then(function(d){
-        if(d&&d.nochange){
-          HDB_DATA_REV=d.rev||HDB_DATA_REV;
-          try{ localStorage.setItem(HDB_CACHE_TS,String(Date.now())); }catch(e){}
-          return true;
-        }
-        if(!d.success||!d.data||!d.data.length) return false;
-        acceptHospDB(d.data,d.rev); return true;
-      })
-      .catch(function(e){console.warn('[병원정보DB] 읽기 실패:',e); return false;});
+    const epoch=++hdbEpoch;
+    const q=force?'&force=1':(HDB_DATA_REV?'&rev='+encodeURIComponent(HDB_DATA_REV):'');
+    const promise=bazGet(HOSPITAL_DB_URL+q,BAZ_TIMEOUT_FULL)
+      .then(d=>acceptHospDB(d,epoch))
+      .catch(function(e){console.warn('[병원정보DB] 읽기 실패:',(e&&e.kind)||'response');return false;})
+      .finally(function(){if(hdbRead===promise)hdbRead=null;});
+    hdbRead=promise;
+    return promise;
   }
-  // 칩 필터(전체/N-CARE/점검필요) 활성화 시 재동기화 트리거용으로 노출 (5분 캐시 준수)
-  window.refreshHospDB=function(){ syncHospDB(false); };
+  window.refreshHospDB=function(){return syncHospDB(false);};
 
   /* ── 부팅: bootstrap 1콜 (hospdbrich + issuehist) ────────────────────────
      예전에는 페이지가 뜨자마자 병원정보DB·이슈이력을 각각 GET 했다. GAS 콜드스타트에서
@@ -2761,17 +2828,17 @@ applyLang();
      nochange 를 돌려줄 수 있다 — 화면은 옛 데이터를 '갱신됨'으로 표시하게 된다. */
   var BAZ_BOOT_IN_FLIGHT=null, BAZ_BOOT_FORCE=false, BAZ_BOOT_ALLREADY=false, BAZ_BOOT_RECENT=null;
   function bazBootSync(force){
-    applyHospDBCache();
-    applyIssueCache();
     if(BAZ_BOOT_IN_FLIGHT){
       if(force && !BAZ_BOOT_FORCE) return BAZ_BOOT_IN_FLIGHT.then(function(){ return bazBootSync(true); });
       return BAZ_BOOT_IN_FLIGHT;
     }
-    var needH=force || !cacheFresh(HDB_CACHE_TS, HDB_CACHE_TTL);
-    var needI=force || !cacheFresh(ISSUE_CACHE_TS, ISSUE_CACHE_TTL);
+    // 수동 갱신은 메모리 본문과 버전을 유지한다. 서버는 force에서 원본을 다시 읽어 비교한다.
+    var needH=force || !applyHospDBCache() || !cacheFresh(HDB_CACHE_TS,HDB_CACHE_TTL);
+    var needI=force || !applyIssueCache() || !cacheFresh(ISSUE_CACHE_TS,ISSUE_CACHE_TTL);
     if(!needH && !needI) return Promise.resolve(true);
     if(!needH) return syncIssueHist(force);   // 한쪽만 필요하면 1콜이 이득이 없다
     if(!needI) return syncHospDB(force);
+    const readH=++hdbEpoch,readI=++histReadEpoch;
     BAZ_BOOT_FORCE=!!force;
     BAZ_BOOT_ALLREADY=false;        /* 서버가 allready 로 확인해 줄 때만 true 로 올린다 */
     BAZ_BOOT_RECENT=null;
@@ -2793,13 +2860,9 @@ applyLang();
         if(d) console.info('[동기화] bootstrap', {ms:d._ms,rows:d._rows,bytes:d._bytes,cache:d._cache,
           hospdb:hd&&{ms:hd._ms,rows:hd._rows,bytes:hd._bytes,cache:hd._cache},
           issuehist:ih&&{ms:ih._ms,rows:ih._rows,bytes:ih._bytes,cache:ih._cache}});
-        var okH=!!(hd && hd.success && (hd.nochange || (Array.isArray(hd.data) && hd.data.length)));
-        var okI=!!(ih && ih.success && (ih.nochange || ih.data));
+        var okH=acceptHospDB(hd,readH);
+        var okI=acceptIssueHist(ih,readI);
         if(!okH && !okI) throw {kind:'bootstrap-unsupported'};
-        if(okH && hd.nochange){ HDB_DATA_REV=hd.rev||HDB_DATA_REV; try{ localStorage.setItem(HDB_CACHE_TS,String(Date.now())); }catch(e){} }
-        else if(okH) acceptHospDB(hd.data,hd.rev);
-        if(okI && ih.nochange){ ISSUE_DATA_REV=ih.rev||ISSUE_DATA_REV; try{ localStorage.setItem(ISSUE_CACHE_TS,String(Date.now())); }catch(e){} }
-        else if(okI) acceptIssueHist(ih.data, ih.revs, ih.rev);
         var missing=[];
         if(!okH) missing.push(syncHospDB(true));
         if(!okI) missing.push(syncIssueHist(true));
@@ -2869,9 +2932,7 @@ applyLang();
   window.bazRefreshAll=function(done){
     try{
       localStorage.removeItem(ISSUE_CACHE_TS);
-      localStorage.removeItem(ISSUE_CACHE_REV);
       localStorage.removeItem(HDB_CACHE_TS);
-      localStorage.removeItem(HDB_CACHE_REV);
       localStorage.removeItem(VLOG_CACHE_TS);
       localStorage.removeItem('baz_pc_recent_ts');
     }catch(e){}
@@ -2914,7 +2975,7 @@ var pcProgOverlays=[];   // 지도: 현재 처리중(진행중) 병원 강조 �
 var pcNearbyMarkers=[];  // 검색 반경 5km 주변 병원 — 네이티브 마커(줌 중 DOM 오버레이 뒤처짐 방지)
 var pcNearbyImg=null;    // 주변 병원 파란 원 마커 이미지(1회 생성 후 재사용)
 // handover 시트에 기록된 CS 담당자(fse) 목록 — 현장 일정/진행중 담당자 후보의 유일 소스
-var pcFseAll=(function(){ try{ return JSON.parse(localStorage.getItem('baz_pc_fse')||'[]')||[]; }catch(e){ return []; } })();
+var pcFseAll=(function(){ try{ var list=JSON.parse(localStorage.getItem('baz_pc_fse')||'[]'); return Array.isArray(list)&&list.every(f=>typeof f==='string')?list:[]; }catch(e){ return []; } })();
 function pcCollectFse(rows, replace){
   var s={}; if(!replace){ pcFseAll.forEach(function(f){ s[f]=1; }); }
   (rows||[]).forEach(function(r){ var f=String((r&&r.fse)||'').trim(); if(f) s[f]=1; });
@@ -2944,15 +3005,16 @@ function pcSaveDone(){ try{ localStorage.setItem('baz_pc_done', JSON.stringify(p
 function pcIsDone(hosp){ return !!pcDone && Object.prototype.hasOwnProperty.call(pcDone, hosp); }
 
 // PC와 모바일은 같은 서버 큐를 읽는다. 브라우저 캐시는 마지막 확인 상태만 보관한다.
-var pcQueues=(function(){ try{ return JSON.parse(localStorage.getItem('baz_pc_queues')||'{}')||{}; }catch(e){ return {}; } })();
+var pcQueues=(function(){ try{ var q=JSON.parse(localStorage.getItem('baz_pc_queues')||'{}'); return pcValidQueues(q)?q:{}; }catch(e){ return {}; } })();
 var pcProgRev=0, pcProgInFlight=null, pcProgPending=0, pcLastAct=0;
 var pcProgWrites=Promise.resolve();
-var pcScheduleVersion=null;
+var pcScheduleVersion=null, pcScheduleDay='';
 
 function pcDailyResetCheck(){
   var today=pcTodayStr();
-  var previous=localStorage.getItem('baz_pc_sched_day')||today;
-  localStorage.setItem('baz_pc_sched_day',today);
+  var previous=pcScheduleDay||localStorage.getItem('baz_pc_sched_day')||today;
+  pcScheduleDay=today;
+  try{ localStorage.setItem('baz_pc_sched_day',today); }catch(e){}
   if(previous===today) return false;
   var next=Object.create(null);
   Object.keys(pcQueues).forEach(function(fse){
@@ -2982,10 +3044,11 @@ function pcMarkDone(hosp){ if(hosp) return pcQueueApply('done','',hosp); }
 window.pcMarkDone=pcMarkDone;
 
 // 기존 처리 이력의 병원명과 담당자가 일치할 때 당일 진행건을 자동 완료한다.
-function pcAutoAdvanceFromHandover(){
-  if(pcProgPending || !pcQueues) return false;
+function pcAutoAdvanceFromHandover(confirmed){
+  if(pcProgPending || !pcQueues || pcScheduleVersion===null || !confirmed) return false;
   var today=pcTodayStr(), completed=new Map();
-  pcTodayList().forEach(function(r){
+  confirmed.forEach(function(r){
+    if(pcDateKey(r.date)!==today)return;
     var hospital=normalize(r.hosp), fse=normalize(r.fse);
     if(!completed.has(hospital)) completed.set(hospital,new Set());
     completed.get(hospital).add(fse);
@@ -3008,10 +3071,38 @@ function pcAutoAdvanceFromHandover(){
   pcProgSend({ops:ops});
   return true;
 }
-function pcProgAccept(d,autoComplete){
+function pcValidQueues(queues){
+  return !!queues && typeof queues==='object' && !Array.isArray(queues) &&
+    Object.keys(queues).every(function(fse){
+      return Array.isArray(queues[fse]) && queues[fse].every(function(it){
+        return it && typeof it.h==='string' && it.h && ['prog','plan','wait','done'].includes(it.s) && (!it.d || typeof it.d==='string');
+      });
+    });
+}
+// 서버의 확정 버전과 요청한 병원·담당자·방문일에 대한 실제 결과를 함께 확인한다.
+function pcWriteConfirmed(d,spec){
+  if(!Number.isSafeInteger(d.rev) || d.rev<=pcProgRev || !pcValidQueues(d.queues)) return false;
+  return (spec.ops||[spec]).every(function(item){
+    var fse=item.fse||'',day=item.day||pcTodayStr();
+    var list=Object.prototype.hasOwnProperty.call(d.queues,fse)?d.queues[fse]:[];
+    var row=list.find(it=>it.h===item.hosp && (it.d||d.day)===day);
+    switch(item.op){
+      case 'q_plan': return row && row.s==='plan';
+      case 'q_start': case 'set': return row && row.s==='prog';
+      case 'q_done': return row && row.s==='done';
+      case 'q_remove': return !row;
+      case 'done': return d.done && Object.prototype.hasOwnProperty.call(d.done,item.hosp);
+      case 'clear': return !Object.keys(d.queues).some(k=>d.queues[k].some(it=>it.h===item.hosp && it.s==='prog'));
+      default: return true;
+    }
+  });
+}
+function pcProgAccept(d,autoComplete,startedHospital){
   if(!d || d.success!==true) return false;
   if(d.day && d.day!==pcTodayStr()) return false;
-  if(typeof d.rev==='number' && d.rev<pcProgRev) return false;
+  if(d.rev!=null && (!Number.isSafeInteger(d.rev) || d.rev<pcProgRev)) return false;
+  if(d.nochange ? (d.rev!==pcProgRev || pcScheduleVersion===null) : !pcValidQueues(d.queues)) return false;
+  if([d.prog,d.done].some(v=>v!=null && (typeof v!=='object'||Array.isArray(v)))) return false;
   var version=d.scheduleVersion||0;
   var versionChanged=version!==pcScheduleVersion;
   pcScheduleVersion=version;
@@ -3020,7 +3111,6 @@ function pcProgAccept(d,autoComplete){
     if(versionChanged && curTab==='table') pcRenderVisitTable();
     return true;
   }
-  if(!d.queues || typeof d.queues!=='object') return false;
   var changed=versionChanged || JSON.stringify(d.queues)!==JSON.stringify(pcQueues) ||
     JSON.stringify(d.prog||{})!==JSON.stringify(pcInProgress) ||
     JSON.stringify(d.done||{})!==JSON.stringify(pcDone);
@@ -3029,18 +3119,37 @@ function pcProgAccept(d,autoComplete){
     pcInProgress=d.prog||{};
     pcDone=d.done||{};
     pcSaveProgressCache();
-    pcRefreshProgViews(null,true);
+    pcRefreshProgViews(startedHospital||null,!startedHospital);
   }
-  if(changed && autoComplete) pcAutoAdvanceFromHandover();
+  if(changed && autoComplete){
+    // 새 진행 일정이 들어오면 서버의 최신 처리 내역부터 확인한다.
+    pcVerifyRecent=Object.keys(pcQueues).some(f=>pcQueues[f].some(it=>it.s==='prog' && (it.d||d.day)===pcTodayStr()));
+  }
   return true;
+}
+// 실패 직후에는 쓰기를 반복하지 않는다. 진행 중인 쓰기와 먼저 시작한 폴링이
+// 모두 끝난 뒤 한 번만 서버 본문을 다시 읽어 실제 반영 여부를 확인한다.
+var pcWriteEpoch=0, pcLastWrite='', pcNeedsPull=false;
+function pcRequestRecheck(){
+  if(!pcNeedsPull || pcProgPending) return;
+  const previous=pcPollCycleInFlight||pcProgInFlight;
+  if(previous){previous.then(pcRequestRecheck,pcRequestRecheck);return;}
+  if(document.visibilityState!=='hidden')pcProgWake();
 }
 function pcProgSend(spec){
   if(!HANDOVER_URL) return Promise.resolve(false);
+  const signature=JSON.stringify(spec);
+  if(pcProgPending && pcLastWrite===signature) return pcProgWrites;
+  pcLastWrite=signature;
+  pcWriteEpoch++;
   pcProgPending++;
+  pcVisitSaved='';
   pcLastAct=Date.now();
-  function refresh(){
-    pcProgRev=0;
-    setTimeout(pcProgWake,0);
+  function failed(message){
+    pcNeedsPull=true;
+    bazToast('⚠️ '+message);
+    bazAnnounce(message);
+    return false;
   }
   var write=pcProgWrites.then(async function(){
     var ctl=new AbortController();
@@ -3051,40 +3160,46 @@ function pcProgSend(spec){
         method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
         body:JSON.stringify(payload),signal:ctl.signal
       });
-      if(!response.ok) throw Error(String(response.status));
+      if(!response.ok) return failed(t('visitUnknown'));
       var d=await response.json();
       if(!d || d.success!==true){
         if(d && /unauthorized|토큰|로그인/i.test(String(d.error||''))) bazAuthFail();
-        toast('⚠️ '+((d&&d.error)||'일정을 저장하지 못했습니다.'));
-        refresh();
-        return false;
+        if(d && d.busy) return failed(t('visitBusy'));
+        const reason=String(d && d.error||'');
+        return failed(/^(같은 담당자|방문일|방문 예정일|시작할 일정|진행 중인 방문|여러 담당자|이 병원에 진행)/.test(reason)?reason:t('visitFailed'));
       }
+      if(d.nochange || !pcWriteConfirmed(d,spec) || !pcProgAccept(d,false,spec.op==='set'?spec.hosp:null))return failed(t('visitUnknown'));
       bazAuthOk();
-      if(!pcProgAccept(d,false)) refresh();
       return true;
     }catch(e){
-      toast('⚠️ 일정 저장 결과를 확인하지 못했습니다. 서버 상태를 다시 확인합니다.');
-      refresh();
-      return false;
+      return failed(t('visitUnknown'));
     }finally{
       clearTimeout(timer);
       pcProgPending--;
-      if(!pcProgPending && curTab==='table') pcRenderVisitTable();
+      if(!pcProgPending){
+        pcLastWrite='';
+        if(pcNeedsPull)setTimeout(pcRequestRecheck,0);
+        if(curTab==='table')pcRenderVisitTable();
+      }
     }
   });
-  pcProgWrites=write.catch(function(){ return false; });
+  pcProgWrites=write.catch(function(){return failed(t('visitUnknown'));});
   return pcProgWrites;
 }
 function pcProgPull(){
   if(!HANDOVER_URL || pcProgPending) return Promise.resolve(true);
   if(pcProgInFlight) return pcProgInFlight;
-  var url=HANDOVER_URL+'?action=progress'+(pcProgRev?('&rev='+pcProgRev):'');
+  const epoch=pcWriteEpoch, full=pcNeedsPull;
+  var url=HANDOVER_URL+'?action=progress'+(pcProgRev&&!full?('&rev='+pcProgRev):'');
   pcProgInFlight=bazGet(url,BAZ_TIMEOUT_POLL).then(function(d){
+    if(pcProgPending || epoch!==pcWriteEpoch)return false;
+    if((full && d && d.nochange)||!pcProgAccept(d,true)){pcPollFailN++;return false;}
+    pcNeedsPull=false;
     pcPollFailN=0;
-    return pcProgPending || pcProgAccept(d,true);
+    return true;
   }).catch(function(e){
     pcPollFailN++;
-    console.warn('[동기화] progress 실패:',(e&&e.kind)||e);
+    console.warn('[동기화] progress 실패:',(e&&e.kind)||'network');
     return false;
   }).finally(function(){ pcProgInFlight=null; });
   return pcProgInFlight;
@@ -3158,13 +3273,12 @@ function pcRefreshProgViewsNow(hosp, silent){
 // 우측 전체 카드/상세용: 병원 기준 진행중 토글 (담당자 자동 추정)
 function pcToggleProgHosp(hosp, fse){
   if(!hosp) return;
-  if(pcIsProg(hosp)) pcClearProg(hosp);
-  else pcSetProg(hosp, (fse!=null?fse:pcGuessFse(hosp)));
-  pcRefreshProgViews(hosp);
+  if(pcIsProg(hosp)) return pcClearProg(hosp);
+  return pcSetProg(hosp, (fse!=null?fse:pcGuessFse(hosp)));
 }
 window.pcToggleProgHosp=pcToggleProgHosp;
 // 상세 패널: 선택한 담당자로 진행중 설정
-function pcSetProgUI(hosp){ if(!hosp) return; var s=document.getElementById('pcAssignSel'); pcSetProg(hosp, s?s.value:''); pcRefreshProgViews(hosp); }
+function pcSetProgUI(hosp){ if(!hosp) return; var s=document.getElementById('pcAssignSel'); return pcSetProg(hosp, s?s.value:''); }
 window.pcSetProgUI=pcSetProgUI;
 // 상세 패널: 담당자 셀렉트 값으로 일정(큐)에 추가
 function pcAddToSchedUI(hosp){
@@ -3196,7 +3310,7 @@ function pcVisitTableLabels(){
 }
 function pcVisitRows(){
   var today=pcTodayStr();
-  var cachedDay=localStorage.getItem('baz_pc_sched_day')||today;
+  var cachedDay=pcScheduleDay||localStorage.getItem('baz_pc_sched_day')||today;
   var rows=[];
   Object.keys(pcQueues||{}).forEach(function(fse){
     pcQueues[fse].forEach(function(it){
@@ -3354,10 +3468,10 @@ function pcBindVisitTable(){
     if(!pcVisitHospital || pcProgPending || pcScheduleVersion<2) return;
     var date=document.getElementById('visitDate');
     var select=document.getElementById('visitAssignee');
-    var hospital=pcVisitHospital;
-    var write=pcQueueApply('q_plan',select.value,hospital,date.value);
+    var hospital=pcVisitHospital, fse=select.value, day=date.value;
+    var write=pcQueueApply('q_plan',fse,hospital,day);
     pcRenderVisitTable();
-    if(await write){
+    if(await write && hospital===pcVisitHospital && fse===select.value && day===date.value){
       pcVisitSaved=hospital; search.value=hospital;
       pcVisitHospital='';
       search.focus();
@@ -4107,7 +4221,12 @@ function pcMergeRecent(rows){
   out.sort(function(a,b){ return pcDateKey(b.date).localeCompare(pcDateKey(a.date)); });
   return out.slice(0,40);
 }
-function pcLocalRecent(){ try{ return JSON.parse(localStorage.getItem('baz_recent_handover')||'[]')||[]; }catch(e){ return []; } }
+function pcRecentRows(rows){
+  return Array.isArray(rows) && rows.every(r=>r && typeof r==='object' && !Array.isArray(r) && typeof r.hosp==='string');
+}
+function pcLocalRecent(){
+  try{ var rows=JSON.parse(localStorage.getItem('baz_recent_handover')||'[]'); return pcRecentRows(rows)?rows:[]; }catch(e){ return []; }
+}
 
 /* ── 사용자 숙련도 평가 (handover R·S·T열) — 병원별 최신 1건만 카드 배지로 ──
    ※ PC_SKILL 초기화는 렌더보다 먼저 실행되어야 하므로 상단 유틸 영역에 있음 */
@@ -4147,24 +4266,37 @@ var pcRecentTs=(function(){ try{ return parseInt(localStorage.getItem('baz_pc_re
 var PC_RECENT_REV_KEY='baz_pc_recent_rev';
 var PC_RECENT_REV=(function(){ try{return localStorage.getItem(PC_RECENT_REV_KEY)||'';}catch(e){return '';} })();
 var pcRecentInFlight=false, pcRecentBooted=false, pcRecentPromise=null, pcRecentForce=false;
+// 기기 캐시는 표시 전용이다. 자동 완료에는 현재 세션에서 서버가 확인한 행만 쓴다.
+var pcRecentBase=null, pcRecentConfirmed=null, pcVerifyRecent=false, pcRecentLocalKey=null;
 function pcLoadRecent(cb, force, combined){
-  var local=pcLocalRecent();
-  var cached=null;
-  try{ cached=JSON.parse(localStorage.getItem('baz_pc_recent_cache')||'null'); }catch(e){}
+  var local=pcLocalRecent(), localKey=JSON.stringify(local);
   if(!pcRecentBooted){
+    pcRecentLocalKey=localKey;
     pcRecentBooted=true;
-    if(!(cached && cached.length)){
-      /* rev만 남고 본문 캐시가 사라졌다면 nochange를 보내면 빈 화면이 굳는다. */
+    var cached=null;
+    try{ cached=JSON.parse(localStorage.getItem('baz_pc_recent_cache')||'null'); }catch(e){}
+    if(pcRecentRows(cached)) pcRecentBase=cached;
+    else {
       pcRecentTs=0; PC_RECENT_REV='';
       try{ localStorage.removeItem(PC_RECENT_REV_KEY); }catch(e){}
     }
+    if(pcRecentBase || local.length){
+      pcRecent=pcMergeRecent(local.concat(pcRecentBase||[]));
+      pcRecentState='done';
+      if(!pcFseAll.length)pcCollectFse(pcRecent,false);
+      if(cb)cb();
+    }
   }
-  if(cached && cached.length){ pcRecent=pcMergeRecent(local.concat(cached)); pcRecentState='done'; if(!pcFseAll.length) pcCollectFse(local.concat(cached), false); try{ pcAutoAdvanceFromHandover(); }catch(e){} if(cb) cb(); }
-  else if(local.length){ pcRecent=pcMergeRecent(local); if(!pcFseAll.length) pcCollectFse(local, false); try{ pcAutoAdvanceFromHandover(); }catch(e){} if(cb) cb(); }
+  if(pcRecentLocalKey!==localKey){
+    pcRecentLocalKey=localKey;
+    pcRecent=pcMergeRecent(local.concat(pcRecentBase||[]));
+    if(cb)cb();
+  }
+  var needsBody=pcVerifyRecent && !pcRecentConfirmed;
   var supplied=combined&&combined.success===true&&
-    ((combined.nochange===true&&combined.rev===PC_RECENT_REV&&Array.isArray(cached)&&cached.length>0)||
-      (combined.nochange!==true&&Array.isArray(combined.data)));
-  if(!supplied && !force && pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
+    ((combined.nochange===true&&!needsBody&&combined.rev===PC_RECENT_REV&&pcRecentBase!==null)||
+      (combined.nochange!==true&&pcRecentRows(combined.data)));
+  if(!supplied && !force && !pcVerifyRecent && pcRecentTs && Date.now()>=pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
   if(!HANDOVER_URL){ if(!pcRecent.length){ pcRecentState='done'; } return Promise.resolve(!!pcRecent.length); }
   if(pcRecentInFlight){
     if(supplied) return pcRecentPromise.then(function(){ return pcLoadRecent(cb,force,combined); });
@@ -4175,36 +4307,47 @@ function pcLoadRecent(cb, force, combined){
   pcRecentInFlight=true;
   pcRecentForce=!!force;
   if(pcRecentState!=='done') pcRecentState='loading';
-  var rq=(force?'&force=1':'')+(PC_RECENT_REV?'&rev='+encodeURIComponent(PC_RECENT_REV):'');
+  var rq=(force?'&force=1':'')+(!needsBody && PC_RECENT_REV?'&rev='+encodeURIComponent(PC_RECENT_REV):'');
   var bootReady=(!force && window.bazBootReady)?window.bazBootReady:Promise.resolve(true);
   pcRecentPromise=Promise.resolve(bootReady).then(function(){
     return supplied?combined:bazGetRetry(HANDOVER_URL+'?action=all'+rq,2,BAZ_TIMEOUT_FULL);
   })
     .then(function(d){
       if(d) console.info('[동기화] recent', {ms:d._ms,rows:d._rows,bytes:d._bytes,cache:d._cache});
-      if(!d||d.success!==true||(!d.nochange&&!Array.isArray(d.data))) throw {kind:'server'};
+      if(!d||d.success!==true||(!d.nochange&&(!pcRecentRows(d.data) || (d.count!=null && d.count!==d.data.length)))) throw {kind:'server'};
       if(d&&d.nochange){
-        PC_RECENT_REV=d.rev||PC_RECENT_REV;
+        if(!PC_RECENT_REV || d.rev!==PC_RECENT_REV || pcRecentBase===null || needsBody)throw {kind:'missing-cache'};
+        if(pcVerifyRecent && pcRecentConfirmed){
+          pcVerifyRecent=false;
+          pcAutoAdvanceFromHandover(pcRecentConfirmed);
+        }
+        PC_RECENT_REV=d.rev;
         pcRecentTs=Date.now();
         try{ localStorage.setItem('baz_pc_recent_ts',String(pcRecentTs)); if(PC_RECENT_REV)localStorage.setItem(PC_RECENT_REV_KEY,PC_RECENT_REV); }catch(e){}
         return true;
       }
       var data=(d&&d.data)||[];
-      pcRecent=pcMergeRecent(pcLocalRecent().concat(data));
+      pcRecentConfirmed=pcMergeRecent(data);
+      pcRecentBase=pcRecentConfirmed;
+      var latestLocal=pcLocalRecent();
+      pcRecentLocalKey=JSON.stringify(latestLocal);
+      pcRecent=pcMergeRecent(latestLocal.concat(pcRecentBase));
       pcCollectFse(data, true);
       pcBuildSkill(data);
       pcRecentState='done';
       pcRecentTs=Date.now();
-      PC_RECENT_REV=(d&&d.rev)||PC_RECENT_REV;
-      try{ localStorage.setItem('baz_pc_recent_cache', JSON.stringify(pcRecent)); localStorage.setItem('baz_pc_recent_ts', String(pcRecentTs)); if(PC_RECENT_REV)localStorage.setItem(PC_RECENT_REV_KEY,PC_RECENT_REV); }catch(e){}
-      try{ pcAutoAdvanceFromHandover(); }catch(e){}
+      PC_RECENT_REV=(d&&d.rev)||'';
+      try{ localStorage.setItem('baz_pc_recent_cache', JSON.stringify(pcRecentBase)); localStorage.setItem('baz_pc_recent_ts', String(pcRecentTs)); if(PC_RECENT_REV)localStorage.setItem(PC_RECENT_REV_KEY,PC_RECENT_REV); }catch(e){}
+      pcVerifyRecent=false;
+      pcAutoAdvanceFromHandover(pcRecentConfirmed);
       if(cb) cb();
       return true;
     })
     .catch(function(e){
+      pcVerifyRecent=false;
       pcRecentTs=Date.now()-PC_RECENT_TTL/2;
       pcRecentState=pcRecent.length?'done':'error';
-      console.warn('[최근처리] 읽기 실패:', (e&&e.kind)||e);
+      console.warn('[최근처리] 읽기 실패:', (e&&e.kind)||'response');
       if(cb) cb();
       return false;
     });
@@ -4397,10 +4540,18 @@ function pcRenderRouteCard(){
 // 담당자별 진행중 병원 토글 (주변 이동 소요시간 카드에서 주변 병원 선택 → 진행상태)
 function pcToggleInProgress(fse, hosp){
   if(!fse||!hosp) return;
-  if(pcProgHospOf(fse)===hosp) pcClearProg(hosp);
-  else pcSetProg(hosp, fse);
-  pcRefreshProgViews(hosp);
-  if(pcIsProg(hosp)){ try{ pcFocusHospOnMap(hosp, null); }catch(e){} }
+  if(pcProgHospOf(fse)===hosp) return pcClearProg(hosp);
+  // 저장 응답을 기다리는 동안 다른 곳을 선택하거나 지도를 움직인 사용자의 시점을 지킨다.
+  const focus=new AbortController();
+  for(const type of ['pointerdown','keydown','wheel','input','click']){
+    document.addEventListener(type,()=>focus.abort(),{capture:true,passive:true,signal:focus.signal});
+  }
+  return pcSetProg(hosp,fse).then(function(ok){
+    if(ok && !focus.signal.aborted && curTab==='list' && pcProgHospOf(fse)===hosp){
+      pcFocusHospOnMap(hosp,null);
+    }
+    return ok;
+  }).finally(function(){focus.abort();});
 }
 /* ── 지도 포커스 ───────────────────────────────────────────────────────────
    [변경] 지도 위 말풍선(InfoWindow)을 없앴다.
@@ -5067,7 +5218,7 @@ window.addEventListener('load', pcSetHdrH);
   var tg=document.getElementById('modeToggle');
   if(tg) tg.addEventListener('click', function(e){
     var btn=e.target.closest('button[data-mode]'); if(!btn) return;
-    cur=btn.dataset.mode; localStorage.setItem(KEY, cur); apply(cur);
+    cur=btn.dataset.mode; try{ localStorage.setItem(KEY, cur); }catch(e){} apply(cur);
   });
 })();
 
@@ -5200,9 +5351,9 @@ try{ pcRunDeepLink_(); }catch(e){ console.warn('[딥링크] 처리 실패:',e); 
  document.getElementById('pcReceiptClose').addEventListener('click',function(){panel.hidden=true;frame.src='about:blank';button.focus();});
  button.addEventListener('click',function(){
    if(!panel.hidden){frame.focus();return;}
-   var name=typeof pcSelName==='string'&&pcSelName||typeof pcMapFocusName==='string'&&pcMapFocusName||'';
-   var rows=HOSPITALS.filter(function(h){return h.n===name;});
-   if(!name&&typeof pcList!=='undefined'&&pcList.length===1)rows=HOSPITALS.filter(function(h){return h.n===pcList[0].n;});
+   // 모바일에서는 PC 지도 목록이 갱신되지 않는다. 현재 검색과 필터의 유일한 결과를 우선한다.
+   var list=getFiltered(), name=pcSelName||pcFocusName||'';
+   var rows=list.length===1?list:list.filter(function(h){return h.n===name;});
    frame.src=BazWorkLaunch.url(rows.length===1?rows[0]:null);panel.hidden=false;
  });
  window.addEventListener('message',function(event){

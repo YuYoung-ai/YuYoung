@@ -29,7 +29,9 @@
     var d = (now == null) ? new Date() : (now instanceof Date ? now : new Date(now));
     var ms = d.getTime();
     // 30초 캐시 — 폴링·필터에서 자주 불린다. 명시적 now 가 오면 캐시하지 않는다.
-    if (now == null && cache.v && ms - cache.key < 30000) return cache.v;
+    // 폴링 사이에 서울 자정을 넘기거나 기기 시각이 뒤로 바뀌면 즉시 다시 계산한다.
+    var kstDay = Math.floor((ms + 9 * 3600000) / 86400000);
+    if (now == null && cache.v && ms >= cache.key && ms - cache.key < 30000 && cache.day === kstDay) return cache.v;
     var v = '';
     try {
       var s = new Intl.DateTimeFormat('en-CA', {
@@ -42,7 +44,7 @@
       var k = new Date(ms + 9 * 3600000);
       v = k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
     }
-    if (now == null) cache = { key: ms, v: v };
+    if (now == null) cache = { key: ms, day: kstDay, v: v };
     return v;
   }
 

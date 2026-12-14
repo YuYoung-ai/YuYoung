@@ -121,9 +121,16 @@
     try { storage.setItem(key, JSON.stringify(obj)); return true; } catch (e) { return false; }
   }
 
-  function saveDraft(storage, hosp, records) {
+  function saveDraft(storage, hosp, records, base) {
     var all = readJson(storage, DRAFT_KEY) || {};
-    all[hosp] = { records: sanitizeRecords(records), at: Date.now() };
+    var draft = { records: sanitizeRecords(records), at: Date.now() };
+    // 버전 정보가 없는 이전 초안은 최신 이력과 비교만 하고 자동 전송하지 않는다.
+    if (base) {
+      draft.baseRev = Number(base.baseRev) || 0;
+      draft.baseSourceRev = Number(base.baseSourceRev) || 0;
+      draft.id = base.id;
+    }
+    Object.defineProperty(all, hosp, { value: draft, enumerable: true, configurable: true, writable: true });
     return writeJson(storage, DRAFT_KEY, all);
   }
   function readDraft(storage, hosp) {
@@ -131,9 +138,11 @@
     var d = all[hosp];
     return (d && Array.isArray(d.records)) ? d : null;
   }
-  function clearDraft(storage, hosp) {
+  function clearDraft(storage, hosp, expectedId) {
     var all = readJson(storage, DRAFT_KEY);
     if (!all || !Object.prototype.hasOwnProperty.call(all, hosp)) return false;
+    // 늦은 응답은 다른 탭에서 이미 교체한 초안을 지우면 안 된다.
+    if (expectedId && (!all[hosp] || all[hosp].id !== expectedId)) return false;
     delete all[hosp];
     return writeJson(storage, DRAFT_KEY, all);
   }

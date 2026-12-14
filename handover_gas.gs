@@ -2681,6 +2681,10 @@ function getIssueHist_(p, revParam, snapshot){
   Object.keys(raw).forEach(function(name){ history[name] = histPublicList_(raw[name]); });
   /* [v3.0] 관리자 편집본(이슈이력편집 시트)을 얹는다 — 아래 histMerge_ 참고 */
   var edits = histReadAll_();
+  // 잘못된 행 하나가 병원 기본정보 조회까지 막지 않게 이력 부분만 실패로 돌려준다.
+  if(Object.keys(edits).some(function(n){return edits[n].invalid;})){
+    return {success:false,error:'이력 편집 원본을 확인할 수 없습니다. 관리자에게 복구를 요청하세요.'};
+  }
   var revs = {};
   var names = {};
   Object.keys(raw).forEach(function(n){ names[n]=1; });
@@ -2817,7 +2821,12 @@ function histReadAll_(){
     var name = String(v[i][0]||'').trim();
     if(!name) continue;
     var recs = [];
-    try{ recs = JSON.parse(v[i][1]||'[]') || []; }catch(e){ recs = []; }
+    try{ recs = JSON.parse(v[i][1]||'[]'); }catch(e){ recs = null; }
+    // 깨진 편집본을 빈 이력으로 간주하면 다음 저장이 복구 가능한 셀을 덮어쓴다.
+    if(!Array.isArray(recs) || recs.some(function(r){return !r || typeof r!=='object' || Array.isArray(r);})){
+      out[name]={invalid:true};
+      continue;
+    }
     out[name] = {
       records  : Array.isArray(recs) ? recs : [],
       rev      : Number(v[i][2]) || 0,
@@ -2900,6 +2909,7 @@ function histSave_(p){
     catch(lockErr){ return {success:false, error:'busy — 다른 이력 저장이 진행 중입니다. 잠시 후 다시 시도하세요.'}; }
     var all = histReadAll_();
     var cur = all[hosp] || null;
+    if(cur && cur.invalid) return {success:false,error:'이력 편집 원본을 확인할 수 없습니다. 관리자에게 복구를 요청하세요.'};
     var curRev = cur ? cur.rev : 0;
     var baseRev = Number(p.baseRev) || 0;
     var derivedAll = histDerivedRaw_();
@@ -3772,8 +3782,16 @@ function menuSave_(p){
  * 완료일(c)이 지난 일정만 자정에 보관하고 활성 큐에서 제거한다.
  */
 function progRead_(){
-  var raw = PropertiesService.getScriptProperties().getProperty('cs_progress') || '{}';
-  var o = {}; try{ o = JSON.parse(raw) || {}; }catch(e){}
+  var raw = PropertiesService.getScriptProperties().getProperty('cs_progress');
+  // 속성 자체가 없는 첫 실행만 새 큐다. 읽기 실패 후 빈 상태로 덮어쓰지 않는다.
+  var o;
+  try{ o = raw==null ? {} : JSON.parse(raw); }catch(e){ o = null; }
+  if(!o || typeof o!=='object' || Array.isArray(o) ||
+      ['queues','prog','done'].some(function(k){
+        return o[k]!=null && (typeof o[k]!=='object' || Array.isArray(o[k]));
+      }) || Object.keys(o.queues||{}).some(function(k){ return !Array.isArray(o.queues[k]); })){
+    throw new Error('일정 원본을 읽을 수 없습니다. 관리자에게 복구를 요청하세요.');
+  }
   if(!o.prog || typeof o.prog !== 'object') o.prog = {};
   if(!o.done || typeof o.done !== 'object') o.done = {};
   if(!o.queues || typeof o.queues !== 'object') o.queues = {};
@@ -4010,6 +4028,10 @@ function progApplyOp_(o, spec, logs, who){
  * [v2.7] 배치: 자동 완료 연쇄처럼 여러 op가 한 번에 나는 경우 POST 왕복을 1회로 줄인다.
  */
 function progSave_(p){
+  // 기존 한도는 유지하되, 일부만 반영한 뒤 전체 성공을 알리지 않는다.
+  if(p.ops!=null && (!Array.isArray(p.ops) || p.ops.length>100)){
+    return {success:false,error:'한 번에 100건 이하의 일정 변경만 저장할 수 있습니다.'};
+  }
   /* doPost는 progress_save를 전역 락 앞에서 라우팅한다. 따라서 이 함수가 락을
      얻지 못하면 공유 상태를 읽거나 쓰지 않고 busy로 중단해야 한다. */
   var lock = LockService.getScriptLock(), held = false;
@@ -4020,7 +4042,7 @@ function progSave_(p){
     var o = progRead_();
     snap = progStrip_(o);            // 저장 중 날짜가 넘어갔으면 어제 큐를 넘겨받아 뒤에서 보존
     var who = String(p.who||'').trim();
-    var ops = (p.ops && p.ops.length) ? p.ops.slice(0, 100)
+    var ops = (p.ops && p.ops.length) ? p.ops
             : [{op:p.op, hosp:p.hosp, fse:p.fse, to:p.to, day:p.day, prog:p.prog, done:p.done}];
     for(var i=0;i<ops.length;i++){
       var result=progApplyOp_(o,ops[i],logs,who);
