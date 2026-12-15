@@ -2,7 +2,7 @@
 // 오프라인 사용을 위한 캐시.
 // ★ 파일을 수정해 새로 배포할 때마다 아래 CACHE_VERSION 숫자를 반드시 올리세요. ★
 //   (버전을 올리지 않으면 폰이 옛 버전을 계속 사용합니다)
-const CACHE_VERSION = 'baz-cs-v435';
+const CACHE_VERSION = 'baz-cs-v436';
 const PUSH_BINDING_CACHE = 'baz-push-binding-v1';
 const PUSH_BINDING_URL = new URL('__push_binding__',self.registration.scope).href;
 let pushBindingTask=Promise.resolve();
@@ -172,7 +172,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 정적 MP4: GAS와 무관한 직접 요청. 사용자 재생 시에만 네트워크로 받고 CacheStorage에는 넣지 않는다.
-  if (TYPE_EXAMPLE_VIDEO.test(new URL(req.url).pathname)) {
+  if (TYPE_EXAMPLE_VIDEO.test(requestUrl.pathname) || requestUrl.pathname.endsWith('/assets/inspection-guide/inspection-guide.mp4')) {
     event.respondWith(fetch(req));
     return;
   }

@@ -1,0 +1,386 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>처리 결과 등록 가이드 | BAZ CS</title><style>
+@font-face{font-family:P;src:url(../../fonts/pretendard/common.woff2);font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;background:#eef4fa;color:#112d4a;font:16px/1.5 P,"Malgun Gothic",sans-serif;letter-spacing:-.03em;word-break:keep-all}main{max-width:1180px;margin:auto;padding:24px 30px}header,.title,.actions,.top{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding-bottom:18px;border-bottom:1px solid #cedeec}header img{width:83px}header span{font-size:14px;color:#48647e;font-weight:700}h1{font-size:clamp(26px,4vw,36px);line-height:1.15;letter-spacing:-.06em;margin:0 0 8px}.title{margin:23px 0}p{margin:0;color:#405f78}.pill{color:#006763;background:#d7f2ef;border-radius:10px;padding:7px 14px;font-size:14px;font-weight:720}
+section{display:grid;grid-template-columns:minmax(0,1.76fr) minmax(354px,1fr);gap:21px;align-items:stretch}video{width:100%;display:block;aspect-ratio:1/1;background:white;border-radius:20px;box-shadow:0 3px 20px #0b406014}
+aside{background:white;border:1px solid #d5e1ed;display:flex;flex-direction:column;min-height:0;border-radius:20px;overflow:hidden}h2{margin:0;font-size:21px}.top{padding:18px 20px 12px}.top span{color:#00736c;font-weight:750;font-size:15px}
+nav{overflow-y:auto;height:0;flex:1;scrollbar-width:thin;padding:0 12px 12px;scroll-padding:45px 0}h3{font-size:14px;position:sticky;top:0;background:white;padding:14px 10px 6px;color:#547086;margin:0;z-index:1}button,a{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-decoration:none;border-radius:10px;letter-spacing:-.04em}button:hover,a:hover{background:#dfeef8}button:focus-visible,a:focus-visible{outline:3px solid #2297bb}button:disabled{opacity:.4;cursor:default}
+nav button{display:grid;width:100%;align-items:center;grid-template-columns:27px 1fr 36px;text-align:left;font-size:15px;font-weight:640;padding:10px 8px;gap:4px}nav button b{color:#69869c}nav button time{color:#678299;font-size:13px;text-align:right}nav button.active{color:#005e59;background:#ddf5f1}nav button.active b,nav button.active time{color:#00776e}
+.actions{padding:13px 0;gap:8px;font-weight:710}.actions button,a{background:white;padding:11px 18px;border:1px solid #ccdde9}.actions label{cursor:pointer;display:flex;gap:8px;align-items:center;font-weight:650;font-size:15px}.actions input{accent-color:#00746c;width:19px;height:19px}#next{background:#103454;color:white}#next:hover{background:#006d68}
+.extras{border-top:1px solid #d3e2ed;margin-top:14px;padding:18px 0 10px}.links{display:flex;flex-wrap:wrap;gap:10px;margin:13px 0 18px}a{font-weight:680;font-size:15px;color:#194b75}a strong{color:#00736c;margin-right:7px}.extras p{font-size:15px;line-height:1.75}small{font-size:13px;color:#607589;display:block;margin-top:10px}#tip{padding:14px 20px 20px;border-top:1px solid #e1eaf3;color:#334f6a;font-size:15px;min-height:80px}
+@media(min-width:910px){main{max-width:min(1180px,calc(100vh + 365px))}}@media(max-width:850px){main{padding:15px}section{display:block}aside{height:385px}.pill{display:none}.title p{font-size:14px}.actions button{padding:10px 14px}.actions label{font-size:14px}header{padding-bottom:14px}.title{margin:18px 0}header img{width:68px}header span{font-size:12px}.links a{flex-grow:1;text-align:center}}
+@media(min-width:851px){main{max-width:1150px;padding:14px 26px}header{padding-bottom:10px}header img{width:69px}.title{margin:14px 0}.title h1{font-size:32px;margin-bottom:4px}section{grid-template-columns:minmax(0,min(680px,calc(100vh - 235px))) minmax(345px,1fr)}.actions{padding:10px 0}.extras{margin-top:6px}nav{scrollbar-gutter:stable}h3{position:static}}@media(min-width:851px) and (max-height:725px){section{grid-template-columns:minmax(0,1fr) minmax(345px,1fr)}main{max-width:980px}header{display:none}.title{margin-top:4px}}
+@media(max-width:850px){h3{position:static}}
+html.embedded header,html.embedded .title{display:none}
+html.embedded main{padding:12px}
+@media(min-width:851px) and (min-height:510px){html.embedded section{grid-template-columns:minmax(0,min(665px,calc(100dvh - 95px))) minmax(350px,1fr)}}
+@media(max-width:850px){html.embedded video{max-width:min(100%,max(310px,calc(100dvh - 95px)));margin:auto}html.embedded main{padding:8px}}
+</style><script>if(window!==parent)document.documentElement.classList.add('embedded')</script><main>
+<header><img src="../../logo.png" alt="BAZ BIOMEDIC"><span>CS WORKSPACE　 / 　현장 업무 가이드</span></header>
+<div class="title"><div><h1>처리 결과 등록</h1><p>한 병원에서 장비 두 대를 점검하고 접수를 완료하는 과정입니다.</p></div><span class="pill">교육용 예시　·　3분 33초</span></div>
+<section><div><video playsinline muted autoplay loop controls preload="auto" aria-label="처리 결과 등록 43단계 영상" id="movie" src="inspection-guide.mp4"></video><p id="unavailable" hidden>영상을 불러오지 못했습니다. 연결을 확인하고 <a href="inspection-guide.mp4" target="_blank" rel="noopener">영상 열기</a></p>
+<div class="actions"><button id="prev">‹ 이전</button><label><input id="manual" type="checkbox">단계마다 멈추기</label><button id="next">다음 ›</button></div></div>
+<aside><div class="top"><h2>단계별로 보기</h2><span id="number"></span></div><nav aria-label="영상 목차"></nav><p id="tip"></p></aside></section>
+<div class="extras"><h2>작성 예시 내려받기</h2><div class="links"><a href="sheet-example.csv" download="시트기록_교육용.csv"><strong>CSV</strong>장비 2대 시트 기록 ↓</a><a href="BYA101.pdf" download="장비1_BYA101_교육용.pdf"><strong>PDF</strong>장비 1 · BYA101 ↓</a><a href="BYA102.pdf" download="장비2_BYA102_교육용.pdf"><strong>PDF</strong>장비 2 · BYA102 ↓</a></div>
+<p>장비 한 대는 <b>시트 기록 및 PDF 발행</b>을, 두 대는 <b>장비 2대 모두 발행</b>을 누르세요. 발행 후 CS 담당자가 결과와 첨부 문서를 확인하고 <b>상세 관리 및 이력 → 완료 처리</b>를 선택합니다.</p>
+<small>완료 사례를 재구성한 교육용 자료입니다. 병원명, 이름, 서명과 장비 번호는 가상이며 두 장비에 같은 조치 전후 예시 사진을 사용했습니다. 실제 업무에서는 해당 장비의 사진과 담당자 본인의 서명을 사용하세요.</small></div>
+</main><script>
+const steps=[
+ {
+  "n": 1,
+  "time": 0,
+  "duration": 96,
+  "part": "접수 확인",
+  "title": "‘처리 결과 등록’을 누르세요",
+  "hint": "서비스 현황에서 병원명과 접수 증상을 확인해요."
+ },
+ {
+  "n": 2,
+  "time": 96,
+  "duration": 84,
+  "part": "접수 확인",
+  "title": "첫 번째 장비를 확인하세요",
+  "hint": "접수된 장비의 S/N과 병원명이 맞는지 확인해요."
+ },
+ {
+  "n": 3,
+  "time": 180,
+  "duration": 84,
+  "part": "접수 확인",
+  "title": "비용과 작업 구분을 확인하세요",
+  "hint": "이 예시는 무상 A/S로 접수된 건이에요."
+ },
+ {
+  "n": 4,
+  "time": 264,
+  "duration": 84,
+  "part": "접수 확인",
+  "title": "접수 정보와 장비를 대조하세요",
+  "hint": "접수일과 영업 담당자, 제품명과 S/N을 확인해요."
+ },
+ {
+  "n": 5,
+  "time": 348,
+  "duration": 108,
+  "part": "접수 확인",
+  "title": "구독 정보와 버전을 입력하세요",
+  "hint": "점검일은 방문일과 맞추고 CS 담당자를 확인해요."
+ },
+ {
+  "n": 6,
+  "time": 456,
+  "duration": 103,
+  "part": "장비 1 · 조치 내용",
+  "title": "대분류와 유형을 차례로 고르세요",
+  "hint": "‘핸드피스’를 선택한 뒤 ‘교환 조치’를 골라요."
+ },
+ {
+  "n": 7,
+  "time": 559,
+  "duration": 129,
+  "part": "장비 1 · 조치 내용",
+  "title": "증상과 조치 결과를 기록하세요",
+  "hint": "교체 이유와 시험 결과, 담당자 확인 여부까지 적어요."
+ },
+ {
+  "n": 8,
+  "time": 688,
+  "duration": 110,
+  "part": "장비 1 · 조치 내용",
+  "title": "회수품과 교체품을 구분하세요",
+  "hint": "각 핸드피스의 S/N과 버전을 한 줄씩 입력해요."
+ },
+ {
+  "n": 9,
+  "time": 798,
+  "duration": 77,
+  "part": "장비 1 · 조치 내용",
+  "title": "노즐 정보를 입력하세요",
+  "hint": "제조일자를 적고 재사용 여부를 선택해요."
+ },
+ {
+  "n": 10,
+  "time": 875,
+  "duration": 105,
+  "part": "장비 1 · 조치 내용",
+  "title": "숙련도 세 항목을 평가하세요",
+  "hint": "NS 충진 여부와 양, 분사 판단 결과를 각각 선택해요."
+ },
+ {
+  "n": 11,
+  "time": 980,
+  "duration": 96,
+  "part": "장비 1 · 조치 내용",
+  "title": "교환품과 비용을 확인하세요",
+  "hint": "핸드피스 교환품을 고르고 무상 건은 0원을 입력해요."
+ },
+ {
+  "n": 12,
+  "time": 1076,
+  "duration": 96,
+  "part": "장비 1 · 점검과 사진",
+  "title": "같은 결과는 일괄 적용하세요",
+  "hint": "점검을 마친 뒤 적용 범위와 결과를 선택해요."
+ },
+ {
+  "n": 13,
+  "time": 1172,
+  "duration": 113,
+  "part": "장비 1 · 점검과 사진",
+  "title": "다른 결과는 개별로 바꾸세요",
+  "hint": "2번 핸드피스를 ‘교체’로 바꾸고 메모를 적어요."
+ },
+ {
+  "n": 14,
+  "time": 1285,
+  "duration": 118,
+  "part": "장비 1 · 점검과 사진",
+  "title": "항목별로 점검 메모를 남기세요",
+  "hint": "풋 스위치부터 냉각 시스템까지 결과를 확인해요."
+ },
+ {
+  "n": 15,
+  "time": 1403,
+  "duration": 118,
+  "part": "장비 1 · 점검과 사진",
+  "title": "마지막 항목까지 확인하세요",
+  "hint": "AC 코드, RFID, 에러 코드와 SW 버전을 기록해요."
+ },
+ {
+  "n": 16,
+  "time": 1521,
+  "duration": 91,
+  "part": "장비 1 · 점검과 사진",
+  "title": "‘갤러리 선택’으로 사진을 넣으세요",
+  "hint": "촬영한 사진을 항목당 한 장씩, 최대 6장 첨부해요."
+ },
+ {
+  "n": 17,
+  "time": 1612,
+  "duration": 177,
+  "part": "장비 1 · 점검과 사진",
+  "title": "사진의 분류와 메모를 확인하세요",
+  "hint": "장비 번호와 전체 모습, 조치 전후, 회수품과 교체품 순이에요."
+ },
+ {
+  "n": 18,
+  "time": 1789,
+  "duration": 91,
+  "part": "장비 1 · 서명과 미리보기",
+  "title": "서명이 포함된 기본 양식을 고르세요",
+  "hint": "기본 양식에는 CS 담당자의 이름과 서명이 필요해요."
+ },
+ {
+  "n": 19,
+  "time": 1880,
+  "duration": 84,
+  "part": "장비 1 · 서명과 미리보기",
+  "title": "병원 담당자 이름을 적으세요",
+  "hint": "이름을 확인한 뒤 왼쪽 CS 담당자 서명란을 눌러요."
+ },
+ {
+  "n": 20,
+  "time": 1964,
+  "duration": 82,
+  "part": "장비 1 · 서명과 미리보기",
+  "title": "CS 담당자가 직접 서명하세요",
+  "hint": "서명한 뒤 ‘서명 완료’를 눌러 저장해요."
+ },
+ {
+  "n": 21,
+  "time": 2046,
+  "duration": 142,
+  "part": "장비 1 · 서명과 미리보기",
+  "title": "병원 담당자에게 서명을 받으세요",
+  "hint": "오른쪽에 직접 서명한 뒤 두 서명을 확인해요."
+ },
+ {
+  "n": 22,
+  "time": 2188,
+  "duration": 144,
+  "part": "장비 1 · 서명과 미리보기",
+  "title": "‘미리보기’로 첫 내역서를 보세요",
+  "hint": "한 대만 작성했다면 ‘시트 기록 및 PDF 발행’을 눌러요."
+ },
+ {
+  "n": 23,
+  "time": 2332,
+  "duration": 105,
+  "part": "장비 추가",
+  "title": "위로 올라가 ‘+ 장비 추가’를 누르세요",
+  "hint": "같은 병원에서 함께 점검한 장비를 추가해요."
+ },
+ {
+  "n": 24,
+  "time": 2437,
+  "duration": 128,
+  "part": "장비 추가",
+  "title": "장비 2의 구분과 S/N을 입력하세요",
+  "hint": "‘장비 점검’을 고르고 첫 장비와 다른 번호를 적어요."
+ },
+ {
+  "n": 25,
+  "time": 2565,
+  "duration": 91,
+  "part": "장비 추가",
+  "title": "복사된 정보를 다시 확인하세요",
+  "hint": "두 번째 장비의 실제 UI와 펌웨어 버전으로 바꿔요."
+ },
+ {
+  "n": 26,
+  "time": 2656,
+  "duration": 93,
+  "part": "장비 2 · 점검 기록",
+  "title": "두 번째 장비의 유형을 고르세요",
+  "hint": "‘핸드피스’에서 ‘노즐 누수(약액유입)’를 선택해요."
+ },
+ {
+  "n": 27,
+  "time": 2749,
+  "duration": 114,
+  "part": "장비 2 · 점검 기록",
+  "title": "자동 입력된 조치 내용을 보완하세요",
+  "hint": "세척 후 교체한 내역과 최종 시험 결과를 덧붙여요."
+ },
+ {
+  "n": 28,
+  "time": 2863,
+  "duration": 135,
+  "part": "장비 2 · 점검 기록",
+  "title": "장비 2의 부품 정보를 입력하세요",
+  "hint": "회수품과 교체품의 번호·버전, 노즐 정보를 적어요."
+ },
+ {
+  "n": 29,
+  "time": 2998,
+  "duration": 127,
+  "part": "장비 2 · 점검 기록",
+  "title": "평가와 교환 비용을 기록하세요",
+  "hint": "세 항목을 평가하고 교환품을 바꾼 뒤 0원을 입력해요."
+ },
+ {
+  "n": 30,
+  "time": 3125,
+  "duration": 154,
+  "part": "장비 2 · 점검 기록",
+  "title": "장비 2도 점검 결과를 표시하세요",
+  "hint": "전체 결과를 적용하고 핸드피스는 ‘교체’로 바꿔요."
+ },
+ {
+  "n": 31,
+  "time": 3279,
+  "duration": 160,
+  "part": "장비 2 · 점검 기록",
+  "title": "나머지 점검 내용도 적으세요",
+  "hint": "장비 2에서 확인한 내용으로 메모를 채워요."
+ },
+ {
+  "n": 32,
+  "time": 3439,
+  "duration": 166,
+  "part": "장비 2 · 점검 기록",
+  "title": "장비 2의 현장 사진을 첨부하세요",
+  "hint": "6장의 사진과 메모가 이 장비의 기록인지 확인해요."
+ },
+ {
+  "n": 33,
+  "time": 3605,
+  "duration": 244,
+  "part": "장비 2 · 점검 기록",
+  "title": "기본 양식에 두 서명을 받으세요",
+  "hint": "병원 담당자 이름을 입력하고 양쪽 서명을 저장해요."
+ },
+ {
+  "n": 34,
+  "time": 3849,
+  "duration": 192,
+  "part": "장비 2 · 점검 기록",
+  "title": "발행 전에 두 번째 PDF를 보세요",
+  "hint": "미리보기에서 점검표와 현장 사진을 확인해요."
+ },
+ {
+  "n": 35,
+  "time": 4041,
+  "duration": 96,
+  "part": "시트 기록 및 PDF 발행",
+  "title": "‘장비 2대 모두 발행’을 누르세요",
+  "hint": "두 장비의 기록을 한 번에 발행해요. 한 번만 눌러 주세요."
+ },
+ {
+  "n": 36,
+  "time": 4137,
+  "duration": 140,
+  "part": "시트 기록 및 PDF 발행",
+  "title": "장비별 진행 상태를 확인하세요",
+  "hint": "PDF 생성과 Drive 저장, 시트 기록이 진행돼요."
+ },
+ {
+  "n": 37,
+  "time": 4277,
+  "duration": 162,
+  "part": "시트 기록 및 PDF 발행",
+  "title": "댓글과 AS 보고서 등록을 확인하세요",
+  "hint": "시트에 ‘완료 시 알림’이 뜨면 이후 알림도 확인해요."
+ },
+ {
+  "n": 38,
+  "time": 4439,
+  "duration": 96,
+  "part": "CS 확인 및 완료",
+  "title": "접수 상세에서 상태를 확인하세요",
+  "hint": "발행 후 ‘결과확인’ 상태에서 CS가 기록을 검토해요."
+ },
+ {
+  "n": 39,
+  "time": 4535,
+  "duration": 144,
+  "part": "CS 확인 및 완료",
+  "title": "처리 결과 두 건을 대조하세요",
+  "hint": "S/N별로 조치 내용과 교체 결과가 맞는지 확인해요."
+ },
+ {
+  "n": 40,
+  "time": 4679,
+  "duration": 150,
+  "part": "CS 확인 및 완료",
+  "title": "댓글에서 PDF 두 건을 확인하세요",
+  "hint": "‘AS/점검 내역서’를 열어 장비별 파일을 확인해요."
+ },
+ {
+  "n": 41,
+  "time": 4829,
+  "duration": 88,
+  "part": "CS 확인 및 완료",
+  "title": "‘상세 관리 및 이력’을 펼치세요",
+  "hint": "확인을 마쳤다면 접수 상세 하단으로 이동해요."
+ },
+ {
+  "n": 42,
+  "time": 4917,
+  "duration": 85,
+  "part": "CS 확인 및 완료",
+  "title": "‘완료 처리’를 누르세요",
+  "hint": "두 장비의 결과와 첨부 파일을 확인한 뒤 눌러요."
+ },
+ {
+  "n": 43,
+  "time": 5002,
+  "duration": 108,
+  "part": "CS 확인 및 완료",
+  "title": "‘완료’ 상태를 확인하세요",
+  "hint": "접수 상태가 ‘완료’로 바뀌면 처리가 끝나요."
+ }
+],v=document.getElementById('movie'),prev=document.getElementById('prev'),next=document.getElementById('next'),manual=document.getElementById('manual'),nav=document.querySelector('nav');
+v.onerror=()=>{document.getElementById('unavailable').hidden=false};if(v.error)v.onerror();
+let current=-1,lastPart='',waiting=-1;
+function go(i){if(innerWidth<=850)v.scrollIntoView({block:'start'});waiting=-1;i=Math.max(0,Math.min(i,steps.length-1));v.currentTime=steps[i].time/24+.01;set(i);v.play().catch(()=>{})}
+const buttons=steps.map((s,i)=>{if(lastPart!==s.part){const h=document.createElement('h3');h.textContent=lastPart=s.part;nav.append(h)}
+const btn=document.createElement('button'),sec=Math.floor(s.time/24);
+btn.innerHTML='<b>'+String(i+1).padStart(2,0)+'</b><span>'+s.title+'</span><time>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,0)+'</time>';btn.onclick=()=>go(i);nav.append(btn);return btn});
+function set(i){if(i===current)return;buttons[current]?.classList.remove('active');buttons[i].classList.add('active');current=i;const r=buttons[i].getBoundingClientRect(),n=nav.getBoundingClientRect();if(r.top<n.top+40||r.bottom>n.bottom)nav.scrollTop+=r.top-n.top-65;prev.disabled=i===0;next.textContent=i===42?'처음으로':'다음 ›';document.getElementById('number').textContent=(i+1)+' / 43';document.getElementById('tip').textContent=steps[i].hint}
+prev.onclick=()=>go(current-1);next.onclick=()=>go((current+1)%steps.length);manual.onchange=()=>{v.loop=!manual.checked;if(!manual.checked&&waiting>=0)go((current+1)%steps.length)};
+v.onplay=()=>{if(waiting===current)go((current+1)%steps.length)};
+v.onseeking=()=>{waiting=-1;set(Math.max(0,steps.findLastIndex(s=>s.time<=v.currentTime*24+.01)))};
+function tick(){if(!v.seeking&&!v.paused){let t=v.currentTime*24;if(manual.checked&&t>=steps[current].time+steps[current].duration-1.6){v.pause();waiting=current}else set(Math.max(0,steps.findLastIndex(s=>s.time<=t+.01)))}requestAnimationFrame(tick)}
+set(0);tick();
+</script></html>
