@@ -1,1 +1,57 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>병원 등록 관리 · CUREJET</title><script src="js/baz-theme.js?v=306"></script><script src="auth.js?v=292"></script><script src="js/baz-work-api.js?v=245"></script><link rel="stylesheet" href="css/baz-brand.css?v=306"><link rel="stylesheet" href="as-app/portal.css?v=321"><script type="module" src="js/baz-portal-admin.mjs?v=340"></script></head><body><header class="portal-header portal-staff"><strong class="portal-brand">CUREJET</strong><a href="hospital-work.html" class="portal-button">CS 관리로</a></header><main class="portal-main portal-staff"><h1>병원 등록 관리</h1><p id="admin-status" class="portal-error" role="status" hidden></p><nav class="portal-tabs" aria-label="등록 관리"><button type="button" data-admin-tab="requests">등록 요청</button><button type="button" data-admin-tab="members">등록 담당자</button><button type="button" data-admin-tab="operations">접수 운영 설정</button><button id="admin-refresh" type="button">새로고침</button></nav><label for="admin-search">병원·담당자 검색</label><input id="admin-search" type="search" placeholder="병원명, 담당자 이름"><select id="admin-filter" aria-label="등록 요청 상태"><option value="pending">승인 대기</option><option value="all">전체</option><option value="approved">승인 완료</option><option value="rejected">거절</option></select><div id="admin-list" class="portal-card"></div><button id="admin-more" type="button" class="full" hidden>더 보기</button><section id="admin-detail" class="portal-card" hidden></section></main><footer class="portal-footer portal-staff">BAZ BIOMEDIC</footer></body></html>
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>병원 등록 관리 · CUREJET</title>
+  <script src="js/baz-theme.js?v=306"></script>
+  <script src="auth.js?v=292"></script>
+  <script src="js/baz-work-api.js?v=245"></script>
+  <link rel="stylesheet" href="css/baz-brand.css?v=306">
+  <link rel="stylesheet" href="as-app/portal.css?v=321">
+  <link rel="stylesheet" href="css/baz-portal-admin.css?v=434">
+  <script type="module" src="js/baz-portal-admin.mjs?v=434"></script>
+</head>
+<body>
+  <header class="portal-header portal-staff">
+    <strong class="portal-brand">CUREJET</strong>
+    <a href="hospital-work.html?view=service" class="portal-button">서비스 현황</a>
+  </header>
+  <main class="portal-main portal-staff">
+    <div class="registration-heading">
+      <h1 id="registration-title">등록 확인 대기</h1>
+      <a id="registration-admin-link" class="portal-button" href="hospital-registrations.html?view=admin" hidden>관리자 메뉴</a>
+    </div>
+    <nav id="registration-admin-tabs" class="portal-tabs registration-views" aria-label="등록 관리" hidden>
+      <button type="button" data-admin-tab="requests" aria-pressed="true">등록 내역</button>
+      <button type="button" data-admin-tab="members" aria-pressed="false">등록 담당자</button>
+      <button type="button" data-admin-tab="operations" aria-pressed="false">접수 운영 설정</button>
+    </nav>
+    <p id="admin-description" class="muted">미검색 병원, 재등록, 번호 변경 등 확인이 필요한 신청만 표시합니다.</p>
+    <p id="admin-status" class="portal-error" role="status" hidden></p>
+    <div class="registration-filters">
+      <div>
+        <label id="admin-search-label" for="admin-search">병원·담당자 검색</label>
+        <input id="admin-search" type="search" maxlength="100" placeholder="병원명, 담당자, 전화번호 끝 4자리">
+      </div>
+      <div id="admin-filter-field" hidden>
+        <label for="admin-filter">처리 상태</label>
+        <select id="admin-filter">
+          <option value="pending">CS 확인 대기</option>
+          <option value="automatic">자동 등록</option>
+          <option value="confirmed">CS 승인</option>
+          <option value="rejected">거절</option>
+          <option value="all">전체</option>
+        </select>
+      </div>
+      <button id="admin-refresh" type="button">새로고침</button>
+    </div>
+    <p id="admin-summary" class="registration-summary" role="status"></p>
+    <div id="admin-list" class="portal-card"></div>
+    <button id="admin-more" type="button" class="full" hidden>더 보기</button>
+    <section id="admin-detail" class="portal-card" aria-label="등록 상세" tabindex="-1" hidden></section>
+  </main>
+  <footer class="portal-footer portal-staff">BAZ BIOMEDIC</footer>
+</body>
+</html>

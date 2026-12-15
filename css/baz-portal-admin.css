@@ -1,0 +1,66 @@
+/* Hospital registration management */
+#registration-queue[hidden] { display: none; }
+#registration-admin-tabs[hidden], #registration-admin-link[hidden] { display: none; }
+#registration-queue {
+  background: var(--primary-soft, #e5f1ff);
+  border: 1px solid #8eb8e1;
+  color: #114c82;
+  font-weight: 700;
+  text-decoration: none;
+}
+#registration-queue:hover { text-decoration: underline; }
+html[data-theme="dark"] #registration-queue { background: #203e59; color: #deefff; }
+.registration-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.registration-heading h1 { margin-block: .65rem; }
+.registration-views button[aria-pressed="true"] {
+  color: #fff;
+  background: #164a7a;
+  border-color: #164a7a;
+}
+.registration-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9.5rem, .45fr) auto;
+  align-items: end;
+  gap: .65rem;
+}
+.registration-filters > div:first-child { min-width: 0; }
+.registration-filters :is(input, select, button) { margin: 0; }
+.registration-filters > button { grid-column: -2 / -1; }
+.registration-summary { color: var(--p-muted); margin: .85rem 0 .4rem; }
+.registration-summary:empty { display: none; }
+#admin-list { margin-top: .45rem; }
+.registration-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: .8rem;
+}
+.registration-row > div { min-width: 0; overflow-wrap: anywhere; }
+.registration-row button { grid-column: 2; }
+.registration-row p { margin: .15rem 0 0; }
+.registration-badge {
+  display: inline-block;
+  border-radius: 100px;
+  padding: .18rem .64rem;
+  margin: .2rem .35rem .2rem 0;
+  color: var(--p-ink);
+  background: var(--p-note);
+  font-size: .86rem;
+  font-weight: 700;
+}
+.registration-badge[data-tone="waiting"] { color: #704300; background: #fff0ce; }
+.registration-badge[data-tone="automatic"] { color: #15518a; background: #e0efff; }
+.registration-badge[data-tone="confirmed"] { color: #12624e; background: #dff5eb; }
+.registration-badge[data-tone="stopped"] { color: #8b3030; background: #ffe7e4; }
+.registration-detail-close { display: block; margin: .85rem 0 0 auto; }
+.registration-memberships { padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.registration-memberships li + li { margin-top: .45rem; }
+@media (max-width: 600px) {
+  .registration-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+  .registration-views button { padding-inline: .32rem; font-size: .88rem; }
+  .registration-filters { grid-template-columns: minmax(0, 1fr) minmax(5.25rem, auto); gap: .5rem; }
+  .registration-filters > div:first-child { grid-column: 1 / -1; }
+  .registration-row { grid-template-columns: minmax(0, 1fr); }
+  .registration-row button { grid-column: 1; justify-self: start; margin-top: .45rem; }
+}
+
