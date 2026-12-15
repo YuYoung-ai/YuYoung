@@ -67,7 +67,7 @@ const FNS = [
   'exKpiSet', 'buildExecutiveKpis', 'exDim', 'exDimCompare', 'exPartTopLabel_', 'exPartDim_', 'exPartCompare_', 'exVocTypeCompare_',
   'exTrendVocType_', 'exTrendTypeCounts_', 'exTrendMetricVal_', 'exTrendMetricLabel_',
   'exTrendIsVocType_', 'exTrendPeriod_', 'exReportWeekTrend_', 'exReportMonthTrend_',
-  'hpCleanKey_', 'hpIsLeakVoc_', 'exNozzleActionIsHandpieceReplacement_', 'exNozzleActionCounts_', 'exNozzleActionSavingSummary_', 'exNozzleActionTrend_', 'exNozzleActionSpec_',
+  'hpCleanKey_', 'hpIsLeakVoc_', 'exNozzleActionIsHandpieceReplacement_', 'exIsPaidNozzleHandpieceSale_', 'exNozzleActionCounts_', 'exNozzleActionSavingSummary_', 'exNozzleActionTrend_', 'exNozzleActionSpec_',
   'exTrendPeriodLabel_', 'exTrendCountText_', 'exTrendLineSpec_', 'ycNice_',
   'buildWeekTrend', 'exCountRange_', 'buildMonthTrend', 'buildMonthTrendCompare',
   'exMonthTrendNote_', 'ncareAsOf_', 'ncareAsOfLabel_', 'buildNcareStatus', 'buildSkillData', 'buildNozzleData',
@@ -985,16 +985,13 @@ if (false) {
     has(wItems, '수리 조치 및 비용 절감 추이') && !has(wItems, 'VOC 유형 TOP 5') && !has(wItems, '교체품 TOP 5'));
   ck('7-b. 조치 카드의 대상은 노즐 누수(약액 유입)만 명시',
     wSnap.action.basis.includes('노즐 누수(약액 유입)') && wSnap.action.pts.length === 16);
-  ck('7-c. 내부 세척 수리·Handpiece 전체 교체를 각각 꺾은선으로 표시',
+  ck('7-c. 내부 세척 수리·Handpiece 교체를 각각 꺾은선으로 표시',
     wItems.filter(o=>o.actionSegment==='clean').length===15 &&
     wItems.filter(o=>o.actionSegment==='replacement').length===15 &&
     has(wItems, '내부 세척 수리') && has(wItems, 'Handpiece 교체'));
-  ck('7-d. Handpiece 전체 교체 건수와 유상 판매 건수를 좌측 원형 요약에 표시',
-    wItems.some(o=>o.actionReplacementGauge) && wItems.some(o=>o.actionReplacementCount) &&
-    wItems.some(o=>o.actionReplacementReason&&o.t==='유상 판매 2건'));
-  ck('7-d-1. 좌측 요약은 16주 합계가 아니라 현재 보고 기간 Handpiece 교체를 집계',
-    wSnap.action.replacement===2 && wSnap.action.paidReplacement===2,
-    '보고 기간 전체 교체 '+wSnap.action.replacement+'건 / 유상 판매 '+wSnap.action.paidReplacement+'건');
+  ck('7-d. 주간 원형 요약에는 남은 교체 건수만 표시하고 월간은 유상 판매 표기를 유지',
+    wItems.some(o=>o.actionReplacementGauge) && wItems.some(o=>o.actionReplacementCount&&o.t==='0건') &&
+    !wItems.some(o=>o.actionReplacementReason) && mItems.some(o=>o.actionReplacementReason&&o.t==='유상 판매 2건'));
   ck('7-e. 좌측 조치 요약 패널 폭은 상단 발생 추이와 동일',
     Math.abs(D.L.action.leftW-D.L.trend.leftW)<0.001 &&
     Math.abs(D.L.action.graphX-D.L.trend.graphX)<0.001);
@@ -1015,18 +1012,31 @@ if (false) {
 
   load([
     {date:'2026-08-03',hosp:'가나',gubun:'A/S',type:'노즐누수(약액 유입)',part:'내부 세척'},
-    {date:'2026-08-04',hosp:'나나',gubun:'A/S',type:'노즐누수(약액 유입)',part:"Handpiece Ass'y"},
+    {date:'2026-08-04',hosp:'나나',gubun:'A/S',type:'노즐누수(약액 유입)',part:"Handpiece Ass'y",cost:'0'},
     {date:'2026-08-05',hosp:'다다',gubun:'A/S',type:'노즐누수(약액 유입)',part:"Handpiece Ass'y",cost:'120000'},
+    {date:'2026-08-06',hosp:'다다',gubun:'A/S',type:'케이블 단선',part:'Cable',cost:'10000'},
     {date:'2026-07-27',hosp:'라라',gubun:'A/S',type:'노즐누수(약액 유입)',part:'내부 세척'},
-    {date:'2026-07-28',hosp:'마마',gubun:'A/S',type:'노즐누수(약액 유입)',part:'내부 세척'}
+    {date:'2026-07-28',hosp:'마마',gubun:'A/S',type:'노즐누수(약액 유입)',part:'내부 세척'},
+    {date:'2026-07-29',hosp:'바바',gubun:'점검',type:'노즐누수(약액 유입)',part:'핸드피스',cost:'₩120,000'}
   ]);
-  const periodAction=D.buildExecutiveReportSnapshot(WEEK).action;
-  ck('7-h. 기준 기간 전체 교체·유상 판매·당월 누적 및 이번 주 절감액을 각각 산정',
-    periodAction.clean===1 && periodAction.replacement===2 && periodAction.paidReplacement===1 &&
+  const nozzleFocus={vocFocus:'노즐누수(약액 유입)'};
+  const weeklyNozzle=D.buildExecutiveReportSnapshot({...WEEK,...nozzleFocus});
+  const monthlyNozzle=D.buildExecutiveReportSnapshot({...MONTH,...nozzleFocus});
+  const periodAction=weeklyNozzle.action;
+  ck('7-h. 주간 조치 요약과 추이에서 유상 판매를 제외하고 자체 수리율과 절감액을 산정',
+    periodAction.clean===1 && periodAction.replacement===1 && periodAction.repairRate===50 &&
+    periodAction.pts.at(-1).replacement===1 && periodAction.pts.at(-2).replacement===0 &&
     periodAction.saving===281200 && periodAction.savingSummary.cumulative===281200 &&
     periodAction.savingSummary.period===281200 && periodAction.savingSummary.cumulativeLabel==='당월 누적 절감액' &&
     periodAction.savingSummary.periodLabel==='이번 주 절감액',
     JSON.stringify(periodAction));
+  ck('7-i. 주간 노즐 누수 발생 건수와 목록에서 과거·현재의 유상 판매만 빼고 월간·전체 건수는 유지',
+    weeklyNozzle.trend.line.pts.at(-1).main===2 && weeklyNozzle.trend.line.pts.at(-2).main===2 &&
+    weeklyNozzle.vocOptions.find(o=>o.k===nozzleFocus.vocFocus).n===4 &&
+    weeklyNozzle.vocOptions.find(o=>o.k==='케이블 단선').n===1 &&
+    D.buildExecutiveReportSnapshot(WEEK).trend.line.sum===4 && weeklyNozzle.kpi[0].value==='4' &&
+    monthlyNozzle.trend.line.sum===3 && monthlyNozzle.trend.line.pts.at(-2).main===3 &&
+    monthlyNozzle.action.replacement===2 && monthlyNozzle.action.paidReplacement===1);
   load([
     {date:'2026-08-03',hosp:'가나',gubun:'A/S',type:'노즐누수(약액 유입)',part:'내부 세척'},
     {date:'2026-08-03',hosp:'나나',gubun:'A/S',type:'노즐누수(약액 유입)',part:"Handpiece Ass'y"}

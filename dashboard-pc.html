@@ -4848,8 +4848,7 @@ function buildExecutivePptDeck(snap){
   })();
 
   /* ── ⑤ 수리 조치 및 비용 절감 추이 ──
-     TOP5 두 장이 있던 폭을 하나의 성과 카드로 통합한다. 이 카드는 정확히
-     '노즐 누수(약액 유입)' 행만 읽으며, 내부 세척 수리와 Handpiece 전체 교체를 비교한다. */
+     노즐 누수(약액 유입)의 내부 세척 수리와 Handpiece 교체를 비교한다. */
   (function(){
     var T=L.action, G=T.graph, ac=snap.action, pts=ac.pts||[];
     rect({x:T.x, y:T.y, w:T.w, h:T.h, r:0.05, card:true,
@@ -4868,8 +4867,7 @@ function buildExecutivePptDeck(snap){
           t:exNum(ac.repairRate)+'%', size:20, bold:true, color:C.navy, align:'center', actionRepairRate:true});
     text({x:GA.cx-GA.outerR, y:GA.subY, w:GA.outerR*2, h:GA.subH,
           t:'자체 수리율', size:8.2, bold:true, color:C.green, align:'center', actionRepairLabel:true});
-    /* Handpiece 전체 교체는 자체 수리율과 같은 크기의 원형 요약으로 나란히 둔다.
-       비용 입력 여부와 관계없이 같은 대상 VOC의 모든 Handpiece 교체를 포함한다. */
+    /* Handpiece 교체는 자체 수리율과 같은 크기의 원형 요약으로 나란히 둔다. */
     var RP=T.replacement, actionTotal=ac.clean+ac.replacement,
         replacementTextW=1.02, replacementTextX=RP.cx-replacementTextW/2;
     var replacementPct=actionTotal?Math.round(ac.replacement/actionTotal*100):0;
@@ -4879,8 +4877,10 @@ function buildExecutivePptDeck(snap){
           t:exNum(ac.replacement)+'건', size:15, bold:true, color:C.navy, align:'center', actionReplacementCount:true});
     text({x:replacementTextX, y:RP.labelY, w:replacementTextW, h:RP.labelH,
           t:'Handpiece 교체', size:7.2, bold:true, color:C.navy, align:'center'});
-    text({x:replacementTextX, y:RP.reasonY, w:replacementTextW, h:RP.reasonH,
-          t:ac.replacementReason, size:7.0, bold:true, color:C.mut, align:'center', actionReplacementReason:true});
+    if(ac.replacementReason){
+      text({x:replacementTextX, y:RP.reasonY, w:replacementTextW, h:RP.reasonH,
+            t:ac.replacementReason, size:7.0, bold:true, color:C.mut, align:'center', actionReplacementReason:true});
+    }
     var SV=T.saving;
     line({x:SV.ruleX, y:SV.ruleY, w:SV.ruleW, color:C.kpiLine, width:0.75});
     var SS=ac.savingSummary, cumSavingText='₩'+exNum(SS.cumulative), periodSavingText='₩'+exNum(SS.period);
@@ -5860,8 +5860,8 @@ function exVocTypeCompare_(rows, prev){
 
 /* ── 추이 카드의 VOC 유형 초점 ──
    보고서 추이 그래프에서 "이 유형이 늘고 있나 줄고 있나"를 보기 위해 한 유형만 따로 센다.
-   판정 규칙은 VOC 유형 TOP5(exVocTypeCompare_)와 같다 — A/S·점검 통합, 이상 없음·정기 점검 제외.
-   같은 규칙을 쓰므로 TOP5에 뜬 유형은 추이에서도 그대로 셀 수 있다. */
+   A/S·점검을 통합하며 이상 없음·정기 점검을 제외한다.
+   주간 노즐 누수 추이는 핸드피스 유상 판매도 제외한다. */
 function exTrendVocType_(r){
   var g=String(r.gubun||'').trim();
   if(g!=='A/S' && g!=='점검') return '';
@@ -5876,7 +5876,7 @@ function exTrendTypeCounts_(a, b, weekdayOnly){
   var m={};
   exWindowRows(a, end).forEach(function(r){
     var d=rowDate(r); if(!d) return;
-    if(weekdayOnly && !isReportDay_(d)) return;
+    if(weekdayOnly && (!isReportDay_(d) || exIsPaidNozzleHandpieceSale_(r))) return;
     var v=exTrendVocType_(r); if(!v) return;
     m[v]=(m[v]||0)+1;
   });
@@ -6290,7 +6290,7 @@ function exReportWeekTrend_(focus){
       var d=rowDate(r); if(!d||!isReportDay_(d)) return;
       var g=String(r.gubun||'').trim();
       if(g==='A/S'){as++;n++;} else if(g==='점검'){insp++;n++;}
-      if(focus&&exTrendVocType_(r)===focus) ty++;
+      if(focus&&exTrendVocType_(r)===focus&&!exIsPaidNozzleHandpieceSale_(r)) ty++;
     });
     out.push({label:(mo.getMonth()+1)+'/'+mo.getDate(), mon:new Date(mo), to:to,
               n:n,as:as,insp:insp,ty:ty,sel:cur,ongoing:cur&&to<wkEnd});
@@ -6308,23 +6308,27 @@ function exReportMonthTrend_(focus){
   }
   return out;
 }
-/* 노즐 누수(약액 유입) 조치만 별도 시계열로 만든다.
-   발생 추이와 같은 주차·월 구간을 쓰되, 내부 세척 수리와 Handpiece 전체 교체를 분리한다. */
+/* 노즐 누수(약액 유입) 조치는 발생 추이와 같은 주차·월 구간을 쓴다. */
 function exNozzleActionIsHandpieceReplacement_(r){
   var k=hpCleanKey_(r&&r.part);
   return !!k && k!=='없음' &&
     (k.indexOf('handpiece')>=0 || k.indexOf('핸드피스')>=0 || k.indexOf('hpass')>=0 || k==='hp');
 }
-/* 좌측 요약은 추이 전체가 아니라 보고서에 선택한 기준 기간만 집계한다.
-   Handpiece 교체는 전체 교체 건수를, 유상 판매는 비용 입력 건수를 별도로 보여 준다. */
-function exNozzleActionCounts_(rows){
+function exIsPaidNozzleHandpieceSale_(r){
+  return hpIsLeakVoc_(r) && Number(r._cost||0)>0 && exNozzleActionIsHandpieceReplacement_(r);
+}
+/* 주간 조치 추이와 좌측 요약은 유상 판매를 제외한 같은 기준으로 집계한다. */
+function exNozzleActionCounts_(rows, kind){
   var clean=0, replacement=0, paidReplacement=0;
   (rows||[]).forEach(function(r){
     if(!hpIsLeakVoc_(r) || recScope(r)!=='customer') return;
     if(hpCleanKey_(r.part)==='내부세척') { clean++; return; }
     if(exNozzleActionIsHandpieceReplacement_(r)){
+      if(exIsPaidNozzleHandpieceSale_(r)){
+        if(kind==='week') return;
+        paidReplacement++;
+      }
       replacement++;
-      if(Number(r._cost||0)>0) paidReplacement++;
     }
   });
   return {clean:clean, replacement:replacement, paidReplacement:paidReplacement};
@@ -6333,7 +6337,7 @@ function exNozzleActionSavingSummary_(kind, from, to, periodSaving){
   var end=new Date(to+'T23:59:59'), start;
   if(kind==='month') start=new Date(end.getFullYear(),0,1);
   else start=new Date(end.getFullYear(),end.getMonth(),1);
-  var cumulative=exNozzleActionCounts_(exWindowRows(start,end)).clean*YC_CLEAN_SAVING_UNIT;
+  var cumulative=exNozzleActionCounts_(exWindowRows(start,end),kind).clean*YC_CLEAN_SAVING_UNIT;
   return {cumulative:cumulative, period:periodSaving,
           cumulativeLabel:kind==='month'?'연 누적 절감액':'당월 누적 절감액',
           periodLabel:kind==='month'?'당월 절감액':'이번 주 절감액'};
@@ -6343,21 +6347,15 @@ function exNozzleActionTrend_(kind){
   return base.map(function(bucket){
     var from=kind==='month' ? bucket.from : bucket.mon;
     var to=new Date(bucket.to); to.setHours(23,59,59,999);
-    var clean=0, replacement=0;
-    exWindowRows(from,to).forEach(function(r){
-      var d=rowDate(r), part=hpCleanKey_(r.part);
-      if(!hpIsLeakVoc_(r) || recScope(r)!=='customer') return;
-      if(kind==='week' && (!d || !isReportDay_(d))) return;
-      if(part==='내부세척') clean++;
-      /* 유상 판매 여부와 무관하게 대상 VOC의 Handpiece 전체 교체를 비교군으로 센다. */
-      else if(exNozzleActionIsHandpieceReplacement_(r)) replacement++;
-    });
+    var rows=exWindowRows(from,to);
+    if(kind==='week') rows=rows.filter(function(r){var d=rowDate(r);return d&&isReportDay_(d);});
+    var counts=exNozzleActionCounts_(rows,kind);
     return {label:bucket.label, mon:bucket.mon, from:from, to:bucket.to, sel:bucket.sel, ongoing:bucket.ongoing,
-            clean:clean, replacement:replacement};
+            clean:counts.clean, replacement:counts.replacement};
   });
 }
 function exNozzleActionSpec_(kind, rows, from, to){
-  var pts=exNozzleActionTrend_(kind), cur=exNozzleActionCounts_(rows);
+  var pts=exNozzleActionTrend_(kind), cur=exNozzleActionCounts_(rows,kind);
   var total=cur.clean+cur.replacement, rate=total?Math.round(cur.clean/total*100):0;
   var saving=cur.clean*YC_CLEAN_SAVING_UNIT;
   return {title:'수리 조치 및 비용 절감 추이',
@@ -6365,7 +6363,7 @@ function exNozzleActionSpec_(kind, rows, from, to){
           periodLabel:exTrendPeriodLabel_(kind,pts), kind:kind, pts:pts,
           clean:cur.clean, replacement:cur.replacement, paidReplacement:cur.paidReplacement, repairRate:rate,
           saving:saving, savingSummary:exNozzleActionSavingSummary_(kind,from,to,saving),
-          replacementReason:cur.replacement?('유상 판매 '+exNum(cur.paidReplacement)+'건'):'유상 판매 0건'};
+          replacementReason:kind==='month'?'유상 판매 '+exNum(cur.paidReplacement)+'건':''};
 }
 function exTrendPeriodLabel_(kind, buckets){
   if(!buckets||!buckets.length) return '';
