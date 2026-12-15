@@ -151,9 +151,49 @@ body.staff-work.mode-mobile .editable-card .inline-actions>button{width:auto;fle
 body.staff-work.mode-mobile .editable-card .inline-actions>button.primary{background:var(--accent);color:var(--paper)}
 body.staff-work.mode-mobile .editable-card .inline-actions :is(.hint,.check,.inline-conflict){flex-basis:100%;min-width:0}
 
+@media screen and (max-width:899px){
+ body.staff-work:is(.mode-mobile,.mode-window) .topbar{
+  position:relative;
+  height:auto;
+  min-height:0;
+  flex-wrap:nowrap;
+  gap:8px;
+  padding:8px 12px;
+ }
+ .staff-work .topbar .brand{min-width:0;gap:6px;overflow-wrap:anywhere}
+ .staff-work .topbar .brand span{font-size:clamp(10px,2.8vw,12px)}
+ html .staff-work .topbar .brand img[src$="logo.png"]{
+  width:clamp(52px,15vw,68px);
+  min-width:0;
+  flex-shrink:0;
+ }
+ body.staff-work:is(.mode-mobile,.mode-window) .top-actions{
+  flex:0 0 auto;
+  flex-wrap:nowrap;
+  justify-content:flex-end;
+  gap:6px;
+  margin-inline-start:auto;
+  reading-flow:flex-visual;
+ }
+ .staff-work .top-actions>:is(#account,#sync,#roster-open,.top-action-link){display:none}
+ .staff-work .top-actions>[data-baz-theme-toggle]{order:-1;margin-inline-start:0}
+ .staff-work .top-actions>[data-notification-open]{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-height:44px;
+  padding-inline:8px;
+ }
+ .staff-work .header-more{position:static;display:block}
+ .staff-work .header-more>div{
+  top:calc(100% + 4px);
+  right:12px;
+  max-width:calc(100% - 24px);
+ }
+ .staff-work .header-more>div button{width:100%;min-height:44px;text-align:left}
+}
+@media screen and (max-width:360px){.staff-work .topbar .brand span{display:none}}
 @media(max-width:560px){
- body.staff-work.mode-mobile .topbar .brand{flex-basis:100%}
- body.staff-work.mode-mobile .top-actions{width:100%;justify-content:flex-start;margin:0}
  body.staff-work.mode-mobile .work-management-tabs{flex-wrap:wrap;gap:8px 16px;overflow:visible}
 }
 /* Keep the normal bottom shortcut, but let the expanded management controls
@@ -163,3 +203,30 @@ body.staff-work #detail:has(#detail-tools[open]) > .work-flow-panel {
   box-shadow: none;
 }
 body.staff-work #detail { scroll-padding-block-end: calc(90px + env(safe-area-inset-bottom)); }
+
+#work-pdf-preview{
+ width:min(100%,980px);
+ height:100vh;
+ height:100dvh;
+ max-width:none;
+ max-height:none;
+ margin:auto;
+ padding:0;
+ border:0;
+ border-radius:0;
+ overflow:hidden;
+}
+#work-pdf-preview[open]{display:flex;flex-direction:column}
+.work-pdf-toolbar{
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:8px 12px;
+ padding:8px 12px;
+ border-bottom:1px solid var(--line);
+}
+.work-pdf-toolbar h2{margin:0;font-size:16px}
+#work-pdf-back{min-height:44px}
+#work-pdf-original{margin-left:auto}
+#work-pdf-frame{flex:1;min-height:0}
+#work-pdf-frame iframe{display:block;width:100%;height:100%;border:0}

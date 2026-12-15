@@ -1,5 +1,6 @@
 (function(){
   'use strict';
+  var drivePdfPattern=/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?resourcekey=[A-Za-z0-9_-]+)?$/;
   function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function safeURL(value,cloud){
     try{var text=String(value||'').trim(),url=new URL(text);if(!/^https?:$/.test(url.protocol)||!url.hostname||url.username||url.password)return '';
@@ -92,12 +93,68 @@
   }
   function renderPdf(attachment,requestId,recordId){
     var a=attachment||{},url=safeURL(a.url,false);
-    if(a.kind!=='inspection_pdf'||!/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:\?resourcekey=[A-Za-z0-9_-]+)?$/.test(url))return '';
+    if(a.kind!=='inspection_pdf'||!drivePdfPattern.test(url))return '';
     if(a.access==='request'||String(a.uploadId||'').startsWith('cfi_')){
       if(!/^[A-Za-z0-9_-]{8,90}$/.test(requestId||'')||!/^[A-Za-z0-9_-]{8,90}$/.test(recordId||''))return '';
       url='inspection-pdf.html?'+new URLSearchParams({request:requestId,record:recordId});
     }
-    return '<a class="inspection-pdf-link" aria-label="AS/점검 내역서" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">AS/점검 내역서</a>';
+    return '<a class="inspection-pdf-link" aria-label="AS/점검 내역서" href="'+esc(url)+'">AS/점검 내역서</a>';
+  }
+  var pdfDialog=window.document?.getElementById('work-pdf-preview');
+  if(pdfDialog){
+    var pdfBack=document.getElementById('work-pdf-back');
+    var pdfOriginal=document.getElementById('work-pdf-original');
+    var pdfFrameHost=document.getElementById('work-pdf-frame');
+    var viewerUrl=new URL('inspection-pdf.html',location.href);
+
+    function pdfSource(href){
+      if(!href)return null;
+      var url=new URL(href,location.href);
+      if(url.origin===viewerUrl.origin&&url.pathname===viewerUrl.pathname)return {src:url.href};
+      if(!drivePdfPattern.test(url.href))return null;
+      var original=url.href;
+      url.pathname=url.pathname.replace(/\/view$/,'/preview');
+      return {src:url.href,original:original};
+    }
+    function showPdf(source){
+      var frame=document.createElement('iframe');
+      frame.title='AS/점검 내역서 미리보기';
+      frame.referrerPolicy='no-referrer';
+      if(source.original)frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads');
+      frame.src=source.src;
+      pdfFrameHost.replaceChildren(frame);
+      pdfOriginal.hidden=!source.original;
+      if(source.original)pdfOriginal.href=source.original;
+      else pdfOriginal.removeAttribute('href');
+      pdfBack.disabled=false;
+      if(!pdfDialog.open)pdfDialog.showModal();
+    }
+    function restorePdf(){
+      var source=pdfSource(history.state?.workPdfPreview);
+      if(source)showPdf(source);
+      else if(pdfDialog.open){
+        pdfDialog.close();
+        pdfFrameHost.replaceChildren();
+      }
+    }
+    function backFromPdf(){
+      if(pdfBack.disabled)return;
+      pdfBack.disabled=true;
+      history.back();
+    }
+    document.addEventListener('click',function(event){
+      var link=event.target.closest('a.inspection-pdf-link');
+      if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      var source=pdfSource(link.href);
+      if(!source)return;
+      event.preventDefault();
+      history.pushState({...history.state,workPdfPreview:link.href},'');
+      showPdf(source);
+    });
+    pdfBack.addEventListener('click',backFromPdf);
+    pdfDialog.addEventListener('cancel',function(event){event.preventDefault();backFromPdf();});
+    window.addEventListener('popstate',restorePdf);
+    restorePdf();
   }
   window.BazWorkComments={render:render,renderPdf:renderPdf,fromHTML:fromHTML,parseDocument:parseDocument,serialize:serialize,mount:mount};
 })();
