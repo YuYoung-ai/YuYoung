@@ -13,6 +13,35 @@
 <link rel="stylesheet" href="css/baz-work-memos.css?v=2">
 <link rel="preload" href="fonts/pretendard/common.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/baz-portal-admin.css?v=434">
+<style>
+/* Legacy serial-number components supply inline colors. Scope the overrides to those components. */
+@media screen{
+ :is(html[data-theme=dark],body.dark) :is(#hc-serial-alerts,[data-sn-summary]){
+   color:#ffdfa1!important;background:#46371f!important;border-color:#9a763b!important
+ }
+ :is(html[data-theme=dark],body.dark) :is(#hc-serial-alerts,[data-sn-summary]) :is(summary,span,strong){color:inherit}
+ :is(html[data-theme=dark],body.dark) :is(#hc-serial-alerts,[data-sn-summary]) button{
+   color:#ffe7b5!important;background:#2b271d!important;border-color:#b49453!important
+ }
+ :is(html[data-theme=dark],body.dark) #hc-serial-review{
+   color-scheme:dark;color:var(--baz-text,#edf4fa)!important;background:var(--baz-paper,#1d2e3d)!important;border-color:#4e6a80!important
+ }
+ :is(html[data-theme=dark],body.dark) #hc-serial-review::backdrop{background:#030e1c99}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review :is(p,label,h3,strong,span){color:inherit}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review :is(small,form p){color:var(--baz-muted,#b2c4d3)}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review>div{border-color:#456277!important}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review>p[style]:not([data-sn-result]){background:#284257!important;color:#eaf4fc!important;border-color:#6c8498!important}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review>p[style*="border:"]:not([data-sn-result]){background:#46371f!important;color:#ffdfa1!important;border-color:#9a763b!important}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review :is(select,option,textarea){
+   color:#edf4fa!important;background:#122331!important;border-color:#688299!important
+ }
+ :is(html[data-theme=dark],body.dark) #hc-serial-review textarea::placeholder{color:#b2c4d3;opacity:1}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review input[type=checkbox]{accent-color:#83e2cf}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review button{background:#354f64!important;color:#eef6ff!important;border-color:#4e6a80!important}
+ :is(html[data-theme=dark],body.dark) #hc-serial-review button[type=submit]{background:#83e2cf!important;color:#0a302e!important;border-color:#83e2cf!important}
+ :is(html[data-theme=dark],body.dark) :is(#hc-serial-review,#hc-serial-alerts,[data-sn-summary]) :is(input,select,textarea,button):focus-visible{outline:3px solid #86e9d4;outline-offset:2px}
+}
+</style>
 </head><body class="staff-work">
 <script src="js/baz-work-viewmode.js?v=1"></script>
 <header class="topbar"><a class="brand" href="index.html" aria-label="BAZ CS WORKSPACE 홈"><img src="logo.png" alt="BAZ" width="32" height="32"><span>CS WORKSPACE</span></a><div class="top-actions"><span id="account"></span><button type="button" data-notification-open aria-haspopup="dialog">알림 <span data-notification-count hidden></span></button><a class="top-action-link" href="install.html">앱 설치·알림 설정</a><button id="theme" type="button" aria-label="화면 테마 변경">테마</button><button id="sync" type="button" aria-describedby="sync-state sync-time">↻ 동기화</button><button id="roster-open" type="button" aria-haspopup="dialog">근무 일정</button><a class="top-action-link" href="index.html">홈으로</a></div></header>

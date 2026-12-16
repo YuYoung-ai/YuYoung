@@ -773,8 +773,8 @@
 .hc-notice{position:fixed;z-index:2147483630;right:14px;bottom:calc(98px + env(safe-area-inset-bottom));box-shadow:0 6px 25px #142c4c22;background:#173853;color:white;border-radius:12px;padding:10px 14px;max-width:min(460px,90vw);font-size:13px}
 .hc-notice button{margin:3px 0 3px 10px;padding:5px 10px}
 
-.hc-management{width:min(860px,95vw)}
-.hc-dialog .hc-toolbar{display:grid;grid-template-columns:2fr 3fr;gap:12px;margin:18px 0 6px}
+.hc-management{width:min(860px,95vw);margin:6vh auto auto;margin-top:6dvh;overscroll-behavior:contain}
+.hc-dialog .hc-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:18px 0 6px}
 .hc-dialog .hc-toolbar :is(input,select),.hc-dialog .hc-grid select{display:block;background:#fff;color:#153651;min-width:0;width:100%;height:43px;border:1px solid #c7d5df;border-radius:8px;padding:8px 10px;font:14px/1.4 system-ui,sans-serif}
 .hc-dialog .hc-grid select{margin:5px 0 0}
 .hc-dialog .hc-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -786,8 +786,71 @@
 .hc-dialog .hc-section dd{padding:0;margin:0;font-weight:600;color:#143249;overflow-wrap:anywhere}
 .hc-dialog .hc-section .hc-empty{color:#92a5b0}
 .hc-dialog .hc-review-label{color:#805218;background:#fdf1db;font-size:11px;border-radius:4px;padding:2px 5px;margin-left:6px}
-.hc-management footer{justify-content:space-between}
-@media(max-width:620px){.hc-dialog .hc-toolbar,.hc-dialog .hc-sections{grid-template-columns:1fr}.hc-dialog .hc-toolbar{gap:6px}.hc-dialog section{padding:0 15px 10px}.hc-dialog .hc-section{padding:10px 12px}.hc-dialog footer{padding:12px 15px}.hc-management footer span{font-size:11px}}
+.hc-dialog header{height:auto;min-height:0;text-align:left;box-shadow:none}
+.hc-dialog header h2{line-height:1.4}
+.hc-dialog .hc-grid>*{min-width:0}
+.hc-dialog .hc-grid input{min-width:0;max-width:100%}
+.hc-management.hc-browsing>section:not(.hc-find),.hc-management.hc-browsing>:is(.hc-status,footer),.hc-dialog :is(.hc-find>p,.hc-detail-actions,footer,.hc-options):empty{display:none}
+.hc-management .hc-find{padding-bottom:0}
+.hc-management.hc-browsing .hc-find{padding-bottom:18px}
+.hc-dialog .hc-info,.hc-dialog .hc-detail-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 0}
+.hc-dialog .hc-detail-actions{position:sticky;bottom:0;z-index:1;background:#fff;border-top:1px solid #dce7ed;padding:12px 0}
+.hc-management.hc-browsing .hc-find:has(.hc-detail-actions:not(:empty)){padding-bottom:0}
+.hc-dialog .hc-find>p.hc-small{margin-top:10px}
+.hc-dialog .hc-info h3,.hc-dialog .hc-info button{margin:0}
+.hc-dialog .hc-options{display:grid;gap:7px;margin:12px 0 0}
+.hc-dialog .hc-option{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;width:100%;max-width:100%;height:auto;min-height:48px;padding:11px 14px;text-align:left;white-space:normal;background:#f4f8fa;color:#142e47;border:1px solid #d8e3e9;border-radius:10px;font:inherit;cursor:pointer;box-shadow:none}
+.hc-dialog .hc-option:hover{background:#e2f4f0;border-color:#318c82}
+.hc-dialog .hc-option strong{font-weight:650;overflow-wrap:anywhere}
+.hc-dialog .hc-option .hc-small{font-size:13px;color:#465f74}
+.hc-dialog .hc-section dt span,.hc-dialog .hc-section .hc-empty{color:#536d7f}
+.hc-dialog .hc-grid input::placeholder,.hc-dialog .hc-toolbar input::placeholder{color:#586e80;opacity:1}
+.hc-dialog .hc-toolbar button{white-space:nowrap;margin:0}
+.hc-dialog .hc-grid :is(input,select):disabled{opacity:1;background:#e9eff3;color:#496073;-webkit-text-fill-color:currentColor}
+@media(max-width:620px){
+ .hc-dialog .hc-sections,.hc-dialog .hc-grid{grid-template-columns:minmax(0,1fr)}
+ .hc-dialog .hc-toolbar{gap:6px;margin-top:12px}
+ .hc-dialog section{padding:0 15px 10px}
+ .hc-dialog .hc-section{padding:10px 12px}
+ .hc-dialog :is(header,footer){padding:12px 15px}
+ .hc-dialog header h2{font-size:16px}
+ .hc-dialog .hc-toolbar button{padding:10px}
+ .hc-dialog .hc-grid :is(input,select),.hc-dialog .hc-toolbar input{font-size:16px}
+ .hc-dialog .hc-detail-actions .hc-primary{width:100%}
+ .hc-dialog .hc-option{align-items:flex-start;flex-direction:column}
+}
+@media screen{
+ :is(html[data-theme=dark],body.dark) .hc-dialog{
+   color-scheme:dark;--hc-ink:var(--baz-text,#edf4fa);--hc-sub:var(--baz-muted,#b2c4d3);
+   --hc-panel:var(--baz-paper,#1d2e3d);--hc-line:#425b70;--hc-card:#24394b;
+   color:var(--hc-ink);background:var(--hc-panel);border-color:var(--hc-line);box-shadow:0 18px 80px #02081088
+ }
+ :is(html[data-theme=dark],body.dark) .hc-dialog::backdrop{background:#030e1c99}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(header,footer,.hc-detail-actions){color:var(--hc-ink);background:var(--hc-panel);border-color:var(--hc-line)}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(h2,h3,strong,section,article,.hc-grid label,.hc-section dd){color:var(--hc-ink)}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(p,.hc-small,.hc-section dt,.hc-section dt span,.hc-section .hc-empty){color:var(--hc-sub)}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-status,.hc-section h4){color:#87e1d0}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-result,article,.hc-section,button.hc-option){background:var(--hc-card);color:var(--hc-ink);border-color:var(--hc-line)}
+ :is(html[data-theme=dark],body.dark) .hc-dialog button.hc-option:hover{background:#284a54;border-color:#7bd6c4}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-toolbar,.hc-grid) :is(input,select,option){color:var(--hc-ink);background:#122331;border-color:#688299;caret-color:#b2f0e4}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-toolbar,.hc-grid) input::placeholder{color:var(--hc-sub);opacity:1}
+ :is(html[data-theme=dark],body.dark) .hc-dialog .hc-grid :is(input,select):disabled{background:#283d4d;color:#c1d5e1}
+ :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-review-label,.hc-alert){background:#483820;color:#ffdc9d}
+ :is(html[data-theme=dark],body.dark) .hc-dialog p.hc-alert{padding:10px 12px;border-radius:9px}
+ :is(html[data-theme=dark],body.dark) .hc-dialog button.hc-quiet{color:#e2edf7;background:#354f64}
+ :is(html[data-theme=dark],body.dark) :is(.hc-dialog,.hc-action) button.hc-link{color:#a0eddb;background:#164c49}
+ :is(html[data-theme=dark],body.dark) .hc-dialog button.hc-primary{background:#83e2cf;color:#0a302e}
+ :is(html[data-theme=dark],body.dark) .hc-dialog button.hc-primary:hover:not(:disabled){background:#a5f0df;color:#0a302e}
+ :is(html[data-theme=dark],body.dark) :is(.hc-dialog,.hc-action) :is(input,select,button):focus-visible{outline:3px solid #86e9d4;outline-offset:2px}
+ :is(html[data-theme=dark],body.dark) .hc-action .hc-small{color:#bdcfdc}
+}
+/* The existing application theme changes live. Leave all print output untouched. */
+@media screen{
+ :is(html[data-theme=dark],body.dark) .hc-opt{color:#b5f5e7;background:#164a46}
+ :is(html[data-theme=dark],body.dark) .hc-opt input[type=checkbox]{accent-color:#8ce7d3;color-scheme:dark}
+ :is(html[data-theme=dark],body.dark) .hc-notice{color:#ecf4fb;background:#253e53;border:1px solid #507087}
+ :is(html[data-theme=dark],body.dark) .hc-notice button{color:#b5f5e7;background:#14514c}
+}
 </style><script>window.BazHospitalConfig=Object.freeze({"read":true,"fill":true,"admin":true,"onDemand":true,"endpoint":"https://yuyoung-production.coaptation.workers.dev","home":false});
 /* Loaded only in a catalog-enabled build. This client never sends a Handover,
  * attachment or notification, including on recovery. */
@@ -1393,14 +1456,14 @@
       if(working)return;
       working=true;
       d.setAttribute('aria-busy','true');
-      const active=Array.from(d.querySelectorAll('button:not(:disabled)'));
+      const active=Array.from(d.querySelectorAll('button:not(:disabled),.hc-find input:not(:disabled)'));
       active.forEach(b=>b.disabled=true);status.textContent='확인 중…';
       try{await fn();}catch(e){status.textContent=e.message||'요청을 확인하세요.';}
       finally{working=false;d.removeAttribute('aria-busy');active.forEach(b=>b.disabled=false);}
     };
     return {d,body,status,footer,run};
   }
-  function openFill(row,snapshot,refresh){
+  function openFill(row,snapshot,refresh,onReview){
     if(!hc.fill||row.origin!=='source'||snapshot.stale||snapshot.fillPaused)return;
     const {body,status,footer,run}=dialog('병원정보 빈칸 채우기');
     const owner=hc.account().key;
@@ -1450,7 +1513,10 @@
         inputs[item.field].disabled=true;
       }
       status.textContent='처리 시각 '+hc.stamp(res.at);
-      if(res.results.some(x=>x.status==='review'))g.dispatchEvent(new CustomEvent('hospital-review-needed'));
+      if(res.results.some(x=>x.status==='review')){
+        onReview?.();
+        g.dispatchEvent(new CustomEvent('hospital-review-needed'));
+      }
       if(res.results.some(x=>x.status==='applied')){
         hc.invalidate();
         try{await refresh?.();}catch{status.textContent+=' · 목록은 다시 열어 확인하세요.';}
@@ -1458,23 +1524,44 @@
     }),'hc-primary');
     footer.append(submit);
   }
-  function openManagement(id,after){
-    if(!hc.admin||hc.account().level<3)return;
-    const {d,body,status,footer,run}=dialog('병원정보DB · 관리 항목');
-    d.classList.add('hc-management');
-    const owner=hc.account().key;
-    let snapshot,selected=id;
-    const head=el('div',null,'hc-toolbar');
-    const input=el('input');input.type='search';input.autocomplete='off';input.placeholder='병원명, S/N, 지역, 번호 검색';
-    input.setAttribute('aria-label','관리 병원 검색');
-    const select=el('select');select.setAttribute('aria-label','병원과 장비 선택');
-    const matches=el('span','','hc-small'),info=el('div'),groupBox=el('div',null,'hc-sections');
-    head.append(input,select);body.append(head,matches,info,groupBox);
-    function show(){
-      info.replaceChildren();groupBox.replaceChildren();footer.replaceChildren();
-      const row=snapshot?.data.find(x=>x.id===selected);
-      if(!row)return;
-      info.append(el('h3',row.name),el('p','A~M, P~W · 21개 항목 · 원본 확인 '+hc.stamp(snapshot.sourceCheckedAt)+(row.filledAt?' · 보완 '+hc.stamp(row.filledAt):''),'hc-small'));
+  // Mount the search in the current dialog. Never persist the administrative projection.
+  function directory(d,owner,back){
+    const panel=el('section',null,'hc-find');
+    const head=el('div',null,'hc-toolbar'),input=el('input');
+    input.type='search';input.autocomplete='off';input.placeholder='병원명, S/N, 지역, 번호로 검색';
+    input.setAttribute('aria-label','관리 병원 검색');input.enterKeyHint='search';input.maxLength=120;
+    const change=button('전체 보기',()=>browsing?clear():browse(),'hc-quiet');
+    const matches=el('p','','hc-small'),list=el('div',null,'hc-options');
+    const info=el('div'),groupBox=el('div',null,'hc-sections'),actions=el('div',null,'hc-detail-actions');
+    matches.setAttribute('role','status');matches.setAttribute('aria-atomic','true');
+    head.append(input,change);panel.append(head,matches,list,info,groupBox,actions);
+    d.querySelector('header').after(panel);
+    let snapshot,loading,index=[],selected='',browsing=false,dirty=false,limit=8,loadError='';
+    const current=()=>d.open&&panel.isConnected;
+    const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+    function allowed(){
+      if(!current())return false;
+      try{const a=hc.account();if(a.level>=3&&a.key===owner)return true;}catch{}
+      d.close();return false;
+    }
+    function reset(){
+      matches.textContent='';list.replaceChildren();info.replaceChildren();groupBox.replaceChildren();actions.replaceChildren();
+    }
+    function clear(){
+      reset();input.value='';selected='';browsing=false;limit=8;
+      d.classList.remove('hc-browsing');
+      change.textContent='전체 보기';
+      if(!back){browse();return;}
+      if(dirty){dirty=false;back();}
+      else input.focus({preventScroll:true});
+    }
+    function renderRow(row){
+      reset();selected=row.id;
+      const title=el('h3',row.name);title.tabIndex=-1;
+      const top=el('div',null,'hc-info');top.dataset.hospitalId=row.id;
+      top.append(title);
+      if(input.value.trim()||back)top.append(button('검색 결과',()=>{selected='';render();input.focus();},'hc-link'));
+      info.append(top,el('p','A~M, P~W · 21개 항목 · 원본 확인 '+hc.stamp(snapshot.sourceCheckedAt)+(row.filledAt?' · 보완 '+hc.stamp(row.filledAt):''),'hc-small'));
       if(hc.sourceNote(row))info.append(el('p',hc.sourceNote(row),'hc-alert'));
       for(const [title,items] of columns){
         const block=el('div',null,'hc-section'),dl=el('dl');
@@ -1487,31 +1574,96 @@
         }
         groupBox.append(block);
       }
-      footer.append(el('span','— 빈칸 · 보증 및 점검 상태는 원본 기준','hc-small'));
-      if(snapshot.fillPaused)footer.append(el('span','조회 전용 · 보완 일시 중지','hc-small'));
-      else if(hc.fill&&row.origin==='source')footer.append(button('빈칸 채우기',()=>openFill(row,snapshot,()=>load()),'hc-primary'));
+      actions.append(el('span','— 빈칸 · 보증 및 점검 상태는 원본 기준','hc-small'));
+      if(snapshot.fillPaused||snapshot.stale)actions.append(el('span','조회 전용 · 보완 일시 중지','hc-small'));
+      else if(hc.fill&&row.origin==='source')actions.append(button('빈칸 채우기',()=>{
+        if(!allowed()||!snapshot||selected!==row.id)return;
+        openFill(row,snapshot,async()=>{
+          dirty=true;snapshot=null;index=[];
+          if(current())await load();
+        },()=>{dirty=true;});
+      },'hc-primary'));
     }
-    function search(){
-      if(!snapshot)return;
-      const q=input.value.trim().toLowerCase();
-      const result=snapshot.data.filter(r=>[r.no,r.name,r.sn,r.region].join(' ').toLowerCase().includes(q));
-      select.replaceChildren();
-      for(const r of result)select.add(new Option([r.no||'호환',r.name,r.region,r.sn||'S/N 없음'].filter(Boolean).join(' · '),r.id));
-      if(result.some(x=>x.id===selected))select.value=selected;
-      selected=select.value;
-      matches.textContent=result.length?result.length+'건 · 병원과 장비를 선택하세요.':'일치하는 병원이 없습니다.';
-      show();
+    function render(){
+      if(!allowed()||!browsing||!snapshot)return;
+      reset();
+      if(selected){
+        const row=snapshot.data.find(x=>x.id===selected);
+        if(row)renderRow(row);
+        else matches.textContent='선택한 병원을 확인할 수 없습니다. 다시 검색하세요.';
+        return;
+      }
+      const q=normalize(input.value);
+      const found=q?index.filter(x=>x.keys.some(k=>k.includes(q))):index;
+      matches.textContent=found.length?found.length.toLocaleString('ko-KR')+'건 · 병원과 장비를 선택하세요.':'일치하는 병원이 없습니다.';
+      for(const {row} of found.slice(0,limit)){
+        const result=button('',()=>{
+          if(!allowed()||!snapshot)return;
+          renderRow(row);d.scrollTop=0;info.querySelector('h3').focus({preventScroll:true});
+        },'hc-option');
+        const description=[row.region,row.sn?'S/N '+row.sn:'S/N 없음',row.no?'No. '+row.no:'호환'].filter(Boolean);
+        result.append(el('strong',row.name),el('span',description.join(' · '),'hc-small'));
+        list.append(result);
+      }
+      if(found.length>limit)list.append(button('더 보기',()=>{
+        const start=limit;limit+=8;render();list.children[start]?.focus();
+      },'hc-link'));
     }
-    async function load(){
-      // Do not cache the administrative projection in browser storage.
-      const next=await hc.request({action:'hospital_list',scope:'management'},10000,owner);
-      if(!Array.isArray(next.data)||next.count!==next.data.length||next.scope!=='management')throw Error('관리 목록을 다시 확인하세요.');
-      if(id&&!snapshot&&!next.data.some(r=>r.id===id))throw Error('선택한 병원을 확인할 수 없습니다. 목록을 다시 확인하세요.');
-      snapshot=next;search();status.textContent='';
+    function showError(){
+      reset();matches.textContent=loadError;
+      list.append(button('다시 확인',()=>{loadError='';load();}));
     }
-    select.onchange=()=>{selected=select.value;show();};input.oninput=search;
-    d.addEventListener('close',()=>{snapshot=null;after?.();},{once:true});
-    run(load);
+    function load(){
+      if(!allowed())return;
+      if(loadError){showError();return;}
+      reset();matches.textContent='목록 확인 중…';
+      if(loading)return loading;
+      panel.setAttribute('aria-busy','true');
+      loading=hc.request({action:'hospital_list',scope:'management'},10000,owner).then(next=>{
+        if(!allowed())return;
+        if(!Array.isArray(next.data)||next.count!==next.data.length||next.scope!=='management')
+          throw Error('관리 목록을 다시 확인하세요.');
+        index=next.data.map(row=>({row,keys:[row.no,row.name,row.sn,row.region].map(normalize)}));
+        snapshot=next;render();
+      }).catch(error=>{
+        if(!current()||!browsing)return;
+        snapshot=null;index=[];loadError=error.message||'목록을 확인할 수 없습니다.';showError();
+      }).finally(()=>{loading=null;panel.removeAttribute('aria-busy');});
+      return loading;
+    }
+    function browse(id=''){
+      if(!allowed())return;
+      browsing=true;selected=id;limit=8;
+      d.classList.add('hc-browsing');d.scrollTop=0;
+      change.textContent=back?'검색 닫기':'전체 보기';
+      if(snapshot)render();else load();
+    }
+    input.oninput=()=>{if(input.value.trim()||!back)browse();else clear();};
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='ArrowDown'||e.key==='Enter'){
+        e.preventDefault();
+        const first=list.querySelector('.hc-option');
+        if(!first){if(!browsing)browse();return;}
+        if(e.key==='Enter'&&list.querySelectorAll('.hc-option').length===1)first.click();
+        else first.focus();
+      }
+    };
+    const cancel=e=>{if(back&&browsing){e.preventDefault();clear();}};
+    d.addEventListener('cancel',cancel);
+    function dispose(){
+      d.removeEventListener('cancel',cancel);d.removeEventListener('close',dispose);
+      panel.remove();snapshot=null;index=[];d.classList.remove('hc-browsing');
+    }
+    d.addEventListener('close',dispose,{once:true});
+    return {dispose,show(id){input.value='';browse(id);}};
+  }
+  function openManagement(id,after){
+    if(!hc.admin||hc.account().level<3||document.querySelector('dialog.hc-management[open]'))return;
+    const {d}=dialog('병원정보DB 관리');
+    d.classList.add('hc-management');
+    d.addEventListener('close',()=>after?.(),{once:true});
+    directory(d,hc.account().key).show(id||'');
   }
   function detailButton(box,id,refresh){
     const snapshot=g.BazHospitalSnapshot,row=snapshot?.data.find(x=>x.id===id);
@@ -1525,18 +1677,21 @@
     box.prepend(holder);
   }
   function openAdmin(){
-    if(!hc.admin||hc.account().level<3)return;
+    if(!hc.admin||hc.account().level<3||document.querySelector('dialog.hc-management[open]'))return;
     const {d,body,status,footer,run}=dialog('병원정보DB 관리');
+    d.classList.add('hc-management');
     const owner=hc.account().key;
     const action=(p,timeout=10000)=>hc.request(p,timeout,owner);
-    let operation,model,timer;
+    let operation,model,timer,finder;
     async function reload(msg){
       model=await action({action:'hospital_review'});
+      if(!d.open)return;
+      finder?.dispose();finder=null;
       const m=model.current,prior=model.last;
       body.replaceChildren();footer.replaceChildren();
       body.append(el('h3',m?'확정 목록 '+m.count.toLocaleString('ko-KR')+'건':'최초 최신화 대기'));
       body.append(el('p','원본 확인 '+hc.stamp(m?.sourceCheckedAt)+' · 최근 보완 '+hc.stamp(m?.filledAt),'hc-small'));
-      if(m)body.append(button('관리 항목 21개',()=>openManagement(null,()=>{if(d.open)run(()=>reload());})));
+      if(m&&model.state!=='running')finder=directory(d,owner,()=>run(()=>reload()));
       if(prior?.changes){
         const c=prior.changes;
         body.append(el('p','추가 '+c.added+' · 변경 '+c.modified+' · 삭제 후보 '+c.removed+' · 충돌 '+c.conflicts+' · 호환 '+c.compat,'hc-result'));
@@ -1587,7 +1742,7 @@
           const record=el('p','기록 ID '+row.recordId,'hc-small');record.style.overflowWrap='anywhere';group.append(record);
           if(field.reason==='evidence'||field.reason==='device'||field.reason==='serial'){
             group.append(el('p',field.reason==='serial'?'현장 기록과 장비 교체 이력을 확인하세요. 이미 발행된 문서는 별도 확인이 필요합니다.':'원본 기록과 장비를 대조해 주세요. 확인된 빈칸은 관리 화면에서 직접 입력할 수 있습니다.','hc-small'),
-              button('해당 병원 직접 확인',()=>openManagement(row.hospitalId,()=>{if(d.open)run(()=>reload());})));
+              button('해당 병원 직접 확인',()=>finder?.show(row.hospitalId)));
           }
         }
         group.append(decide(row,field.field,'dismiss',row.recordId?'검토 종료':'반영 안 함'));
@@ -1600,7 +1755,7 @@
         if(row.conflict){
           group.append(el('p',row.original?'원본 값을 사용 중입니다. 이전 입력과 다릅니다.':'원본이 다시 비었습니다. 이전 입력은 보류 상태입니다.','hc-alert'),
             el('p','원본이 잘못됐다면 시트를 수정하고 다시 최신화하세요. 검토를 마치면 이전 보완은 이력에만 남습니다.','hc-small'),
-            button('해당 병원 직접 확인',()=>openManagement(row.hospitalId,()=>{if(d.open)run(()=>reload());})),
+            button('해당 병원 직접 확인',()=>finder?.show(row.hospitalId)),
             decide(row,row.field,'accept_source','원본 확인 후 검토 종료'));
         }
         else group.append(decide(row,row.field,'undo','이 항목 되돌리기'));
@@ -1630,6 +1785,7 @@
       update.disabled=busy||model.syncPaused;footer.append(update);
       if(model.syncPaused)footer.querySelectorAll('button').forEach(b=>b.disabled=true);
       if(model.fillPaused)body.querySelectorAll('article button').forEach(b=>{if(b.textContent!=='해당 병원 직접 확인')b.disabled=true;});
+      if(!finder)body.querySelectorAll('article button').forEach(b=>{if(b.textContent==='해당 병원 직접 확인')b.disabled=true;});
       if(model.syncPaused||model.fillPaused)body.prepend(el('p',model.syncPaused&&model.fillPaused?'조회 전용 · 최신화와 빈칸 보완을 잠시 중지했습니다.':model.fillPaused?'빈칸 보완을 잠시 중지했습니다.':'최신화를 잠시 중지했습니다.','hc-small'));
       clearTimeout(timer);
       if(busy)timer=setTimeout(()=>{if(d.open)run(()=>reload());},2000);

@@ -1575,6 +1575,13 @@ body.ex-narrow .nl-matrix{grid-template-columns:76px repeat(2,minmax(0,1fr))}
 .hc-dialog .hc-review-label{color:#805218;background:#fdf1db;font-size:11px;border-radius:4px;padding:2px 5px;margin-left:6px}
 .hc-management footer{justify-content:space-between}
 @media(max-width:620px){.hc-dialog .hc-toolbar,.hc-dialog .hc-sections{grid-template-columns:1fr}.hc-dialog .hc-toolbar{gap:6px}.hc-dialog section{padding:0 15px 10px}.hc-dialog .hc-section{padding:10px 12px}.hc-dialog footer{padding:12px 15px}.hc-management footer span{font-size:11px}}
+/* The existing application theme changes live. Leave all print output untouched. */
+@media screen{
+ :is(html[data-theme=dark],body.dark) .hc-opt{color:#b5f5e7;background:#164a46}
+ :is(html[data-theme=dark],body.dark) .hc-opt input[type=checkbox]{accent-color:#8ce7d3;color-scheme:dark}
+ :is(html[data-theme=dark],body.dark) .hc-notice{color:#ecf4fb;background:#253e53;border:1px solid #507087}
+ :is(html[data-theme=dark],body.dark) .hc-notice button{color:#b5f5e7;background:#14514c}
+}
 </style><script>window.BazHospitalConfig=Object.freeze({"read":true,"fill":true,"admin":true,"onDemand":true,"endpoint":"https://yuyoung-production.coaptation.workers.dev","home":false});
 /* Loaded only in a catalog-enabled build. This client never sends a Handover,
  * attachment or notification, including on recovery. */
