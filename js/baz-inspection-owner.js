@@ -22,7 +22,7 @@
  let outbox;
  function store(){return outbox||=root.BazInspectionOutbox.create(root.indexedDB);}
  function findJob(owner,requestId,taskId){return store().find(owner,{requestId,taskId:'owner:'+taskId});}
- async function publish({owner,requestId,taskId,deviceSlot,fields,existingRecordId,capture,check,progress,stages}){
+ async function publish({owner,requestId,taskId,deviceSlot,fields,existingRecordId,capture,check,progress,stages,onSheetReceipt}){
    const token=root.BazAuth.token();
    function current(){
      check();
@@ -51,8 +51,16 @@
    const operationId=job?.operationId||'cfi_'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
    const identity={requestId,operationId};
    const metadata={deviceSlot,existingRecordId,sheetFields:fields};
+   let receiptReported=false;
    const update=result=>{
      if(!result.success)return;
+     // Separate-sheet jobs may finish after redirect. The catalog worker
+     // still requires the true Sheet receipt and never sends a PDF or Sheet.
+     if(onSheetReceipt&&!receiptReported&&result.recordId&&
+       (result.sheetDone||result.separateSheet||result.state==='complete'&&!result.parallel)){
+       receiptReported=true;
+       try{onSheetReceipt(operationId,result.recordId);}catch{}
+     }
      stages?.({
        ...(result.driveSavedAt||result.state==='drive_saved'||result.state==='complete'?{drive:true}:{}),
        ...(result.state==='complete'?{comment:true,recordId:result.recordId,commentAttachedAt:result.commentAttachedAt}:{}),

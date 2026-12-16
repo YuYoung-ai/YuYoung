@@ -17,7 +17,8 @@
   function create(cfg){
     let cachedAt='',inFlight=null;
     function replace(rows){cfg.rows.splice(0,cfg.rows.length,...rows);cfg.changed();}
-    try{
+    if(global.BazHospital)global.addEventListener('hospital-access-lost',()=>{cachedAt='';replace([]);});
+    if(!global.BazHospital)try{
       const cached=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');
       if(cached && typeof cached.at==='string' && Array.isArray(cached.data)){
         const rows=normalize(cached.data);cachedAt=cached.at;replace(rows);
@@ -31,6 +32,19 @@
         const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
         try{
           if(!global.BazAuth || typeof global.BazAuth.withToken!=='function')throw new Error('로그인 상태를 확인해 주세요.');
+          if(global.BazHospital){
+            const d=await global.BazHospital.initialList('inspection',force,previous=>{
+              if(!cfg.preview)return;
+              cfg.rows.splice(0,cfg.rows.length,...normalize(previous.data));
+              cfg.preview();
+              cfg.status('저장된 병원 목록 · 최신 정보 확인 중…');
+            });
+            const list=d.data.map(h=>({n:h.name,s:h.sn,c:h.ncare,sa:h.sales,r:h.region,record:h,rev:d.rev,hcOld:!!d.stale}));
+            replace(list);
+            cachedAt=global.BazHospital.stamp(d.sourceCheckedAt);
+            cfg.status((d.stale?'저장된 목록':'병원정보DB')+' · '+list.length+'건 · 원본 확인 '+cachedAt);
+            return !d.stale;
+          }
           const url=cfg.url+'?action=hospdbrich'+(force?'&force=1':'');
           const response=await fetch(global.BazAuth.withToken(url),{signal:controller.signal,cache:'no-store'});
           if(!response.ok)throw new Error('병원정보DB 연결에 실패했습니다.');

@@ -336,11 +336,630 @@
   .task-actions .ta-cloud-tag{flex:1.2;justify-content:center;padding:8px 4px;}
   .task-cloud-note{font-size:11.5px;color:var(--text-muted);text-align:center;padding:4px 0 8px;}
 </style>
-<script src="auth.js?v=251"></script><link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=407"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-work-cache.js"></script><script src="js/baz-inspection-relink.js?v=396"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-inspection-workflow.js?v=428"></script>
+<script src="auth.js?v=251"></script>
+<style>.hc-dialog,.hc-notice,.hc-opt,.hc-action{font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;letter-spacing:-.02em;word-break:keep-all;color:#18324a}
+.hc-dialog,.hc-dialog *,.hc-opt,.hc-action,.hc-notice{box-sizing:border-box}
+.hc-dialog{padding:0;border:1px solid #d5e0e6;background:#fff;border-radius:18px;box-shadow:0 18px 80px #081b3733;width:min(520px,94vw);max-height:88dvh;overflow:auto;margin:auto;text-align:left}
+.hc-dialog::backdrop{background:#0a243e66;backdrop-filter:blur(2px)}
+.hc-dialog header,.hc-dialog footer,.hc-action{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.hc-dialog header,.hc-dialog footer{position:sticky;z-index:1;padding:16px 22px;background:#fff}
+.hc-dialog header{top:0;border-bottom:1px solid #e4ebee}
+.hc-dialog footer{bottom:0;border-top:1px solid #e4ebee;justify-content:end}
+.hc-dialog h2{font-size:18px;color:#142e47;margin:0;font-weight:750}
+.hc-dialog h3{font-size:16px;margin:18px 0 6px;color:#142e47}
+.hc-dialog section{padding:0 22px 10px;margin:0;overflow-wrap:anywhere}
+.hc-dialog p{margin:5px 0 10px;color:#415568}
+.hc-dialog p.hc-alert{color:#b24414}
+.hc-dialog .hc-status{margin:8px 22px 14px;font-size:13px;color:#165f69}
+.hc-dialog .hc-status:empty{display:none}
+.hc-action{padding:7px 0 12px}
+.hc-dialog article,.hc-result{margin:8px 0;padding:11px 14px;background:#f0f6f8;border-radius:10px}
+.hc-small,.hc-dialog .hc-small{font-size:12px;color:#577084}
+.hc-primary,.hc-link,.hc-quiet,.hc-notice button{height:auto;display:inline-flex;align-items:center;justify-content:center;width:auto;cursor:pointer;border:0;padding:10px 14px;font:bold 13px/1.45 system-ui,sans-serif;letter-spacing:-.01em;border-radius:9px;background:#0d635f;color:#fff}
+.hc-link,.hc-notice button{color:#075d57;background:#e0f3ee;margin:2px 6px 2px 0}
+.hc-quiet{background:#f0f4f7;color:#395468}
+.hc-dialog button.hc-primary{background:#0d635f;color:#fff}
+.hc-dialog button.hc-primary:hover:not(:disabled){background:#084c49;color:#fff}
+.hc-dialog button:focus-visible,.hc-action button:focus-visible,.hc-dialog .hc-toolbar :is(input,select):focus-visible{outline:3px solid #087a69;outline-offset:2px}
+.hc-dialog button:disabled,.hc-action button:disabled{opacity:.65;cursor:wait}
+.hc-dialog .hc-grid{display:grid;gap:13px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin:18px 0}
+.hc-dialog .hc-grid label{display:block;color:#294157;font-weight:600;font-size:13px}
+.hc-dialog .hc-grid .hc-wide{grid-column:1/-1}
+.hc-dialog .hc-grid input{display:block;margin:5px 0 0;padding:10px 11px;font:14px/1.5 system-ui,sans-serif;width:100%;border:1px solid #c7d5df;border-radius:8px;background:#fff;color:#162b43}
+.hc-dialog .hc-grid input:focus{outline:2px solid #0b7166;outline-offset:1px}
+.hc-opt{display:flex!important;align-items:center;gap:7px;padding:9px 10px;background:#ebf8f3;border-radius:8px;color:#07594f;font-size:12px;margin:8px 0;cursor:pointer}
+.hc-opt input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#146861}
+.hc-notice{position:fixed;z-index:2147483630;right:14px;bottom:calc(98px + env(safe-area-inset-bottom));box-shadow:0 6px 25px #142c4c22;background:#173853;color:white;border-radius:12px;padding:10px 14px;max-width:min(460px,90vw);font-size:13px}
+.hc-notice button{margin:3px 0 3px 10px;padding:5px 10px}
+
+.hc-management{width:min(860px,95vw)}
+.hc-dialog .hc-toolbar{display:grid;grid-template-columns:2fr 3fr;gap:12px;margin:18px 0 6px}
+.hc-dialog .hc-toolbar :is(input,select),.hc-dialog .hc-grid select{display:block;background:#fff;color:#153651;min-width:0;width:100%;height:43px;border:1px solid #c7d5df;border-radius:8px;padding:8px 10px;font:14px/1.4 system-ui,sans-serif}
+.hc-dialog .hc-grid select{margin:5px 0 0}
+.hc-dialog .hc-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hc-dialog .hc-section{padding:10px 16px;background:#f5f9fa;border-radius:12px;border:1px solid #e4edf2}
+.hc-dialog .hc-section h4{font-size:14px;color:#0e635c;margin:2px 0 7px}
+.hc-dialog .hc-section dl{margin:0;display:grid;grid-template-columns:minmax(104px,auto) 1fr;align-items:baseline;gap:6px 12px;font-size:13px}
+.hc-dialog .hc-section dt{font-weight:500;margin:0;color:#4c6375}
+.hc-dialog .hc-section dt span{display:inline-block;font-size:11px;color:#657e91;width:20px}
+.hc-dialog .hc-section dd{padding:0;margin:0;font-weight:600;color:#143249;overflow-wrap:anywhere}
+.hc-dialog .hc-section .hc-empty{color:#92a5b0}
+.hc-dialog .hc-review-label{color:#805218;background:#fdf1db;font-size:11px;border-radius:4px;padding:2px 5px;margin-left:6px}
+.hc-management footer{justify-content:space-between}
+@media(max-width:620px){.hc-dialog .hc-toolbar,.hc-dialog .hc-sections{grid-template-columns:1fr}.hc-dialog .hc-toolbar{gap:6px}.hc-dialog section{padding:0 15px 10px}.hc-dialog .hc-section{padding:10px 12px}.hc-dialog footer{padding:12px 15px}.hc-management footer span{font-size:11px}}
+</style><script>window.BazHospitalConfig=Object.freeze({"read":true,"fill":true,"admin":true,"onDemand":true,"endpoint":"https://yuyoung-production.coaptation.workers.dev","home":false});
+/* Loaded only in a catalog-enabled build. This client never sends a Handover,
+ * attachment or notification, including on recovery. */
+(function(g){
+  'use strict';
+  const cfg=g.BazHospitalConfig;
+  if(cfg?.read!==true||!cfg.endpoint)return;
+  const endpoint=new URL(cfg.endpoint,location.href);
+  if(endpoint.origin!==location.origin&&endpoint.origin!=='https://yuyoung-production.coaptation.workers.dev')return;
+  const memory=new Map(),confirmedBy=new WeakMap(),inFlight=new Map(),pending=new Map();
+  const prefix='baz:hc:v2:',trim=v=>String(v??'').trim();
+  const cacheable=['thin','rich','weekly','inspection'];
+  let running=false,timer=null,lastAccount='',statusNode=null,generation=0,expiryTimer,expiresAt=0;
+  const id=()=>crypto.randomUUID();
+  const fail=(message,code='NETWORK',status=0)=>Object.assign(Error(message),{code,status});
+  function auth(){
+    try{
+      const token=g.BazAuth?.token()||'',body=token.split('.')[0].replace(/-/g,'+').replace(/_/g,'/');
+      const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body),c=>c.charCodeAt(0))));
+      if(!claims.u||!(Number(claims.l)>=1)||!(claims.e*1000>Date.now()))return null;
+      return {token,key:JSON.stringify([claims.u,claims.l,claims.av||'',claims.ep||0]),level:Number(claims.l),expires:Number(claims.e)*1000};
+    }catch{return null;}
+  }
+  let lastToken='',accessEpoch=0,pausedFor='',confirmedAt=0;
+  // Remember a server stop across tabs and reloads. Only a successful list
+  // started after that stop may resume this owner's confirmed operations.
+  const localStops=new Map(),stopKey=owner=>prefix+'hold:'+owner;
+  const fillStop=owner=>cfg.fill&&(localStops.get(owner)||safe(()=>localStorage.getItem(stopKey(owner))))||'';
+  function stopFills(owner){
+    if(!cfg.fill)return;
+    const stamp=id();
+    try{localStorage.setItem(stopKey(owner),stamp);localStops.delete(owner);}
+    catch{localStops.set(owner,stamp);}
+  }
+  function confirmFills(owner,prior,stopped){
+    if(!cfg.fill)return false;
+    if(stopped){stopFills(owner);return false;}
+    if(!prior||fillStop(owner)!==prior)return false;
+    localStops.delete(owner);
+    safe(()=>{if(localStorage.getItem(stopKey(owner))===prior)localStorage.removeItem(stopKey(owner));});
+    return !fillStop(owner);
+  }
+  function reset(account,signal=false,denied=signal){
+    confirmedAt=0;
+    if(denied)pausedFor=account;
+    accessEpoch++;generation++;inFlight.clear();
+    if(statusNode){statusNode.remove();statusNode=null;}
+    safe(()=>sessionStorage.removeItem(prefix+'handover-meta'));
+    for(const scope of cacheable){
+      const key=prefix+account+':'+scope;
+      memory.delete(key);
+      try{localStorage.removeItem(key);sessionStorage.removeItem(key);}catch{}
+    }
+    // A denial observed by one tab must also cancel pending replies in
+    // other tabs of this principal. Do not publish tokens or patient-site data.
+    if(signal)safe(()=>{
+      const key=prefix+'deny:'+account;
+      localStorage.setItem(key,'1');localStorage.removeItem(key);
+    });
+    g.dispatchEvent(new CustomEvent('hospital-access-lost'));
+  }
+  function account(){
+    const a=auth();
+    if(lastAccount&&(a?.key!==lastAccount||a.token!==lastToken)){
+      const prior=lastAccount;lastAccount=lastToken='';reset(prior);
+    }
+    if(!a)throw fail('다시 로그인해 주세요.','AUTH',401);
+    lastAccount=a.key;lastToken=a.token;
+    if(expiresAt!==a.expires){
+      clearTimeout(expiryTimer);expiresAt=a.expires;
+      expiryTimer=setTimeout(()=>{expiresAt=0;safe(account);},Math.min(2147483000,Math.max(1,a.expires-Date.now()+1)));
+    }
+    return a;
+  }
+  async function request(payload,timeout=10000,owner){
+    const a=account(),issued=accessEpoch;
+    if(owner&&owner!==a.key)throw fail('처음 저장한 계정으로 확인해 주세요.','AUTH',403);
+    const editing=payload.action==='hospital_fill_missing'||payload.action==='hospital_decide';
+    if(editing&&fillStop(a.key))
+      throw fail('병원정보 보완이 보류 중입니다. 서비스 재개 후 목록을 새로고침하세요.','DISABLED',503);
+    const controller=new AbortController(),t=setTimeout(()=>controller.abort(),timeout);
+    try {
+      const response=await fetch(endpoint.href,{method:'POST',cache:'no-store',redirect:'error',
+        credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({...payload,token:a.token}),signal:controller.signal});
+      const body=await response.json().catch(()=>null);
+      if(account().token!==a.token||issued!==accessEpoch)throw fail('로그인 상태를 다시 확인하세요.','AUTH',403);
+      if(response.status===401||response.status===403&&(payload.action==='hospital_list'||body?.code==='FORBIDDEN')||
+          body?.code==='DISABLED'&&payload.action==='hospital_list')reset(a.key,true);
+      if(editing&&body?.code==='DISABLED')stopFills(a.key);
+      if(!response.ok||!body?.success)throw Object.assign(fail(body?.error||'병원정보 요청에 실패했습니다.',body?.code||'RESPONSE',response.status),{body});
+      return body;
+    }finally{clearTimeout(t);}
+  }
+  const valid=d=>d?.success===true&&d.rev&&Array.isArray(d.data)&&d.data.length>0&&d.count===d.data.length;
+  function read(key){
+    try{return memory.get(key)||JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}
+  }
+  // [sign-in expiry, revision, last server confirmation, body timestamp].
+  // Old three-field markers remain readable. A body from another tab cannot
+  // inherit the preview grant of a different session or a different revision.
+  function tabProof(a,key,body){
+    return safe(()=>{
+      const m=JSON.parse(sessionStorage.getItem(key)||'null');
+      if(!body||!Array.isArray(m)||m[0]!==a.expires||m[1]!==body.rev)return null;
+      const stored=m[3]??m[2];
+      if(!Number.isSafeInteger(stored)||!Number.isSafeInteger(m[2])||m[2]<stored||m[2]>Date.now())return null;
+      if(stored!==body.seenAt&&!(memory.get(key)===body&&m[2]===body.seenAt))return null;
+      return {stored,confirmed:m[2]};
+    });
+  }
+  function remember(scope,data,proof=null){
+    if(!cacheable.includes(scope))return false;
+    const a=account(),key=prefix+a.key+':'+scope;
+    if(!valid(data)||data.source!=='cloudflare'||data.scope!==scope)return false;
+    const item={...data,seenAt:Date.now()};
+    memory.set(key,item);
+    confirmedBy.set(item,a.token);
+    try{
+      // Do not serialize/write the entire directory again on a confirmed hit.
+      // Only renew this tab's marker after receiving a valid server reply.
+      if(!proof)localStorage.setItem(key,JSON.stringify(item));
+      sessionStorage.setItem(key,JSON.stringify([a.expires,item.rev,item.seenAt,proof?.stored??item.seenAt]));
+    }catch{}
+    return true;
+  }
+  async function list(scope='rich',force=false){
+    if(!cacheable.includes(scope))throw fail('이 조회는 전용 화면에서만 열 수 있습니다.','SCOPE',400);
+    const a=account(),key=prefix+a.key+':'+scope;
+    const active=inFlight.get(key);
+    if(active){
+      if(!force||!active.conditional)return active;
+      // A force request may join a full read. If a conditional read is in
+      // progress, queue just one full read and do not retry after denial.
+      const renew=()=>{
+        if(auth()?.token!==a.token||generation!==active.issued)throw fail('로그인 상태를 확인하세요.','AUTH',401);
+        return list(scope,true);
+      };
+      if(!active.renewal)active.renewal=active.then(renew,e=>{
+        if(e.status===401||e.status===403||e.code==='DISABLED')throw e;
+        return renew();
+      });
+      return active.renewal;
+    }
+    const previous=read(key),issued=generation,priorStop=fillStop(a.key);
+    const wantHints=scope==='thin'&&(cfg.home||page==='index.html');
+    const cached=valid(previous)&&(!wantHints||previous.serialHints===true)&&previous.scope===scope&&previous.source==='cloudflare'?previous:null;
+    const proof=cached&&tabProof(a,key,cached);
+    const confirmed=proof?.confirmed??cached?.seenAt;
+    if(proof&&!force&&scope===bootScope&&bootList===undefined&&page!=='handover.html'){
+      const age=Date.now()-confirmed;
+      if(age>=0&&age<300000)preview={...cached,seenAt:confirmed,stale:true,checking:true};
+    }
+    const task=(async()=>{
+      try{
+        const d=await request({action:'hospital_list',scope,...wantHints?{serialHints:true}:{},rev:force?'':cached?.rev||''},10000,a.key);
+        if(issued!==generation){
+          if(auth()?.key!==a.key)throw fail('사용자가 바뀌었습니다.','AUTH',403);
+          if(!memory.has(key)&&!inFlight.has(key))throw fail('목록을 다시 확인하세요.','INVALID',409);
+          return memory.get(key)||inFlight.get(key);
+        }
+        const reuse=d.nochange&&cached&&!force&&d.rev===cached.rev&&d.count===cached.count;
+        if(d.nochange&&!reuse)throw fail('병원정보DB 버전을 확인하세요.','INVALID',422);
+        const value=reuse?{...d,data:cached.data,nochange:false}:d;
+        if(!remember(scope,value,reuse?proof:null))throw fail('병원정보DB 응답을 확인하세요.','INVALID',422);
+        // Only a server-confirmed list can resume work held on an access loss.
+        confirmedAt=Date.now();
+        const resumed=confirmFills(a.key,priorStop,d.fillPaused===true)||pausedFor===a.key;
+        if(resumed)pausedFor='';
+        if(cfg.fill&&(resumed||[...pending.values()].some(x=>x.owner===a.key&&x.awaitList)))schedule(10);
+        return memory.get(key);
+      }catch(e){
+        if(e.status===401||e.status===403||e.code==='DISABLED'||issued!==generation||auth()?.token!==a.token)throw e;
+        if(cached&&(proof||confirmedBy.get(cached)===a.token)&&Date.now()>=confirmed&&Date.now()-confirmed<86400000&&(!e.status||e.status>=500)){
+          notice('연결 대기 · '+stamp(confirmed)+'에 확인한 병원 목록입니다.',()=>location.reload());
+          return {...cached,seenAt:confirmed,stale:true};
+        }
+        throw e;
+      }finally{if(issued===generation)inFlight.delete(key);}
+    })();
+    task.conditional=!!cached&&!force;
+    task.issued=issued;
+    inFlight.set(key,task);
+    return task;
+  }
+  function stamp(value){
+    if(!value)return '확인 전';
+    return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  }
+  function notice(message,retry,caption='다시 시도'){
+    if(!document.body)return;
+    if(!statusNode||!statusNode.isConnected){
+      statusNode=document.createElement('div');statusNode.className='hc-notice';
+      statusNode.setAttribute('role','status');document.body.append(statusNode);
+    }
+    statusNode.hidden=false;statusNode.textContent=message;
+    if(retry){
+      const button=document.createElement('button');button.type='button';button.textContent=caption;
+      button.onclick=()=>{button.disabled=true;Promise.resolve().then(retry).catch(e=>notice(e.message||'다시 확인하세요.')).finally(()=>button.disabled=false);};statusNode.append(button);
+    }
+    clearTimeout(statusNode.hide);
+    if(!retry){const node=statusNode;node.hide=setTimeout(()=>{node.hidden=true;},5500);}
+  }
+  function invalidate(edit){
+    const a=auth();if(!a)return;
+    const loading=new Set(inFlight.keys());
+    generation++;inFlight.clear();
+    let updated;
+    for(const scope of ['rich','weekly','thin','inspection']){
+      const k=prefix+a.key+':'+scope;
+      const old=memory.get(k);
+      // Use an incremental response only when it completely describes the change.
+      if(scope==='rich'&&old&&edit?.previousRev===old.rev&&old.count===edit.count&&!loading.has(k)){
+        const changes=edit.results.filter(r=>r.status==='applied');
+        const index=old.data.findIndex(h=>h.id===edit.hospitalId);
+        if(index>=0&&changes.length&&changes.every(r=>['sn','hpVer','uiVer'].includes(r.field)&&old.data[index][r.field]===r.previous)){
+          const data=old.data.slice();
+          data[index]={...data[index],filledAt:edit.filledAt,...Object.fromEntries(changes.map(r=>[r.field,r.value]))};
+          const next={...old,data,rev:edit.rev,sourceCheckedAt:edit.sourceCheckedAt,filledAt:edit.filledAt};
+          if(remember(scope,next)){updated=memory.get(k);continue;}
+        }
+      }
+      memory.delete(k);try{localStorage.removeItem(k);sessionStorage.removeItem(k);}catch{}
+    }
+    g.dispatchEvent(new CustomEvent('hospital-updated',{detail:updated}));
+  }
+  function safe(fn){try{return fn();}catch{return null;}}
+  const queueKey=x=>prefix+'queue:'+x.owner+':'+x.payload.operationId;
+  function persist(x){
+    const key=queueKey(x);
+    pending.set(key,x);
+    try{x.persisted=true;localStorage.setItem(key,JSON.stringify(x));return true;}
+    catch{x.persisted=false;return false;}
+  }
+  function forget(x){
+    const key=queueKey(x);pending.delete(key);safe(()=>localStorage.removeItem(key));
+  }
+  function restore(){
+    const a=auth();if(!a)return;
+    safe(()=>{
+      for(let i=localStorage.length-1;i>=0;i--){
+        const key=localStorage.key(i);
+        if(!key?.startsWith(prefix+'queue:'+a.key+':')||pending.has(key))continue;
+        const x=safe(()=>JSON.parse(localStorage.getItem(key)));
+        if(x?.owner!==a.key||x?.payload?.action!=='hospital_fill_missing'||!['handover','inspection'].includes(x.payload.source))continue;
+        if(Date.now()-x.created>7*86400000){localStorage.removeItem(key);continue;}
+        pending.set(key,x);
+      }
+    });
+  }
+  function schedule(ms=0){
+    if(!cfg.fill)return;
+    clearTimeout(timer);timer=setTimeout(()=>drain().catch(()=>{}),ms);
+  }
+  function retry(){
+    restore();
+    for(const x of pending.values())if(x.owner===auth()?.key&&x.ready&&!x.blocked){x.tries=0;x.next=0;persist(x);}
+    schedule();
+  }
+  function held(x){
+    return x.owner===pausedFor||!!fillStop(x.owner)||!!x.awaitList&&(lastAccount!==x.owner||confirmedAt<x.awaitList);
+  }
+  async function drain(){
+    const owner=auth()?.key;
+    if(running||!cfg.fill||!owner||pausedFor===owner||fillStop(owner))return;
+    running=true;
+    try{
+      // Local coordination only. The Worker independently deduplicates record IDs.
+      if(g.navigator?.locks?.request)await navigator.locks.request(prefix+'drain:'+owner,()=>processQueue(owner));
+      else await processQueue(owner);
+    }finally{
+      running=false;
+      const a=auth();
+      const next=[...pending.values()].filter(x=>x.owner===a?.key&&x.ready&&!held(x)&&!x.blocked&&x.tries<4);
+      if(next.length)schedule(Math.max(0,Math.min(...next.map(x=>x.next||0))-Date.now()));
+    }
+  }
+  const checking=new Set(),inspected=new Set();
+  async function inspectUnconfirmed(x){
+    if(x.owner!==account().key||x.ready||x.payload.source!=='handover')return;
+    const {hospitalId,recordId}=x.payload,key=queueKey(x);
+    if(checking.has(key))return;
+    checking.add(key);
+    try{
+      const r=await request({action:'hospital_record_status',hospitalId,recordId},6500,x.owner);
+      // A late ack or another tab may have removed or completed this entry.
+      if(x.ready||pending.get(key)!==x||safe(()=>JSON.parse(localStorage.getItem(key)))?.ready)return;
+      if(r.state==='done'){forget(x);return;}
+      if(r.state==='manual'){
+        const review=async()=>{
+          if(x.owner!==account().key)return;
+          const d=await list('rich',true),h=d.data.find(h=>h.id===hospitalId);
+          if(!h||d.stale||x.owner!==account().key)return notice('병원정보를 다시 확인하세요.');
+          const items=Object.entries(x.payload.fields).map(([key,v])=>({sn:'장비 S/N',uiVer:'UI',hpVer:'HP'})[key]+' '+v);
+          const msg=h.name+' · 이전에 입력한 값\n'+items.join('\n')+'\n\n원본 응답이 없어 자동 저장하지 않았습니다. 병원 상세에서 직접 확인한 뒤 기기에 보관한 후보를 지울까요?';
+          if(confirm(msg)){forget(x);notice('보완 후보를 지웠습니다. 기존 현장처리 기록은 유지됩니다.');}
+        };
+        notice('기존 업무 기록 확인 · 병원정보는 직접 대조하세요.',review,'입력값 보기');
+      }else notice('시트 저장 미확인 · 병원정보 보완 보류',()=>inspectUnconfirmed(x),'기록 확인');
+    }catch(e){
+      if(auth()?.key===x.owner)notice('원본 기록 확인이 필요합니다. 병원정보는 변경하지 않았습니다.',()=>inspectUnconfirmed(x),'기록 확인');
+    }finally{checking.delete(key);}
+  }
+  async function processQueue(owner){
+      if(auth()?.key!==owner)return;
+      restore();
+      for(let x of [...pending.values()]){
+        if(fillStop(owner))return;
+        if(x.owner!==auth()?.key||x.owner!==owner||pausedFor===owner)continue;
+        const key=queueKey(x);
+        // A different tab might have already handled the stored operation.
+        if(x.persisted){
+          const stored=safe(()=>localStorage.getItem(key));
+          if(stored===null&&safe(()=>localStorage.length)!=null){pending.delete(key);continue;}
+          const newer=stored&&safe(()=>JSON.parse(stored));
+          if(newer?.owner===owner&&newer.payload?.action==='hospital_fill_missing'&&queueKey(newer)===key){
+            pending.set(key,newer);x=newer;
+          }
+        }
+        if(!x.ready){
+          if(x.payload.source==='handover'&&Date.now()-x.created>45000&&!inspected.has(key)){
+            inspected.add(key);
+            // Do not delay any confirmed fills while looking up an uncertain result.
+            void inspectUnconfirmed(x).catch(()=>{});
+          }
+          continue;
+        }
+        if(held(x)||x.blocked||x.tries>=4||x.next>Date.now())continue;
+        try{
+          const result=await request(x.payload,cfg.queueTimeout||6500,x.owner);
+          forget(x);
+          const count=result.results.filter(r=>r.status==='review').length;
+          if(result.results.some(r=>r.status==='applied'))invalidate(result);
+          notice(x.payload.reviewSerial?(count?'현장 기록 저장 완료 · 장비 S/N 차이는 관리자 확인 대기 중입니다.':'현장 기록 저장 완료 · 원본 장비 번호와 일치합니다.'):count?'현장처리 저장 완료 · 병원정보 '+count+'개 항목 검토 대기':'현장처리 저장 완료 · 병원정보 반영 완료');
+        }catch(e){
+          if(e.code==='DISABLED'||e.code==='AUTH'||e.status===401||e.code==='FORBIDDEN'){
+            if(!fillStop(x.owner))stopFills(x.owner);
+            x.awaitList=Date.now();persist(x);
+            if(auth()?.key===x.owner)notice('기록 저장 완료 · 목록 새로고침으로 권한과 서비스 재개를 확인하면 병원정보를 보완합니다.');
+            return;
+          }
+          if(auth()?.key!==x.owner)return;
+          if(e.status>=400&&e.status<500&&![408,425,429].includes(e.status)){
+            x.blocked=true;persist(x);
+            notice((x.payload.source==='inspection'?'점검 내역서 · ':'현장처리는 저장됐습니다. ')+'병원정보 확인 필요 · '+e.message);
+            continue;
+          }
+          x.tries++;x.next=Date.now()+([2500,12000,60000,180000][x.tries-1]||180000);
+          persist(x);
+          notice(x.payload.source==='inspection'?'점검 내역서 · 시트 확인 및 병원정보 반영 대기':'현장처리 저장 완료 · 병원정보 반영 대기',retry);
+        }
+      }
+  }
+  function eligible(h){
+    return h&&h.id&&h.origin==='source'&&!h.ambiguous&&!/데모|가상|시연|샘플|테스트|대여|demo|sample|test/i.test(h.name)&&!/[,;/|\s、，]/.test(trim(h.sn));
+  }
+  // Candidates are per tab and per selected device. Only user input events arm them.
+  function sourceNote(row){
+    if(!Array.isArray(row?.sourceReview)||!row.sourceReview.length)return '';
+    const labels={sn:'장비 S/N',uiVer:'UI 버전',hpVer:'HP 버전',address:'주소',region:'지역',client:'거래처',sales:'영업 담당자',ncare:'N-CARE',
+      paidStart:'유상판매 시작일',handpiece:'핸드피스',ncareStart:'N-CARE 시작일',ncareEnd:'N-CARE 종료일',equipmentSaleDate:'장비 판매 일자'};
+    const names=row.sourceReview.filter(k=>Object.hasOwn(labels,k)).map(k=>labels[k]).join(' · ');
+    return names?names+' 항목은 원본과 달라 이전 입력을 보류했습니다. 현재 원본을 표시합니다. 수정이 필요하면 관리자에게 알려 주세요.':'';
+  }
+  function tracker(anchor,inputs) {
+    if(!cfg.fill)return null;
+    let selected=null,reviewRow=null,rev='',touched={},box;
+    let warning;
+    function pick(row,version){
+      warning?.remove();warning=null;
+      const message=sourceNote(row);
+      if(message){
+        warning=document.createElement('p');warning.setAttribute('role','status');
+        warning.className='hc-alert';warning.dataset.hcReview='source';
+        warning.style.cssText='margin:8px 0;padding:10px 12px;border:1px solid #e7c475;border-radius:10px;background:#fff8e8;color:#623b0e;font:500 13px/1.55 system-ui;overflow-wrap:anywhere';
+        warning.textContent=message;anchor.after(warning);
+      }
+      reviewRow=row?.sn&&eligible({...row,sn:''})&&(row.sourceSN??row.sn)?row:null;
+      touched={};selected=eligible(row)?row:null;rev=version||'';
+      if(box)box.remove();box=null;
+    }
+    function paint(){
+      if(!selected)return;
+      const list=Object.keys(touched);
+      if(!list.length){box?.remove();box=null;return;}
+      if(!box){
+        box=document.createElement('label');box.className='hc-opt';
+        const check=document.createElement('input');check.type='checkbox';check.checked=true;
+        box.append(check,document.createElement('span'));anchor.after(box);
+      }
+      box.lastChild.textContent='병원정보DB의 빈칸도 채우기 · '+list.map(k=>({sn:'장비 S/N',uiVer:'UI',hpVer:'HP'})[k]).join(', ');
+    }
+    for(const [field,el] of Object.entries(inputs)){
+      el?.addEventListener('input',e=>safe(()=>{
+        if(!e.isTrusted||!selected||selected[field]||selected.sourceReview?.includes(field)||field==='uiVer'&&selected.uiBlank===false)return;
+        const v=el.id==='version'?trim(el.value).split('/')[0].trim():trim(el.value);
+        if(v)touched[field]=v;else delete touched[field];
+        paint();
+      }));
+    }
+    function snapshot(values){
+      const given=trim(values.sn);
+      if(reviewRow&&rev&&trim(values.hosp||values.hospitalName)===reviewRow.name&&
+        !/데모|임시|대여|demo/i.test(values.eqKind||'')&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(given)&&
+        !/sample|test|demo|virtual|unknown|null/i.test(given)&&
+        !String(reviewRow.sourceSN??reviewRow.sn).normalize('NFKC').toUpperCase().split(/[,;/|\s、，]+/).includes(given.toUpperCase()))
+          return {owner:account().key,rev,hospitalId:reviewRow.id,reviewSerial:true,fields:{sn:given}};
+      if(!rev||!selected||trim(values.hosp||values.hospitalName)!==selected.name||!box?.firstChild.checked||
+        /데모|임시|대여|demo/i.test(values.eqKind||''))return null;
+      const sn=trim(values.sn);
+      if(!sn||/[,;/|\s、，]/.test(sn)||selected.sn&&sn!==selected.sn||!selected.sn&&sn!==touched.sn)return null;
+      const valuesByField={sn,uiVer:trim(values.verUI),hpVer:trim(values.verHP)};
+      const fields=Object.fromEntries(Object.entries(touched).filter(([k,v])=>v===valuesByField[k]));
+      if(!Object.keys(fields).length)return null;
+      const owner=account().key;
+      if(!selected||!rev)return null;
+      return {owner,rev,hospitalId:selected.id,fields};
+    }
+    const slots=new Map();let active='';
+    g.addEventListener('hospital-access-lost',()=>{slots.clear();active='';pick(null);});
+    function activate(key,row,version){
+      if(key===active&&row?.id===(selected||reviewRow)?.id&&version===rev)return;
+      if(active)slots.set(active,{selected,rev,touched,enabled:box?.firstChild.checked!==false});
+      active=key;
+      const prior=slots.get(key);
+      pick(row,version);
+      if(selected&&prior?.selected?.id===selected.id&&prior.rev===version){
+        selected=prior.selected;rev=prior.rev;touched=prior.touched;paint();
+        if(box)box.firstChild.checked=prior.enabled;
+      }
+    }
+    return {pick,snapshot,activate};
+  }
+  function reserve(candidate,recordId,source,extra={}){
+    if(!candidate||!recordId||!cfg.fill)return;
+    const {owner,fields,rev,hospitalId}=candidate;
+    if(account().key!==owner)return;
+    const operationId=source==='inspection'?extra.publicationId:recordId;
+    const payload={action:'hospital_fill_missing',operationId,recordId,source,fields,rev,hospitalId,...candidate.reviewSerial?{reviewSerial:true}:{},...extra};
+    const x={owner,created:Date.now(),ready:false,payload,tries:0,next:0};
+    const key=queueKey(x);
+    if(pending.has(key))return;
+    pending.set(key,x);
+    // Leave the existing send path and its request body entirely alone.
+    setTimeout(()=>{if(pending.get(key)===x&&!x.ready)persist(x);},0);
+    return x;
+  }
+  function settle(recordId,success,receipt){
+    if(!cfg.fill||!recordId)return;
+    const owner=auth()?.key;
+    if(!owner)return;
+    if(![...pending.values()].some(x=>x.owner===owner&&x.payload.recordId===recordId)){
+      const key=prefix+'queue:'+owner+':'+recordId;
+      const stored=safe(()=>JSON.parse(localStorage.getItem(key)));
+      if(stored?.owner===owner&&stored.payload?.action==='hospital_fill_missing'&&stored.payload.recordId===recordId&&
+         stored.payload.operationId===recordId&&Date.now()-stored.created<7*86400000)pending.set(key,stored);
+    }
+    for(const x of pending.values()){
+      if(x.owner!==owner||x.payload.recordId!==recordId||x.ready)continue;
+      if(!success){forget(x);continue;}
+      if(receipt)x.payload.receipt=receipt;
+      x.ready=true;
+      if(pausedFor===owner||fillStop(owner))x.awaitList=Date.now();
+      const saved=persist(x);
+      if(x.awaitList){
+        notice(saved?'기록 저장 완료 · 병원정보 권한을 다시 확인한 후 빈칸을 채웁니다.':'기록 저장 완료 · 보완 대기열과 병원정보 권한을 확인하세요.');
+        continue;
+      }
+      if(x.payload.source==='inspection')notice(saved?'점검 내역서 · 장비별 시트 기록 확인 중':'병원정보 반영 필요 · 대기열 저장 공간을 확인하세요.',saved?null:retry);
+      else notice(saved?'현장처리 저장 완료 · 병원정보 반영 중':'현장처리 저장 완료 · 병원정보 반영 필요',saved?null:retry);
+      schedule(10);
+    }
+  }
+  function bindInspection(snapshot,requestId,publicationId,recordId){
+    if(!snapshot||!publicationId||!recordId)return;
+    reserve(snapshot,recordId,'inspection',{requestId,publicationId});
+    // Worker checks the actual per-device Sheet receipt, including separate-sheet jobs.
+    settle(recordId,true);
+  }
+  const checkIdentity=()=>{if(lastAccount)safe(account);};
+  g.addEventListener('focus',checkIdentity);
+  g.addEventListener('baz-auth-login',checkIdentity);
+  g.addEventListener('baz-auth-logout',()=>{
+    const former=lastAccount||bootOwner||session?.key;
+    lastAccount=lastToken='';expiresAt=0;clearTimeout(expiryTimer);
+    if(former)reset(former);
+  });
+  g.addEventListener('storage',e=>{
+    if(!e.newValue||!e.key?.startsWith(prefix+'deny:'))return;
+    const key=lastAccount||auth()?.key;
+    if(key&&e.key===prefix+'deny:'+key)reset(key,false,true);
+  });
+  g.addEventListener('pageshow',checkIdentity);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkIdentity();});
+  if(cfg.fill){
+    g.addEventListener('pagehide',()=>{
+      for(const x of pending.values())if(!x.persisted&&x.owner===auth()?.key)persist(x);
+    });
+    g.addEventListener('focus',()=>{if([...pending.values()].some(x=>!x.ready&&Date.now()-x.created>45000))schedule(200);});
+    g.addEventListener('online',()=>schedule(200));
+    g.addEventListener('pageshow',()=>schedule(100));
+    g.addEventListener('storage',e=>{if(e.key?.startsWith(prefix+'queue:')&&!e.newValue)pending.delete(e.key);});
+  }
+  // Start the independent lookup as soon as auth.js has provided a live session.
+  // A single consumer shares even a response that finishes before form parsing.
+  const page=location.pathname.split('/').pop();
+  const bootScope=cfg.home?'thin':{'index.html':'thin','weekly.html':'weekly','inspection.html':'inspection',
+    'dashboard-pc.html':'thin','hospital-pc.html':'rich','handover.html':'rich'}[page];
+  let bootList,bootOwner,preview,bootGeneration,cancelDemand;
+  // An unopened search or report needs no directory. Delay only repeat visits
+  // in this tab. Do not read or expose cached rows until a consumer starts.
+  const session=bootScope&&auth();
+  let deferred=!!(cfg.onDemand&&session&&!location.search&&!location.hash&&
+    (cfg.home||page==='index.html'||page==='weekly.html'||page==='inspection.html')&&safe(()=>{
+      const key=prefix+session.key+':'+bootScope;
+      const marker=JSON.parse(sessionStorage.getItem(key)||'null');
+      const age=Date.now()-marker?.[2];
+      return marker?.[0]===session.expires&&!!marker[1]&&age>=0&&age<300000;
+    }));
+  function begin(){
+    deferred=false;
+    if(bootList||!bootScope||!(bootOwner=auth()?.key))return;
+    bootGeneration=generation;
+    bootList=list(bootScope);
+    bootList.then(()=>{preview=null;},()=>{preview=null;});
+  }
+  if(!deferred&&session)begin();
+  function onUse(scope,ids,run){
+    let controller,started=false;
+    const start=()=>{
+      if(started)return;
+      started=true;
+      controller?.abort();
+      return run();
+    };
+    if(scope!==bootScope||!deferred){start();return start;}
+    const controls=ids.map(name=>document.getElementById(name)).filter(Boolean);
+    if(!controls.length||controls.includes(document.activeElement)){start();return start;}
+    controller=new AbortController();
+    cancelDemand=()=>{started=true;controller.abort();cancelDemand=null;};
+    for(const el of controls)for(const event of ['pointerdown','focus','input','change','click'])
+      el.addEventListener(event,start,{capture:true,signal:controller.signal});
+    return start;
+  }
+  function initialList(scope,force=false,show){
+    if(deferred&&scope===bootScope){
+      cancelDemand?.();
+      deferred=false;
+      if(!force)begin();
+    }
+    if(!bootList||scope!==bootScope)return list(scope,force);
+    const initial=bootList,previous=preview;
+    bootList=preview=null;
+    if(bootOwner!==auth()?.key)return list(scope,force);
+    if(force)return list(scope,true);
+    if(previous&&bootGeneration===generation&&!force&&show)safe(()=>show(previous));
+    return initial.then(d=>{
+      const owner=account().key;
+      if(d.stale)notice('연결 대기 · '+stamp(d.seenAt)+'에 확인한 병원 목록입니다.',()=>location.reload());
+      return owner===bootOwner&&generation===bootGeneration&&(d.stale||memory.get(prefix+owner+':'+scope)?.rev===d.rev)?d:list(scope,force);
+    });
+  }
+  const handoverList=()=>initialList('rich');
+  g.BazHospital={list,initialList,sourceNote,onUse,handoverList,remember:(scope,data)=>remember(scope,data),request,account,notice,stamp,invalidate,tracker,reserve,settle,
+    bindInspection,safe,retry,eligible,id,fill:cfg.fill===true,admin:cfg.admin===true};
+})(window);
+
+</script>
+<link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=407"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-work-cache.js"></script><script src="js/baz-inspection-relink.js?v=396"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-inspection-workflow.js?v=428"></script>
 <style>.inspection-relink .work-flow-records button[aria-pressed=true]{outline:2px solid var(--teal);outline-offset:1px;font-weight:700}#pdfOpenLink[hidden],#pdfUploadRetry[hidden]{display:none!important}#pdfUploadStatus{font-size:13px;line-height:1.65;white-space:pre-wrap}#pdfOpenLink{display:inline-block;margin:5px 0 12px;color:#1b5da8;font-weight:700}#pdfUploadRetry{margin:5px 0 12px;padding:10px 15px;border:1px solid #c9d7e5;border-radius:9px;cursor:pointer}</style>
 <link rel="stylesheet" href="css/baz-theme.css?v=307">
 <link rel="stylesheet" href="css/baz-dark-inspection.css?v=295">
-<link rel="stylesheet" href="css/baz-quality.css?v=309">
+<link rel="stylesheet" href="css/hospital-639a390844d71e10f14c.css">
 </head>
 <body>
 <div class="wrap">
@@ -660,9 +1279,9 @@
 <div id="pdfSheet"></div>
 
 <script src="js/baz-perf.js?v=401"></script><script src="js/baz-inspection-media.js?v=302"></script><script src="js/baz-inspection-pdf.js?v=421"></script><script src="js/baz-inspection-share.js"></script>
-<script src="js/baz-browser-storage.js?v=342"></script><script src="js/baz-inspection-repository.js?v=352"></script><script src="js/baz-inspection-storage-ui.js?v=342"></script>
+<script src="js/baz-browser-storage.js?v=437"></script><script src="js/baz-inspection-repository.js?v=352"></script><script src="js/baz-inspection-storage-ui.js?v=342"></script>
 <script src="js/baz-inspection-outbox.js?v=342"></script><script src="js/baz-inspection-upload.js?v=428"></script>
-<script src="js/baz-inspection-hospitals.js?v=360"></script><script src="js/baz-autocomplete.js?v=257"></script>
+<script src="js/baz-inspection-hospitals.js?v=437"></script><script src="js/baz-autocomplete.js?v=257"></script>
 <script src="js/baz-handover-parts.js?v=385"></script>
 
 
@@ -722,6 +1341,22 @@ function setupAutocomplete(cfg){
   return window.BazAutocomplete.create({...cfg,maxResults:AC_MAX_RESULTS,delay:AC_SEARCH_DELAY,normalize});
 }
 
+const hcInspection=combinedTaskId&&window.BazHospital?.safe(()=>BazHospital.tracker(
+  document.getElementById('hospMatch'),{sn:document.getElementById('serialNo'),uiVer:document.getElementById('version')}));
+function hcBindInspection(){
+  if(!hcInspection||!combinedRequestData?.hospitalId||!_currentTaskId)return;
+  const match=HOSPITAL_DB.find(h=>h.record?.id===combinedRequestData.hospitalId);
+  hcInspection.activate(_currentTaskId,match?.record,match?.rev);
+}
+function hcDeviceCandidate(fields){
+  if(!hcInspection)return null;
+  return BazHospital.safe(()=>{
+    // Never infer which unassigned device is the primary one on a multi-device job.
+    const h=HOSPITAL_DB.find(h=>h.record?.id===combinedRequestData?.hospitalId);
+    if(!h||(!h.record.sn&&combinedFlow.slots().length>1))return null;
+    return hcInspection.snapshot(fields);
+  });
+}
 const hospitalBinding=window.BazInspectionHospitals.createBinding({
   fields:Object.fromEntries(['hospital','serialNo','subscription','receiver'].map(id=>[id,document.getElementById(id)])),
   status:message=>{document.getElementById('hospMatch').textContent=message;}
@@ -758,21 +1393,32 @@ const hospitalAutocomplete=setupAutocomplete({
         </div>`,
   onInput: ()=>hospitalBinding.input(),
   onPick: (h)=>{
-    hospitalBinding.pick(h);
+    hospitalBinding.pick(h);window.dispatchEvent(new Event('hc-serial-changed'));
     loadRecentHistory(h.n);
     autoSave();
   },
 });
 const hospitalDb=window.BazInspectionHospitals.create({
   rows:HOSPITAL_DB,url:HANDOVER_URL,
+  preview:combinedTaskId?null:()=>hospitalAutocomplete.refresh(),
   changed:()=>{
-    hospitalAutocomplete.refresh();setTimeout(()=>{
+    window.dispatchEvent(new Event('hc-serial-changed'));
+    hospitalAutocomplete.refresh();
+    if(hcInspection)BazHospital.safe(hcBindInspection);
+    setTimeout(()=>{
       const salesChanged=fillInspectionSales(),subscriptionChanged=fillInspectionSubscription();
       if(salesChanged||subscriptionChanged)autoSave();
     },0);
   },
   status:message=>{document.getElementById('hospitalDbStatus').textContent=message;},
   busy:loading=>{document.getElementById('hospitalDbRefresh').disabled=loading;}
+});
+if(window.BazHospital)window.addEventListener('hospital-access-lost',()=>{
+  // A blurred autocomplete keeps its old options in a hidden element.
+  // Remove that copy without clearing the user's unsaved inspection fields.
+  hospitalAutocomplete.reset();
+  document.getElementById('hospDropdown')?.replaceChildren();
+  document.getElementById('hospitalDbStatus').textContent='로그인 확인 필요';
 });
 document.getElementById('hospitalDbRefresh').addEventListener('click',()=>hospitalDb.load(true));
 
@@ -1527,6 +2173,7 @@ function collectFormData(){
 
 function applyFormData(d){
   if(!d) return;
+  if(d.basic?.hospital||d.basic?.serialNo)startInspectionHospitals?.();
   invalidateInspectionView();
   hospitalAutocomplete.reset();partAutocomplete?.reset();
   handoverReference=d.handover&&d.handover.recordId?{...d.handover,recordId:String(d.handover.recordId),requestId:window.BazWorkFlow.valid(d.handover.requestId)?d.handover.requestId:'',identity:d.handover.identity||{hospital:d.basic?.hospital||'',inspectDate:d.basic?.inspectDate||'',serialNo:d.basic?.serialNo||''}}:null;
@@ -1547,7 +2194,7 @@ function applyFormData(d){
   if(combinedTaskId)for(const field of document.querySelectorAll('[data-handover-field]')){
     field.value=d.basic?.handoverFields?.[field.dataset.handoverField]||field.options?.[0]?.value||'';
   }
-  hospitalBinding.restore(d.basic);
+  hospitalBinding.restore(d.basic);window.dispatchEvent(new Event('hc-serial-changed'));
   fillInspectionSales();
   // A/S 분류: 대분류를 먼저 반영해 유형 옵션을 만든 뒤 유형 값을 복원
   const savedCat=(d.basic&&d.basic.asCat)||'', savedSub=(d.basic&&d.basic.asSub)||'';
@@ -1932,7 +2579,7 @@ function setCombinedProgress(taskId,text){
   refreshCombinedDevices();
 }
 
-function refreshCombinedDevices(){
+function refreshCombinedDevices(){window.dispatchEvent(new Event('hc-serial-changed'));
   if(!combinedDevicePanel)return;
   const slots=combinedFlow.slots(),info=slots.map(combinedDeviceInfo),current=info.find(slot=>slot.index===combinedActiveSlot);
   const allComplete=info.every(slot=>slot.complete);
@@ -1987,6 +2634,7 @@ async function loadCombinedDevice(slot,copyFrom){
   combinedActiveSlot=slot;
   clearAllInvalid();
   applyFormData({...data,basic});
+  if(hcInspection)BazHospital.safe(hcBindInspection);
   _draftDirty=false;
   updateTaskStatusBar();
   window.BazInspectionFlow?.refresh(handoverReference);
@@ -2124,10 +2772,12 @@ async function runCombinedPublication(){
       if(!validate({simplified:pdfFormat()==='simplified'}))throw new Error(label+'의 필수 입력을 확인하세요.');
       const draft=BazInspectionSession.freeze(collectFormData());
       const fields={item:asSubName(),code:asItemCode()},asText=asItemText(),taskId=_currentTaskId;
-      try{combinedFlow.validateDraft(draft,fields,taskId);}
+      let validated;
+      try{validated=combinedFlow.validateDraft(draft,fields,taskId);}
       catch(error){throw new Error(label+' · '+error.message);}
       if(!await saveCurrentTask())throw new Error(label+'의 초안을 기기에 보관하지 못했습니다.');
-      devices.push({slot,taskId,draft,fields,revision:_currentTaskRevision,
+      const hospitalFill=hcInspection&&!validated.previous?hcDeviceCandidate(validated.form):null;
+      devices.push({slot,taskId,draft,fields,hospitalFill,revision:_currentTaskRevision,
         asLine:asText?(fields.code?asText+' ('+fields.code+')':asText):''});
     }
     if(!devices.length){
@@ -2151,7 +2801,7 @@ async function runCombinedPublication(){
       device.preparation=sheetQueue.then(async()=>{
         const alreadyLinked=combinedFlow.entry(device.taskId)?.linkedVersion;
         const prepared=await runCombinedStep(device,alreadyLinked?'시트 기록·접수 연결 완료 · PDF 대기':'시트 기록 중',()=>combinedFlow.prepare(
-          device.draft,device.fields,device.taskId,{deferLink:true}));
+          device.draft,device.fields,device.taskId,{deferLink:true,hospitalFill:device.hospitalFill}));
         const linking=runCombinedStep(device,'시트 기록 완료 · 접수 연결 중',()=>
           combinedFlow.linkDevice(device.taskId,prepared.reference)
         ).then(()=>{
@@ -3047,7 +3697,7 @@ async function publishLinkedInspection(){
   const button=document.getElementById('generateBtn');if(button.disabled)return;
   button.disabled=true;
   try{
-    await import('./js/baz-inspection-owner.js?v=428');
+    await import('./js/baz-inspection-owner.js?v=437');
     const status=await BazWorkAPI.get('work_document_status',{requestId,recordId});check();
     if(!status.success||!status.sourceLinked||status.commentDeleted||status.source?.recordId!==recordId||
         !BazWorkFlow.sameInspectionIdentity(view,status.source))throw Error('기존 시트 기록과 접수 연결을 확인하세요.');
@@ -3110,7 +3760,8 @@ async function publishOwnerDevices(ui,clickedAt){
     if(original){
       for(const k of Object.keys(fields))if(Object.hasOwn(original,k))fields[k]=String(original[k]??'');
     }
-    devices.push({slot,taskId,fields,draft,existingRecordId});
+    const hospitalFill=!existingRecordId?hcDeviceCandidate(fields):null;
+    devices.push({slot,taskId,fields,draft,existingRecordId,hospitalFill});
   }
   combinedFlow.batchActive(true);
   const comments=new Map();
@@ -3126,7 +3777,7 @@ async function publishOwnerDevices(ui,clickedAt){
       return {summary,confirmedAt:Date.now()};
     }).catch(()=>null);
   }
-  for(const {slot,taskId,fields,draft,existingRecordId} of devices){
+  for(const {slot,taskId,fields,draft,existingRecordId,hospitalFill} of devices){
     if(slot!==combinedActiveSlot)await loadCombinedDevice(slot);
     const progress='장비 '+(slot+1)+' · PDF 저장, 시트 기록 및 댓글 첨부 중';
     combinedDevicePanel.status(progress);
@@ -3137,6 +3788,8 @@ async function publishOwnerDevices(ui,clickedAt){
       check(){checkStorageAccount();if(taskId!==_currentTaskId)throw Error('현재 장비가 변경되었습니다.');},
       progress:text=>{ui.message(text);pdfGenerationStatus(text);},
       stages:change=>updateStages(slot,change),
+      onSheetReceipt:hospitalFill?(publicationId,recordId)=>
+        BazHospital.safe(()=>BazHospital.bindInspection(hospitalFill,combinedRequest,publicationId,recordId)):undefined,
       capture:()=>publicationFile(combinedRequest,taskId,draft,existingRecordId)});
     submissions.push({slot,fields,accepted});
     setCombinedProgress(taskId,'서버 접수 완료 · 시트 기록 및 댓글 첨부 중');
@@ -3184,7 +3837,7 @@ async function startOwnerPublication(){
   const clickedAt=performance.now();
   const run=async()=>{
     try{
-      await import('./js/baz-inspection-owner.js?v=428');
+      await import('./js/baz-inspection-owner.js?v=437');
       const publish=async()=>{
         const ui=ownerPublicationProgress();
         try{await combinedDeviceAction(()=>publishOwnerDevices(ui,clickedAt),true);}
@@ -3221,7 +3874,11 @@ renderPhotos();
 preloadLogo();
 renderStep();   // 스텝형 폼 초기 표시 (저장된 보기 방식 적용)
 initTax();      // A/S 항목 분류 드롭다운 구성
-hospitalDb.load(false); // 병원명 목록은 병원정보DB 시트에서 조회한다.
+var startInspectionHospitals;
+if(window.BazHospital&&!combinedTaskId&&!location.search){
+  document.getElementById('hospitalDbStatus').textContent='병원명 입력 시 최신 목록 확인';
+  startInspectionHospitals=BazHospital.onUse('inspection',['hospital','serialNo'],()=>hospitalDb.load(false));
+}else hospitalDb.load(false);
 masterSync();   // 시트 유형마스터 동기화 (실패해도 하드코딩 값 유지)
 
 // One readiness boundary: explicit navigation never restores a previous hospital first.
@@ -3235,9 +3892,12 @@ window.inspectionSessionReady=(async()=>{
   checkStorageAccount();
   if(combinedTaskId){
    document.querySelector('.pdf-format-hint').textContent='PDF는 접수 댓글에 첨부됩니다. YuYoung에서 해당 접수를 열 수 있는 사용자가 볼 수 있습니다. 최대 7MB.';
-   await Promise.all([import('./js/baz-handover-core.js?v=349'),import('./js/baz-handover-inspection.js?v=405')]);
+   await Promise.all([import('./js/baz-handover-core.js?v=437'),import('./js/baz-handover-inspection.js?v=437')]);
    combinedFlow=BazHandoverInspection.create({
     requestId:combinedRequest,storage:localStorage,owner:_storageIdentity,checkAccount:checkStorageAccount,
+    reserveHospital:hcInspection?(payload,id,candidate)=>BazHospital.reserve(
+      candidate===undefined?hcDeviceCandidate(payload):candidate,id,'handover'):undefined,
+    settleHospital:hcInspection?BazHospital.settle:undefined,
     auth:BazAuth,api:BazWorkAPI,flow:BazWorkFlow,session:BazInspectionSession,handover:BazHandover,url:HANDOVER_URL,
     source:context=>pdfPublisher.source(context,{direct:true}),link:context=>BazInspectionRelink.ensureSheetLink(context),
     measure:metric=>BazPerf.start(metric),warn:showToast,readDraft:id=>draftRepository.get(id)
@@ -3290,7 +3950,7 @@ window.inspectionSessionReady=(async()=>{
    const id=await draftRepository.current(),task=id?getTask(id):null;
    if(task?.owner===draftRepository.owner&&!task.localReleased){const full=await draftRepository.get(id);await setCurrentTaskId(id);_currentTaskRevision=full.revision;applyFormData(full.data);if(task.status==='waiting_signature')enterSignMode();}
   }
-  checkStorageAccount();inspectionPhase='ready';inspectionView.bump();sessionNotice.hidden=true;document.querySelector('.wrap').inert=false;
+  checkStorageAccount();inspectionPhase='ready';inspectionView.bump();window.dispatchEvent(new Event('hc-serial-changed'));sessionNotice.hidden=true;document.querySelector('.wrap').inert=false;
   updateTaskStatusBar();draftSaveStatus('초안 저장 준비 완료');window.BazInspectionFlow?.refresh(handoverReference);return {success:true};
  }catch(e){
   inspectionPhase='error';document.querySelector('.wrap').inert=true;sessionNotice.textContent='내역서를 열지 못했습니다. '+e.message+' 이전 작업은 보관되어 있습니다. ';
@@ -3353,7 +4013,7 @@ window.BazInspectionQrBridge={
     const name=meta.filename;
     const signedRequest=combinedRequest||ref.requestId;
     if(signedRequest){
-      await import('./js/baz-inspection-owner.js?v=428');
+      await import('./js/baz-inspection-owner.js?v=437');
       await BazInspectionOwner.saveSigned(_storageIdentity,signedRequest,taskId,meta.id,blob,name);
       if(taskId===_currentTaskId){
         if(combinedFlow)await startOwnerPublication();
@@ -3383,6 +4043,102 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+</script>
+<script>
+// Read the page's own confirmed directory. Never submit, retry or bypass a locked field.
+(function(){
+  'use strict';
+  if(!window.BazHospital)return;
+  const $=id=>document.getElementById(id),field=!!$('snCustom'),inspection=!!$('hospitalDbStatus')&&!field&&!!$('inspectDate');
+  const hospital=$(field?'hosp':'hospital'),input=$(field?'snCustom':'serialNo'),select=field?$('sn'):null;
+  if(!hospital||!input||field&&!select)return;
+  const line=document.createElement('div');
+  line.id='hc-serial-hint';
+  line.setAttribute('role','status');
+  line.hidden=true;
+  line.style.cssText='margin-top:8px;padding:10px 12px;border:1px solid #e7c475;border-radius:10px;background:#fff8e8;color:#623b0e;text-align:left;font:500 13px/1.55 system-ui;overflow-wrap:anywhere';
+  input.parentElement.append(line);
+  const trim=x=>String(x??'').trim(),norm=x=>trim(x).normalize('NFKC').toUpperCase();
+  const tokens=x=>Array.from(new Set(norm(x).split(/[,;/|\s、，]+/).filter(Boolean)));
+  const rawSN=()=>trim(field&&select.value!=='__c'?select.value:input.value);
+  function current(){
+    const name=trim(hospital.value),sn=rawSN();
+    if(!name||!sn||!tokens(sn).length||typeof HOSPITAL_DB==='undefined'||!Array.isArray(HOSPITAL_DB))return null;
+    const exact=HOSPITAL_DB.filter(x=>trim(x.n)===name);
+    const chosen=field?SELECTED_HOSP?.record?.id:inspection?combinedRequestData?.hospitalId:'';
+    const choices=chosen?exact.filter(x=>x.record?.id===chosen):exact;
+    if(choices.length!==1)return null;
+    const row=choices[0],h=row.record;
+    if((field||inspection)&&(!h||h.origin!=='source'||h.ambiguous&&!chosen))return null;
+    const reference=h?trim(h.sourceSN??h.sn):trim(row.refSN);
+    const db=tokens(reference);
+    if(!db.length||tokens(sn).every(n=>db.includes(n)))return null;
+    const locked=!!(row.hcOld||input.readOnly||input.disabled||hospital.disabled||select?.disabled||
+      field&&($('btnSave')?.disabled||SAVED_RECORD_ID||LAST_SAVE_PAYLOAD)||
+      inspection&&(inspectionPhase!=='ready'||combinedDeviceBusy||handoverReference?.recordId||uploadedPdfDocument||input.closest('[inert]')));
+    return {reference,db,name,sn,locked,revision:row.rev,row};
+  }
+  function describe(value){
+    if(value.row.hcOld){
+      const pending=document.createElement('span');
+      pending.textContent='저장된 목록과 S/N이 다릅니다. 최신 목록을 확인한 뒤 정정할 수 있습니다.';
+      line.append(pending);
+      return;
+    }
+    const title=document.createElement('strong');title.textContent='병원 DB와 S/N이 다릅니다';
+    const info=document.createElement('div');
+    info.textContent='원본 '+value.reference+' · 입력 '+value.sn;
+    const hint=document.createElement('div');
+    hint.textContent=value.locked?'저장된 기록과 장비를 먼저 확인하세요.':'실제 장비를 확인하세요. 장비가 바뀌었다면 관리자에게 알려 주세요.';
+    line.append(title,info,hint);
+    const mark=field?SELECTED_HOSP?.record?.id:inspection?combinedRequestData?.hospitalId:null;
+    if(!value.locked&&mark&&mark===value.row.record?.id&&!value.row.record.ambiguous&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value.sn)){
+      const warning=document.createElement('div');
+      warning.textContent='다른 번호로 현장처리를 저장하면 관리자 확인 목록에 표시됩니다.';
+      line.append(warning);
+    }
+    if(value.locked)return;
+    for(const number of value.db){
+      if(!/^[A-Z0-9][A-Z0-9._-]{0,64}$/.test(number)||input.maxLength>0&&number.length>input.maxLength)continue;
+      const button=document.createElement('button');
+      button.type='button';button.dataset.hcApplySn=number;
+      button.textContent=number+' 입력';
+      button.style.cssText='cursor:pointer;width:auto;min-height:36px;margin:8px 6px 0 0;padding:5px 10px;border:1px solid #b0883f;border-radius:8px;color:#663d02;background:white;font:inherit;font-weight:700;white-space:normal;overflow-wrap:anywhere';
+      button.addEventListener('click',()=>{
+        const fresh=current();
+        if(!fresh||fresh.locked||fresh.row!==value.row||fresh.name!==value.name||fresh.sn!==value.sn||!fresh.db.includes(number))return refresh();
+        if(field){
+          const option=[...select.options].find(o=>norm(o.value)===number);
+          if(option)select.value=option.value;
+          else{select.value='__c';input.value=number;}
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+          if(!option)input.dispatchEvent(new Event('input',{bubbles:true}));
+          (option?select:input).focus();
+        }else{
+          input.value=number;
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+          input.dispatchEvent(new Event('change',{bubbles:true}));
+          input.focus();
+        }
+        refresh();
+      });
+      line.append(button);
+    }
+  }
+  function refresh(){
+    line.replaceChildren();line.hidden=true;
+    try{
+      const value=current();
+      if(value){describe(value);line.hidden=false;}
+    }catch{}
+  }
+  let queued=false;
+  function schedule(){if(!queued){queued=true;queueMicrotask(()=>{queued=false;refresh();});}}
+  for(const el of [hospital,input,select].filter(Boolean))for(const type of ['change','input','compositionend'])el.addEventListener(type,schedule);
+  for(const type of ['hc-serial-changed','hospital-search-ready','hospital-access-lost','pageshow'])window.addEventListener(type,schedule);
+  schedule();
+})();
+
 </script>
 </body>
 </html>

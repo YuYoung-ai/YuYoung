@@ -297,7 +297,7 @@
    return {previous,form};
   }
 
-  async function prepare(draft,fields,taskId,{deferLink=false}={}){
+  async function prepare(draft,fields,taskId,{deferLink=false,hospitalFill}={}){
    const {previous,form}=validateDraft(draft,fields,taskId);
    const journal=entryKey(taskId);
    const identity={hospital:form.hosp,date:form.date,sn:form.sn};
@@ -319,6 +319,7 @@
    try{
     if(entry.state==='pending'){
      storage.setItem(journal,JSON.stringify(entry));
+     if(!previous&&options.reserveHospital)try{options.reserveHospital(payload,id,hospitalFill);}catch{}
      if(previous){
       const checked=await checkSaved(id);
       if(checked.found)receipt=accept(checked.result,id);
@@ -349,6 +350,7 @@
    const result=handover.classifySaveResult('json',data);
    if(result.state!==handover.SAVE.SUCCESS||data.recordId&&data.recordId!==id)
     throw new Error(result.error||'시트 기록 ID를 확인할 수 없습니다.');
+   if(options.settleHospital)try{options.settleHospital(id,true,result.hospitalRecordId===id?result.hospitalReceipt:null);}catch{}
    if(result.warnings.length)options.warn(result.warnings.join(' · '));
    return result.inspectionReceipt;
   }
@@ -380,6 +382,7 @@
    if(result?.success===false){
     if(result.retryable||/잠금|lock.*(?:time|busy)|다른 저장 작업/i.test(result.error||''))
      throw sheetPending('시트 서버에서 다른 저장을 처리 중입니다.');
+    if(options.settleHospital)try{options.settleHospital(id,false);}catch{}
     storage.removeItem(journal);
    }
    return {receipt:accept(result,id)};

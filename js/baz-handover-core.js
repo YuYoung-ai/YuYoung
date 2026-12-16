@@ -230,6 +230,10 @@
     }
     out.state = SAVE.SUCCESS;
     out.inspectionReceipt = data.inspectionReceipt || null;
+    if(data.hospitalReceipt&&data.recordId){
+      out.hospitalReceipt=data.hospitalReceipt;
+      out.hospitalRecordId=data.recordId;
+    }
     out.row = (typeof data.row === 'number') ? data.row : null;
     out.canClearPhoto = true;
     return out;

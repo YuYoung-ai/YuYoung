@@ -6,14 +6,17 @@
   function isDemoHospital(name){return String(name||'').normalize('NFKC').includes('데모');}
   // Build once per DB snapshot; preserve ambiguous-match handling.
   function hospitalLookup(hospitals){
-    var keys=new Map(),names=new Map(),serial=new Map();
+    var keys=new Map(),names=new Map(),serial=new Map(),ids=new Map();
     function add(map,key,h){var rows=map.get(key);if(rows)rows.push(h);else map.set(key,[h]);}
     hospitals.forEach(function(h){
       if(h.origin==='flow')return;
+      if(h.catalog&&h.id)add(ids,h.id,h);
       add(keys,h.key,h);add(names,JSON.stringify([h.name,String(h.region||'')]),h);
       add(serial,String(h.sn||'').trim(),h);
     });
     return function(r){
+      var identified=ids.get(r.hospitalId)||[];
+      if(identified.length===1)return identified[0];
       var exact=keys.get(r.hospitalKey)||[];
       if(exact.length===1)return exact[0];
       var parts=String(r.hospitalKey||'').split('\u001f'),name=r.hospitalName||(parts.length===3?parts[0]:''),region=r.region!=null?r.region:(parts.length===3?parts[2]:'');
@@ -29,6 +32,8 @@
   function hospital(r,hospitals){
     if(typeof hospitals==='function')return hospitals(r);
     var db=hospitals.filter(function(h){return h.origin!=='flow';});
+    var identified=r.hospitalId?db.filter(function(h){return h.catalog&&h.id===r.hospitalId;}):[];
+    if(identified.length===1)return identified[0];
     var exact=db.filter(function(h){return h.key===r.hospitalKey;});
     if(exact.length===1)return exact[0];
     var parts=String(r.hospitalKey||'').split('\u001f'),name=r.hospitalName||(parts.length===3?parts[0]:''),region=r.region!=null?r.region:(parts.length===3?parts[2]:'');

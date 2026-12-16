@@ -175,14 +175,722 @@ body.is-dirty .dirty-badge{display:inline-block}
 .ac-item[aria-selected="true"]{background:var(--teal-soft)}
 .ac-item:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
 </style>
-<script src="auth.js?v=251"></script><link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=282"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-handover-workflow.js?v=282"></script>
+<script src="auth.js?v=251"></script>
+<style>.hc-dialog,.hc-notice,.hc-opt,.hc-action{font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;letter-spacing:-.02em;word-break:keep-all;color:#18324a}
+.hc-dialog,.hc-dialog *,.hc-opt,.hc-action,.hc-notice{box-sizing:border-box}
+.hc-dialog{padding:0;border:1px solid #d5e0e6;background:#fff;border-radius:18px;box-shadow:0 18px 80px #081b3733;width:min(520px,94vw);max-height:88dvh;overflow:auto;margin:auto;text-align:left}
+.hc-dialog::backdrop{background:#0a243e66;backdrop-filter:blur(2px)}
+.hc-dialog header,.hc-dialog footer,.hc-action{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.hc-dialog header,.hc-dialog footer{position:sticky;z-index:1;padding:16px 22px;background:#fff}
+.hc-dialog header{top:0;border-bottom:1px solid #e4ebee}
+.hc-dialog footer{bottom:0;border-top:1px solid #e4ebee;justify-content:end}
+.hc-dialog h2{font-size:18px;color:#142e47;margin:0;font-weight:750}
+.hc-dialog h3{font-size:16px;margin:18px 0 6px;color:#142e47}
+.hc-dialog section{padding:0 22px 10px;margin:0;overflow-wrap:anywhere}
+.hc-dialog p{margin:5px 0 10px;color:#415568}
+.hc-dialog p.hc-alert{color:#b24414}
+.hc-dialog .hc-status{margin:8px 22px 14px;font-size:13px;color:#165f69}
+.hc-dialog .hc-status:empty{display:none}
+.hc-action{padding:7px 0 12px}
+.hc-dialog article,.hc-result{margin:8px 0;padding:11px 14px;background:#f0f6f8;border-radius:10px}
+.hc-small,.hc-dialog .hc-small{font-size:12px;color:#577084}
+.hc-primary,.hc-link,.hc-quiet,.hc-notice button{height:auto;display:inline-flex;align-items:center;justify-content:center;width:auto;cursor:pointer;border:0;padding:10px 14px;font:bold 13px/1.45 system-ui,sans-serif;letter-spacing:-.01em;border-radius:9px;background:#0d635f;color:#fff}
+.hc-link,.hc-notice button{color:#075d57;background:#e0f3ee;margin:2px 6px 2px 0}
+.hc-quiet{background:#f0f4f7;color:#395468}
+.hc-dialog button.hc-primary{background:#0d635f;color:#fff}
+.hc-dialog button.hc-primary:hover:not(:disabled){background:#084c49;color:#fff}
+.hc-dialog button:focus-visible,.hc-action button:focus-visible,.hc-dialog .hc-toolbar :is(input,select):focus-visible{outline:3px solid #087a69;outline-offset:2px}
+.hc-dialog button:disabled,.hc-action button:disabled{opacity:.65;cursor:wait}
+.hc-dialog .hc-grid{display:grid;gap:13px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin:18px 0}
+.hc-dialog .hc-grid label{display:block;color:#294157;font-weight:600;font-size:13px}
+.hc-dialog .hc-grid .hc-wide{grid-column:1/-1}
+.hc-dialog .hc-grid input{display:block;margin:5px 0 0;padding:10px 11px;font:14px/1.5 system-ui,sans-serif;width:100%;border:1px solid #c7d5df;border-radius:8px;background:#fff;color:#162b43}
+.hc-dialog .hc-grid input:focus{outline:2px solid #0b7166;outline-offset:1px}
+.hc-opt{display:flex!important;align-items:center;gap:7px;padding:9px 10px;background:#ebf8f3;border-radius:8px;color:#07594f;font-size:12px;margin:8px 0;cursor:pointer}
+.hc-opt input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#146861}
+.hc-notice{position:fixed;z-index:2147483630;right:14px;bottom:calc(98px + env(safe-area-inset-bottom));box-shadow:0 6px 25px #142c4c22;background:#173853;color:white;border-radius:12px;padding:10px 14px;max-width:min(460px,90vw);font-size:13px}
+.hc-notice button{margin:3px 0 3px 10px;padding:5px 10px}
+
+.hc-management{width:min(860px,95vw)}
+.hc-dialog .hc-toolbar{display:grid;grid-template-columns:2fr 3fr;gap:12px;margin:18px 0 6px}
+.hc-dialog .hc-toolbar :is(input,select),.hc-dialog .hc-grid select{display:block;background:#fff;color:#153651;min-width:0;width:100%;height:43px;border:1px solid #c7d5df;border-radius:8px;padding:8px 10px;font:14px/1.4 system-ui,sans-serif}
+.hc-dialog .hc-grid select{margin:5px 0 0}
+.hc-dialog .hc-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hc-dialog .hc-section{padding:10px 16px;background:#f5f9fa;border-radius:12px;border:1px solid #e4edf2}
+.hc-dialog .hc-section h4{font-size:14px;color:#0e635c;margin:2px 0 7px}
+.hc-dialog .hc-section dl{margin:0;display:grid;grid-template-columns:minmax(104px,auto) 1fr;align-items:baseline;gap:6px 12px;font-size:13px}
+.hc-dialog .hc-section dt{font-weight:500;margin:0;color:#4c6375}
+.hc-dialog .hc-section dt span{display:inline-block;font-size:11px;color:#657e91;width:20px}
+.hc-dialog .hc-section dd{padding:0;margin:0;font-weight:600;color:#143249;overflow-wrap:anywhere}
+.hc-dialog .hc-section .hc-empty{color:#92a5b0}
+.hc-dialog .hc-review-label{color:#805218;background:#fdf1db;font-size:11px;border-radius:4px;padding:2px 5px;margin-left:6px}
+.hc-management footer{justify-content:space-between}
+@media(max-width:620px){.hc-dialog .hc-toolbar,.hc-dialog .hc-sections{grid-template-columns:1fr}.hc-dialog .hc-toolbar{gap:6px}.hc-dialog section{padding:0 15px 10px}.hc-dialog .hc-section{padding:10px 12px}.hc-dialog footer{padding:12px 15px}.hc-management footer span{font-size:11px}}
+</style><script>window.BazHospitalConfig=Object.freeze({"read":true,"fill":true,"admin":true,"onDemand":true,"endpoint":"https://yuyoung-production.coaptation.workers.dev","home":false});
+/* Loaded only in a catalog-enabled build. This client never sends a Handover,
+ * attachment or notification, including on recovery. */
+(function(g){
+  'use strict';
+  const cfg=g.BazHospitalConfig;
+  if(cfg?.read!==true||!cfg.endpoint)return;
+  const endpoint=new URL(cfg.endpoint,location.href);
+  if(endpoint.origin!==location.origin&&endpoint.origin!=='https://yuyoung-production.coaptation.workers.dev')return;
+  const memory=new Map(),confirmedBy=new WeakMap(),inFlight=new Map(),pending=new Map();
+  const prefix='baz:hc:v2:',trim=v=>String(v??'').trim();
+  const cacheable=['thin','rich','weekly','inspection'];
+  let running=false,timer=null,lastAccount='',statusNode=null,generation=0,expiryTimer,expiresAt=0;
+  const id=()=>crypto.randomUUID();
+  const fail=(message,code='NETWORK',status=0)=>Object.assign(Error(message),{code,status});
+  function auth(){
+    try{
+      const token=g.BazAuth?.token()||'',body=token.split('.')[0].replace(/-/g,'+').replace(/_/g,'/');
+      const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body),c=>c.charCodeAt(0))));
+      if(!claims.u||!(Number(claims.l)>=1)||!(claims.e*1000>Date.now()))return null;
+      return {token,key:JSON.stringify([claims.u,claims.l,claims.av||'',claims.ep||0]),level:Number(claims.l),expires:Number(claims.e)*1000};
+    }catch{return null;}
+  }
+  let lastToken='',accessEpoch=0,pausedFor='',confirmedAt=0;
+  // Remember a server stop across tabs and reloads. Only a successful list
+  // started after that stop may resume this owner's confirmed operations.
+  const localStops=new Map(),stopKey=owner=>prefix+'hold:'+owner;
+  const fillStop=owner=>cfg.fill&&(localStops.get(owner)||safe(()=>localStorage.getItem(stopKey(owner))))||'';
+  function stopFills(owner){
+    if(!cfg.fill)return;
+    const stamp=id();
+    try{localStorage.setItem(stopKey(owner),stamp);localStops.delete(owner);}
+    catch{localStops.set(owner,stamp);}
+  }
+  function confirmFills(owner,prior,stopped){
+    if(!cfg.fill)return false;
+    if(stopped){stopFills(owner);return false;}
+    if(!prior||fillStop(owner)!==prior)return false;
+    localStops.delete(owner);
+    safe(()=>{if(localStorage.getItem(stopKey(owner))===prior)localStorage.removeItem(stopKey(owner));});
+    return !fillStop(owner);
+  }
+  function reset(account,signal=false,denied=signal){
+    confirmedAt=0;
+    if(denied)pausedFor=account;
+    accessEpoch++;generation++;inFlight.clear();
+    if(statusNode){statusNode.remove();statusNode=null;}
+    safe(()=>sessionStorage.removeItem(prefix+'handover-meta'));
+    for(const scope of cacheable){
+      const key=prefix+account+':'+scope;
+      memory.delete(key);
+      try{localStorage.removeItem(key);sessionStorage.removeItem(key);}catch{}
+    }
+    // A denial observed by one tab must also cancel pending replies in
+    // other tabs of this principal. Do not publish tokens or patient-site data.
+    if(signal)safe(()=>{
+      const key=prefix+'deny:'+account;
+      localStorage.setItem(key,'1');localStorage.removeItem(key);
+    });
+    g.dispatchEvent(new CustomEvent('hospital-access-lost'));
+  }
+  function account(){
+    const a=auth();
+    if(lastAccount&&(a?.key!==lastAccount||a.token!==lastToken)){
+      const prior=lastAccount;lastAccount=lastToken='';reset(prior);
+    }
+    if(!a)throw fail('다시 로그인해 주세요.','AUTH',401);
+    lastAccount=a.key;lastToken=a.token;
+    if(expiresAt!==a.expires){
+      clearTimeout(expiryTimer);expiresAt=a.expires;
+      expiryTimer=setTimeout(()=>{expiresAt=0;safe(account);},Math.min(2147483000,Math.max(1,a.expires-Date.now()+1)));
+    }
+    return a;
+  }
+  async function request(payload,timeout=10000,owner){
+    const a=account(),issued=accessEpoch;
+    if(owner&&owner!==a.key)throw fail('처음 저장한 계정으로 확인해 주세요.','AUTH',403);
+    const editing=payload.action==='hospital_fill_missing'||payload.action==='hospital_decide';
+    if(editing&&fillStop(a.key))
+      throw fail('병원정보 보완이 보류 중입니다. 서비스 재개 후 목록을 새로고침하세요.','DISABLED',503);
+    const controller=new AbortController(),t=setTimeout(()=>controller.abort(),timeout);
+    try {
+      const response=await fetch(endpoint.href,{method:'POST',cache:'no-store',redirect:'error',
+        credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({...payload,token:a.token}),signal:controller.signal});
+      const body=await response.json().catch(()=>null);
+      if(account().token!==a.token||issued!==accessEpoch)throw fail('로그인 상태를 다시 확인하세요.','AUTH',403);
+      if(response.status===401||response.status===403&&(payload.action==='hospital_list'||body?.code==='FORBIDDEN')||
+          body?.code==='DISABLED'&&payload.action==='hospital_list')reset(a.key,true);
+      if(editing&&body?.code==='DISABLED')stopFills(a.key);
+      if(!response.ok||!body?.success)throw Object.assign(fail(body?.error||'병원정보 요청에 실패했습니다.',body?.code||'RESPONSE',response.status),{body});
+      return body;
+    }finally{clearTimeout(t);}
+  }
+  const valid=d=>d?.success===true&&d.rev&&Array.isArray(d.data)&&d.data.length>0&&d.count===d.data.length;
+  function read(key){
+    try{return memory.get(key)||JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}
+  }
+  // [sign-in expiry, revision, last server confirmation, body timestamp].
+  // Old three-field markers remain readable. A body from another tab cannot
+  // inherit the preview grant of a different session or a different revision.
+  function tabProof(a,key,body){
+    return safe(()=>{
+      const m=JSON.parse(sessionStorage.getItem(key)||'null');
+      if(!body||!Array.isArray(m)||m[0]!==a.expires||m[1]!==body.rev)return null;
+      const stored=m[3]??m[2];
+      if(!Number.isSafeInteger(stored)||!Number.isSafeInteger(m[2])||m[2]<stored||m[2]>Date.now())return null;
+      if(stored!==body.seenAt&&!(memory.get(key)===body&&m[2]===body.seenAt))return null;
+      return {stored,confirmed:m[2]};
+    });
+  }
+  function remember(scope,data,proof=null){
+    if(!cacheable.includes(scope))return false;
+    const a=account(),key=prefix+a.key+':'+scope;
+    if(!valid(data)||data.source!=='cloudflare'||data.scope!==scope)return false;
+    const item={...data,seenAt:Date.now()};
+    memory.set(key,item);
+    confirmedBy.set(item,a.token);
+    try{
+      // Do not serialize/write the entire directory again on a confirmed hit.
+      // Only renew this tab's marker after receiving a valid server reply.
+      if(!proof)localStorage.setItem(key,JSON.stringify(item));
+      sessionStorage.setItem(key,JSON.stringify([a.expires,item.rev,item.seenAt,proof?.stored??item.seenAt]));
+    }catch{}
+    return true;
+  }
+  async function list(scope='rich',force=false){
+    if(!cacheable.includes(scope))throw fail('이 조회는 전용 화면에서만 열 수 있습니다.','SCOPE',400);
+    const a=account(),key=prefix+a.key+':'+scope;
+    const active=inFlight.get(key);
+    if(active){
+      if(!force||!active.conditional)return active;
+      // A force request may join a full read. If a conditional read is in
+      // progress, queue just one full read and do not retry after denial.
+      const renew=()=>{
+        if(auth()?.token!==a.token||generation!==active.issued)throw fail('로그인 상태를 확인하세요.','AUTH',401);
+        return list(scope,true);
+      };
+      if(!active.renewal)active.renewal=active.then(renew,e=>{
+        if(e.status===401||e.status===403||e.code==='DISABLED')throw e;
+        return renew();
+      });
+      return active.renewal;
+    }
+    const previous=read(key),issued=generation,priorStop=fillStop(a.key);
+    const wantHints=scope==='thin'&&(cfg.home||page==='index.html');
+    const cached=valid(previous)&&(!wantHints||previous.serialHints===true)&&previous.scope===scope&&previous.source==='cloudflare'?previous:null;
+    const proof=cached&&tabProof(a,key,cached);
+    const confirmed=proof?.confirmed??cached?.seenAt;
+    if(proof&&!force&&scope===bootScope&&bootList===undefined&&page!=='handover.html'){
+      const age=Date.now()-confirmed;
+      if(age>=0&&age<300000)preview={...cached,seenAt:confirmed,stale:true,checking:true};
+    }
+    const task=(async()=>{
+      try{
+        const d=await request({action:'hospital_list',scope,...wantHints?{serialHints:true}:{},rev:force?'':cached?.rev||''},10000,a.key);
+        if(issued!==generation){
+          if(auth()?.key!==a.key)throw fail('사용자가 바뀌었습니다.','AUTH',403);
+          if(!memory.has(key)&&!inFlight.has(key))throw fail('목록을 다시 확인하세요.','INVALID',409);
+          return memory.get(key)||inFlight.get(key);
+        }
+        const reuse=d.nochange&&cached&&!force&&d.rev===cached.rev&&d.count===cached.count;
+        if(d.nochange&&!reuse)throw fail('병원정보DB 버전을 확인하세요.','INVALID',422);
+        const value=reuse?{...d,data:cached.data,nochange:false}:d;
+        if(!remember(scope,value,reuse?proof:null))throw fail('병원정보DB 응답을 확인하세요.','INVALID',422);
+        // Only a server-confirmed list can resume work held on an access loss.
+        confirmedAt=Date.now();
+        const resumed=confirmFills(a.key,priorStop,d.fillPaused===true)||pausedFor===a.key;
+        if(resumed)pausedFor='';
+        if(cfg.fill&&(resumed||[...pending.values()].some(x=>x.owner===a.key&&x.awaitList)))schedule(10);
+        return memory.get(key);
+      }catch(e){
+        if(e.status===401||e.status===403||e.code==='DISABLED'||issued!==generation||auth()?.token!==a.token)throw e;
+        if(cached&&(proof||confirmedBy.get(cached)===a.token)&&Date.now()>=confirmed&&Date.now()-confirmed<86400000&&(!e.status||e.status>=500)){
+          notice('연결 대기 · '+stamp(confirmed)+'에 확인한 병원 목록입니다.',()=>location.reload());
+          return {...cached,seenAt:confirmed,stale:true};
+        }
+        throw e;
+      }finally{if(issued===generation)inFlight.delete(key);}
+    })();
+    task.conditional=!!cached&&!force;
+    task.issued=issued;
+    inFlight.set(key,task);
+    return task;
+  }
+  function stamp(value){
+    if(!value)return '확인 전';
+    return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  }
+  function notice(message,retry,caption='다시 시도'){
+    if(!document.body)return;
+    if(!statusNode||!statusNode.isConnected){
+      statusNode=document.createElement('div');statusNode.className='hc-notice';
+      statusNode.setAttribute('role','status');document.body.append(statusNode);
+    }
+    statusNode.hidden=false;statusNode.textContent=message;
+    if(retry){
+      const button=document.createElement('button');button.type='button';button.textContent=caption;
+      button.onclick=()=>{button.disabled=true;Promise.resolve().then(retry).catch(e=>notice(e.message||'다시 확인하세요.')).finally(()=>button.disabled=false);};statusNode.append(button);
+    }
+    clearTimeout(statusNode.hide);
+    if(!retry){const node=statusNode;node.hide=setTimeout(()=>{node.hidden=true;},5500);}
+  }
+  function invalidate(edit){
+    const a=auth();if(!a)return;
+    const loading=new Set(inFlight.keys());
+    generation++;inFlight.clear();
+    let updated;
+    for(const scope of ['rich','weekly','thin','inspection']){
+      const k=prefix+a.key+':'+scope;
+      const old=memory.get(k);
+      // Use an incremental response only when it completely describes the change.
+      if(scope==='rich'&&old&&edit?.previousRev===old.rev&&old.count===edit.count&&!loading.has(k)){
+        const changes=edit.results.filter(r=>r.status==='applied');
+        const index=old.data.findIndex(h=>h.id===edit.hospitalId);
+        if(index>=0&&changes.length&&changes.every(r=>['sn','hpVer','uiVer'].includes(r.field)&&old.data[index][r.field]===r.previous)){
+          const data=old.data.slice();
+          data[index]={...data[index],filledAt:edit.filledAt,...Object.fromEntries(changes.map(r=>[r.field,r.value]))};
+          const next={...old,data,rev:edit.rev,sourceCheckedAt:edit.sourceCheckedAt,filledAt:edit.filledAt};
+          if(remember(scope,next)){updated=memory.get(k);continue;}
+        }
+      }
+      memory.delete(k);try{localStorage.removeItem(k);sessionStorage.removeItem(k);}catch{}
+    }
+    g.dispatchEvent(new CustomEvent('hospital-updated',{detail:updated}));
+  }
+  function safe(fn){try{return fn();}catch{return null;}}
+  const queueKey=x=>prefix+'queue:'+x.owner+':'+x.payload.operationId;
+  function persist(x){
+    const key=queueKey(x);
+    pending.set(key,x);
+    try{x.persisted=true;localStorage.setItem(key,JSON.stringify(x));return true;}
+    catch{x.persisted=false;return false;}
+  }
+  function forget(x){
+    const key=queueKey(x);pending.delete(key);safe(()=>localStorage.removeItem(key));
+  }
+  function restore(){
+    const a=auth();if(!a)return;
+    safe(()=>{
+      for(let i=localStorage.length-1;i>=0;i--){
+        const key=localStorage.key(i);
+        if(!key?.startsWith(prefix+'queue:'+a.key+':')||pending.has(key))continue;
+        const x=safe(()=>JSON.parse(localStorage.getItem(key)));
+        if(x?.owner!==a.key||x?.payload?.action!=='hospital_fill_missing'||!['handover','inspection'].includes(x.payload.source))continue;
+        if(Date.now()-x.created>7*86400000){localStorage.removeItem(key);continue;}
+        pending.set(key,x);
+      }
+    });
+  }
+  function schedule(ms=0){
+    if(!cfg.fill)return;
+    clearTimeout(timer);timer=setTimeout(()=>drain().catch(()=>{}),ms);
+  }
+  function retry(){
+    restore();
+    for(const x of pending.values())if(x.owner===auth()?.key&&x.ready&&!x.blocked){x.tries=0;x.next=0;persist(x);}
+    schedule();
+  }
+  function held(x){
+    return x.owner===pausedFor||!!fillStop(x.owner)||!!x.awaitList&&(lastAccount!==x.owner||confirmedAt<x.awaitList);
+  }
+  async function drain(){
+    const owner=auth()?.key;
+    if(running||!cfg.fill||!owner||pausedFor===owner||fillStop(owner))return;
+    running=true;
+    try{
+      // Local coordination only. The Worker independently deduplicates record IDs.
+      if(g.navigator?.locks?.request)await navigator.locks.request(prefix+'drain:'+owner,()=>processQueue(owner));
+      else await processQueue(owner);
+    }finally{
+      running=false;
+      const a=auth();
+      const next=[...pending.values()].filter(x=>x.owner===a?.key&&x.ready&&!held(x)&&!x.blocked&&x.tries<4);
+      if(next.length)schedule(Math.max(0,Math.min(...next.map(x=>x.next||0))-Date.now()));
+    }
+  }
+  const checking=new Set(),inspected=new Set();
+  async function inspectUnconfirmed(x){
+    if(x.owner!==account().key||x.ready||x.payload.source!=='handover')return;
+    const {hospitalId,recordId}=x.payload,key=queueKey(x);
+    if(checking.has(key))return;
+    checking.add(key);
+    try{
+      const r=await request({action:'hospital_record_status',hospitalId,recordId},6500,x.owner);
+      // A late ack or another tab may have removed or completed this entry.
+      if(x.ready||pending.get(key)!==x||safe(()=>JSON.parse(localStorage.getItem(key)))?.ready)return;
+      if(r.state==='done'){forget(x);return;}
+      if(r.state==='manual'){
+        const review=async()=>{
+          if(x.owner!==account().key)return;
+          const d=await list('rich',true),h=d.data.find(h=>h.id===hospitalId);
+          if(!h||d.stale||x.owner!==account().key)return notice('병원정보를 다시 확인하세요.');
+          const items=Object.entries(x.payload.fields).map(([key,v])=>({sn:'장비 S/N',uiVer:'UI',hpVer:'HP'})[key]+' '+v);
+          const msg=h.name+' · 이전에 입력한 값\n'+items.join('\n')+'\n\n원본 응답이 없어 자동 저장하지 않았습니다. 병원 상세에서 직접 확인한 뒤 기기에 보관한 후보를 지울까요?';
+          if(confirm(msg)){forget(x);notice('보완 후보를 지웠습니다. 기존 현장처리 기록은 유지됩니다.');}
+        };
+        notice('기존 업무 기록 확인 · 병원정보는 직접 대조하세요.',review,'입력값 보기');
+      }else notice('시트 저장 미확인 · 병원정보 보완 보류',()=>inspectUnconfirmed(x),'기록 확인');
+    }catch(e){
+      if(auth()?.key===x.owner)notice('원본 기록 확인이 필요합니다. 병원정보는 변경하지 않았습니다.',()=>inspectUnconfirmed(x),'기록 확인');
+    }finally{checking.delete(key);}
+  }
+  async function processQueue(owner){
+      if(auth()?.key!==owner)return;
+      restore();
+      for(let x of [...pending.values()]){
+        if(fillStop(owner))return;
+        if(x.owner!==auth()?.key||x.owner!==owner||pausedFor===owner)continue;
+        const key=queueKey(x);
+        // A different tab might have already handled the stored operation.
+        if(x.persisted){
+          const stored=safe(()=>localStorage.getItem(key));
+          if(stored===null&&safe(()=>localStorage.length)!=null){pending.delete(key);continue;}
+          const newer=stored&&safe(()=>JSON.parse(stored));
+          if(newer?.owner===owner&&newer.payload?.action==='hospital_fill_missing'&&queueKey(newer)===key){
+            pending.set(key,newer);x=newer;
+          }
+        }
+        if(!x.ready){
+          if(x.payload.source==='handover'&&Date.now()-x.created>45000&&!inspected.has(key)){
+            inspected.add(key);
+            // Do not delay any confirmed fills while looking up an uncertain result.
+            void inspectUnconfirmed(x).catch(()=>{});
+          }
+          continue;
+        }
+        if(held(x)||x.blocked||x.tries>=4||x.next>Date.now())continue;
+        try{
+          const result=await request(x.payload,cfg.queueTimeout||6500,x.owner);
+          forget(x);
+          const count=result.results.filter(r=>r.status==='review').length;
+          if(result.results.some(r=>r.status==='applied'))invalidate(result);
+          notice(x.payload.reviewSerial?(count?'현장 기록 저장 완료 · 장비 S/N 차이는 관리자 확인 대기 중입니다.':'현장 기록 저장 완료 · 원본 장비 번호와 일치합니다.'):count?'현장처리 저장 완료 · 병원정보 '+count+'개 항목 검토 대기':'현장처리 저장 완료 · 병원정보 반영 완료');
+        }catch(e){
+          if(e.code==='DISABLED'||e.code==='AUTH'||e.status===401||e.code==='FORBIDDEN'){
+            if(!fillStop(x.owner))stopFills(x.owner);
+            x.awaitList=Date.now();persist(x);
+            if(auth()?.key===x.owner)notice('기록 저장 완료 · 목록 새로고침으로 권한과 서비스 재개를 확인하면 병원정보를 보완합니다.');
+            return;
+          }
+          if(auth()?.key!==x.owner)return;
+          if(e.status>=400&&e.status<500&&![408,425,429].includes(e.status)){
+            x.blocked=true;persist(x);
+            notice((x.payload.source==='inspection'?'점검 내역서 · ':'현장처리는 저장됐습니다. ')+'병원정보 확인 필요 · '+e.message);
+            continue;
+          }
+          x.tries++;x.next=Date.now()+([2500,12000,60000,180000][x.tries-1]||180000);
+          persist(x);
+          notice(x.payload.source==='inspection'?'점검 내역서 · 시트 확인 및 병원정보 반영 대기':'현장처리 저장 완료 · 병원정보 반영 대기',retry);
+        }
+      }
+  }
+  function eligible(h){
+    return h&&h.id&&h.origin==='source'&&!h.ambiguous&&!/데모|가상|시연|샘플|테스트|대여|demo|sample|test/i.test(h.name)&&!/[,;/|\s、，]/.test(trim(h.sn));
+  }
+  // Candidates are per tab and per selected device. Only user input events arm them.
+  function sourceNote(row){
+    if(!Array.isArray(row?.sourceReview)||!row.sourceReview.length)return '';
+    const labels={sn:'장비 S/N',uiVer:'UI 버전',hpVer:'HP 버전',address:'주소',region:'지역',client:'거래처',sales:'영업 담당자',ncare:'N-CARE',
+      paidStart:'유상판매 시작일',handpiece:'핸드피스',ncareStart:'N-CARE 시작일',ncareEnd:'N-CARE 종료일',equipmentSaleDate:'장비 판매 일자'};
+    const names=row.sourceReview.filter(k=>Object.hasOwn(labels,k)).map(k=>labels[k]).join(' · ');
+    return names?names+' 항목은 원본과 달라 이전 입력을 보류했습니다. 현재 원본을 표시합니다. 수정이 필요하면 관리자에게 알려 주세요.':'';
+  }
+  function tracker(anchor,inputs) {
+    if(!cfg.fill)return null;
+    let selected=null,reviewRow=null,rev='',touched={},box;
+    let warning;
+    function pick(row,version){
+      warning?.remove();warning=null;
+      const message=sourceNote(row);
+      if(message){
+        warning=document.createElement('p');warning.setAttribute('role','status');
+        warning.className='hc-alert';warning.dataset.hcReview='source';
+        warning.style.cssText='margin:8px 0;padding:10px 12px;border:1px solid #e7c475;border-radius:10px;background:#fff8e8;color:#623b0e;font:500 13px/1.55 system-ui;overflow-wrap:anywhere';
+        warning.textContent=message;anchor.after(warning);
+      }
+      reviewRow=row?.sn&&eligible({...row,sn:''})&&(row.sourceSN??row.sn)?row:null;
+      touched={};selected=eligible(row)?row:null;rev=version||'';
+      if(box)box.remove();box=null;
+    }
+    function paint(){
+      if(!selected)return;
+      const list=Object.keys(touched);
+      if(!list.length){box?.remove();box=null;return;}
+      if(!box){
+        box=document.createElement('label');box.className='hc-opt';
+        const check=document.createElement('input');check.type='checkbox';check.checked=true;
+        box.append(check,document.createElement('span'));anchor.after(box);
+      }
+      box.lastChild.textContent='병원정보DB의 빈칸도 채우기 · '+list.map(k=>({sn:'장비 S/N',uiVer:'UI',hpVer:'HP'})[k]).join(', ');
+    }
+    for(const [field,el] of Object.entries(inputs)){
+      el?.addEventListener('input',e=>safe(()=>{
+        if(!e.isTrusted||!selected||selected[field]||selected.sourceReview?.includes(field)||field==='uiVer'&&selected.uiBlank===false)return;
+        const v=el.id==='version'?trim(el.value).split('/')[0].trim():trim(el.value);
+        if(v)touched[field]=v;else delete touched[field];
+        paint();
+      }));
+    }
+    function snapshot(values){
+      const given=trim(values.sn);
+      if(reviewRow&&rev&&trim(values.hosp||values.hospitalName)===reviewRow.name&&
+        !/데모|임시|대여|demo/i.test(values.eqKind||'')&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(given)&&
+        !/sample|test|demo|virtual|unknown|null/i.test(given)&&
+        !String(reviewRow.sourceSN??reviewRow.sn).normalize('NFKC').toUpperCase().split(/[,;/|\s、，]+/).includes(given.toUpperCase()))
+          return {owner:account().key,rev,hospitalId:reviewRow.id,reviewSerial:true,fields:{sn:given}};
+      if(!rev||!selected||trim(values.hosp||values.hospitalName)!==selected.name||!box?.firstChild.checked||
+        /데모|임시|대여|demo/i.test(values.eqKind||''))return null;
+      const sn=trim(values.sn);
+      if(!sn||/[,;/|\s、，]/.test(sn)||selected.sn&&sn!==selected.sn||!selected.sn&&sn!==touched.sn)return null;
+      const valuesByField={sn,uiVer:trim(values.verUI),hpVer:trim(values.verHP)};
+      const fields=Object.fromEntries(Object.entries(touched).filter(([k,v])=>v===valuesByField[k]));
+      if(!Object.keys(fields).length)return null;
+      const owner=account().key;
+      if(!selected||!rev)return null;
+      return {owner,rev,hospitalId:selected.id,fields};
+    }
+    const slots=new Map();let active='';
+    g.addEventListener('hospital-access-lost',()=>{slots.clear();active='';pick(null);});
+    function activate(key,row,version){
+      if(key===active&&row?.id===(selected||reviewRow)?.id&&version===rev)return;
+      if(active)slots.set(active,{selected,rev,touched,enabled:box?.firstChild.checked!==false});
+      active=key;
+      const prior=slots.get(key);
+      pick(row,version);
+      if(selected&&prior?.selected?.id===selected.id&&prior.rev===version){
+        selected=prior.selected;rev=prior.rev;touched=prior.touched;paint();
+        if(box)box.firstChild.checked=prior.enabled;
+      }
+    }
+    return {pick,snapshot,activate};
+  }
+  function reserve(candidate,recordId,source,extra={}){
+    if(!candidate||!recordId||!cfg.fill)return;
+    const {owner,fields,rev,hospitalId}=candidate;
+    if(account().key!==owner)return;
+    const operationId=source==='inspection'?extra.publicationId:recordId;
+    const payload={action:'hospital_fill_missing',operationId,recordId,source,fields,rev,hospitalId,...candidate.reviewSerial?{reviewSerial:true}:{},...extra};
+    const x={owner,created:Date.now(),ready:false,payload,tries:0,next:0};
+    const key=queueKey(x);
+    if(pending.has(key))return;
+    pending.set(key,x);
+    // Leave the existing send path and its request body entirely alone.
+    setTimeout(()=>{if(pending.get(key)===x&&!x.ready)persist(x);},0);
+    return x;
+  }
+  function settle(recordId,success,receipt){
+    if(!cfg.fill||!recordId)return;
+    const owner=auth()?.key;
+    if(!owner)return;
+    if(![...pending.values()].some(x=>x.owner===owner&&x.payload.recordId===recordId)){
+      const key=prefix+'queue:'+owner+':'+recordId;
+      const stored=safe(()=>JSON.parse(localStorage.getItem(key)));
+      if(stored?.owner===owner&&stored.payload?.action==='hospital_fill_missing'&&stored.payload.recordId===recordId&&
+         stored.payload.operationId===recordId&&Date.now()-stored.created<7*86400000)pending.set(key,stored);
+    }
+    for(const x of pending.values()){
+      if(x.owner!==owner||x.payload.recordId!==recordId||x.ready)continue;
+      if(!success){forget(x);continue;}
+      if(receipt)x.payload.receipt=receipt;
+      x.ready=true;
+      if(pausedFor===owner||fillStop(owner))x.awaitList=Date.now();
+      const saved=persist(x);
+      if(x.awaitList){
+        notice(saved?'기록 저장 완료 · 병원정보 권한을 다시 확인한 후 빈칸을 채웁니다.':'기록 저장 완료 · 보완 대기열과 병원정보 권한을 확인하세요.');
+        continue;
+      }
+      if(x.payload.source==='inspection')notice(saved?'점검 내역서 · 장비별 시트 기록 확인 중':'병원정보 반영 필요 · 대기열 저장 공간을 확인하세요.',saved?null:retry);
+      else notice(saved?'현장처리 저장 완료 · 병원정보 반영 중':'현장처리 저장 완료 · 병원정보 반영 필요',saved?null:retry);
+      schedule(10);
+    }
+  }
+  function bindInspection(snapshot,requestId,publicationId,recordId){
+    if(!snapshot||!publicationId||!recordId)return;
+    reserve(snapshot,recordId,'inspection',{requestId,publicationId});
+    // Worker checks the actual per-device Sheet receipt, including separate-sheet jobs.
+    settle(recordId,true);
+  }
+  const checkIdentity=()=>{if(lastAccount)safe(account);};
+  g.addEventListener('focus',checkIdentity);
+  g.addEventListener('baz-auth-login',checkIdentity);
+  g.addEventListener('baz-auth-logout',()=>{
+    const former=lastAccount||bootOwner||session?.key;
+    lastAccount=lastToken='';expiresAt=0;clearTimeout(expiryTimer);
+    if(former)reset(former);
+  });
+  g.addEventListener('storage',e=>{
+    if(!e.newValue||!e.key?.startsWith(prefix+'deny:'))return;
+    const key=lastAccount||auth()?.key;
+    if(key&&e.key===prefix+'deny:'+key)reset(key,false,true);
+  });
+  g.addEventListener('pageshow',checkIdentity);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkIdentity();});
+  if(cfg.fill){
+    g.addEventListener('pagehide',()=>{
+      for(const x of pending.values())if(!x.persisted&&x.owner===auth()?.key)persist(x);
+    });
+    g.addEventListener('focus',()=>{if([...pending.values()].some(x=>!x.ready&&Date.now()-x.created>45000))schedule(200);});
+    g.addEventListener('online',()=>schedule(200));
+    g.addEventListener('pageshow',()=>schedule(100));
+    g.addEventListener('storage',e=>{if(e.key?.startsWith(prefix+'queue:')&&!e.newValue)pending.delete(e.key);});
+  }
+  // Start the independent lookup as soon as auth.js has provided a live session.
+  // A single consumer shares even a response that finishes before form parsing.
+  const page=location.pathname.split('/').pop();
+  const bootScope=cfg.home?'thin':{'index.html':'thin','weekly.html':'weekly','inspection.html':'inspection',
+    'dashboard-pc.html':'thin','hospital-pc.html':'rich','handover.html':'rich'}[page];
+  let bootList,bootOwner,preview,bootGeneration,cancelDemand;
+  // An unopened search or report needs no directory. Delay only repeat visits
+  // in this tab. Do not read or expose cached rows until a consumer starts.
+  const session=bootScope&&auth();
+  let deferred=!!(cfg.onDemand&&session&&!location.search&&!location.hash&&
+    (cfg.home||page==='index.html'||page==='weekly.html'||page==='inspection.html')&&safe(()=>{
+      const key=prefix+session.key+':'+bootScope;
+      const marker=JSON.parse(sessionStorage.getItem(key)||'null');
+      const age=Date.now()-marker?.[2];
+      return marker?.[0]===session.expires&&!!marker[1]&&age>=0&&age<300000;
+    }));
+  function begin(){
+    deferred=false;
+    if(bootList||!bootScope||!(bootOwner=auth()?.key))return;
+    bootGeneration=generation;
+    bootList=list(bootScope);
+    bootList.then(()=>{preview=null;},()=>{preview=null;});
+  }
+  if(!deferred&&session)begin();
+  function onUse(scope,ids,run){
+    let controller,started=false;
+    const start=()=>{
+      if(started)return;
+      started=true;
+      controller?.abort();
+      return run();
+    };
+    if(scope!==bootScope||!deferred){start();return start;}
+    const controls=ids.map(name=>document.getElementById(name)).filter(Boolean);
+    if(!controls.length||controls.includes(document.activeElement)){start();return start;}
+    controller=new AbortController();
+    cancelDemand=()=>{started=true;controller.abort();cancelDemand=null;};
+    for(const el of controls)for(const event of ['pointerdown','focus','input','change','click'])
+      el.addEventListener(event,start,{capture:true,signal:controller.signal});
+    return start;
+  }
+  function initialList(scope,force=false,show){
+    if(deferred&&scope===bootScope){
+      cancelDemand?.();
+      deferred=false;
+      if(!force)begin();
+    }
+    if(!bootList||scope!==bootScope)return list(scope,force);
+    const initial=bootList,previous=preview;
+    bootList=preview=null;
+    if(bootOwner!==auth()?.key)return list(scope,force);
+    if(force)return list(scope,true);
+    if(previous&&bootGeneration===generation&&!force&&show)safe(()=>show(previous));
+    return initial.then(d=>{
+      const owner=account().key;
+      if(d.stale)notice('연결 대기 · '+stamp(d.seenAt)+'에 확인한 병원 목록입니다.',()=>location.reload());
+      return owner===bootOwner&&generation===bootGeneration&&(d.stale||memory.get(prefix+owner+':'+scope)?.rev===d.rev)?d:list(scope,force);
+    });
+  }
+  const handoverList=()=>initialList('rich');
+  function initialFormPermission(){
+    if(page!=='handover.html'||!bootList||!session||bootOwner!==session.key)return null;
+    const issued=accessEpoch,token=session.token;
+    return bootList.then(d=>!!(d&&!d.stale&&d.success&&d.scope==='rich'&&d.source==='cloudflare'&&
+      auth()?.token===token&&issued===accessEpoch&&generation===bootGeneration&&confirmedBy.get(d)===token),()=>false);
+  }
+  g.BazHospital={initialFormPermission,list,initialList,sourceNote,onUse,handoverList,remember:(scope,data)=>remember(scope,data),request,account,notice,stamp,invalidate,tracker,reserve,settle,
+    bindInspection,safe,retry,eligible,id,fill:cfg.fill===true,admin:cfg.admin===true};
+})(window);
+
+var HANDOVER_URL='https://script.google.com/macros/s/AKfycbwhf3fnxQPSM4cDLVEls0gtGgVGIpNOP83gMiBn-7JZmWciIsAlxyf4cYmPRiA2Ct0/exec';   /* 예) 'https://script.google.com/macros/s/XXXX/exec' */
+/* 기존 기록용 URL (HANDOVER_URL 미설정 시 폴백) — 기록 전용이므로 조회용 병원정보DB로 바꾸지 말 것 */
+var AS_URL='https://script.google.com/macros/s/AKfycbyczlPA1LiQtO-425-zJXsL3UGpRvlkijetDn3Oo4mffqYysjmN4VpK7z_j4lZqgN8/exec';
+function postUrl(){ return HANDOVER_URL || AS_URL; }
+/* [보안] 조회 API 인증 토큰 부착 헬퍼 (auth.js의 BazAuth.withToken 사용) */
+function _tk(u){ try{ return (window.BazAuth&&BazAuth.withToken)?BazAuth.withToken(u):u; }catch(e){ return u; } }
+/* 타임아웃이 있는 JSON GET — 무한 대기하지 않는다.
+   반환 {kind:'json'|'html'|'parse'|'timeout'|'network', data} */
+function bazGetJson(url, ms){
+  var ctl=('AbortController' in window)?new AbortController():null;
+  var t=ctl?setTimeout(function(){ try{ ctl.abort(); }catch(e){} }, ms||15000):null;
+  return fetch(url, ctl?{method:'GET',signal:ctl.signal}:{method:'GET'})
+    .then(function(r){ if(t) clearTimeout(t); return r.text(); })
+    .then(function(txt){
+      if(/^\s*</.test(txt)) return {kind:'html', data:null};
+      try{ return {kind:'json', data:JSON.parse(txt)}; }
+      catch(e){ return {kind:'parse', data:null}; }
+    })
+    .catch(function(e){
+      if(t) clearTimeout(t);
+      return {kind:(e && e.name==='AbortError') ? 'timeout' : 'network', data:null};
+    });
+}
+
+
+// Form types and templates have a separate GAS revision. Never render them
+// from storage until the digest and current authenticated reply both match.
+function readCatalogMetadata(){
+  const session=BazHospital.account(),owner=session.key,storageKey='baz:hc:v2:handover-meta';
+  let denied=false;
+  const cancel=()=>{denied=true;};
+  window.addEventListener('hospital-access-lost',cancel);
+  const current=()=>!denied&&BazHospital.safe(()=>BazHospital.account().token)===session.token;
+  const complete=r=>r?.hospdb?.omitted===true&&Object.keys(r.hospdb).every(k=>k==='success'||k==='omitted')&&
+    r.master?.success&&r.contenttpl?.success&&r.weeklyauto?.success&&/^[0-9a-f]{24}$/.test(r.rev);
+  const task=(async()=>{
+    const permission=BazHospital.initialFormPermission();
+    let cached,confirmed=0;
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');
+      if(saved?.owner===owner&&saved.expires===session.expires&&complete(saved.data)){
+        const {hospdb,master,contenttpl,weeklyauto}=saved.data;
+        const bytes=new TextEncoder().encode(JSON.stringify({hospdb,master,contenttpl,weeklyauto}));
+        const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+        const rev=Array.from(sum.slice(0,12),b=>b.toString(16).padStart(2,'0')).join('');
+        if(rev===saved.data.rev){cached=saved.data;confirmed=saved.checkedAt;}
+      }
+    }catch{}
+    if(!current())return null;
+    const recent=()=>Number.isSafeInteger(confirmed)&&Date.now()>=confirmed&&Date.now()-confirmed<45000;
+    if(cached&&recent()&&permission){
+      let timer;
+      const ready=await Promise.race([permission,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),120);})]);
+      clearTimeout(timer);
+      if(!current())return null;
+      if(ready&&recent())return cached;
+    }
+    const checkedAt=Date.now();
+    let d;
+    try{d=await BazHospital.request({action:'hospital_form_options',rev:cached?.rev||''},12000,owner);}
+    catch(e){
+      if(!current()||e?.code!=='FORM_UNAVAILABLE')return null;
+      const res=await bazGetJson(_tk(postUrl()+'?action=handover_bootstrap&omitHospitals=1'),20000);
+      if(!current()||res?.kind!=='json'||!res.data?.success)return null;
+      const {master,contenttpl,weeklyauto,ver}=res.data;
+      d={success:true,master,contenttpl,weeklyauto,ver};
+    }
+    if(!current()||!d?.success)return null;
+    if(d.nochange){
+      if(!cached||cached.rev!==d.rev)return null;
+      d=cached;
+    }
+    if(complete(d)){
+      const {master,contenttpl,weeklyauto,hospdb,rev,ver}=d;
+      const data={master,contenttpl,weeklyauto,hospdb,rev,ver,success:true};
+      BazHospital.safe(()=>sessionStorage.setItem(storageKey,JSON.stringify({owner,expires:session.expires,checkedAt,data})));
+    }
+    return d;
+  })().catch(()=>null).finally(()=>window.removeEventListener('hospital-access-lost',cancel));
+  return {owner,task,current};
+}
+var earlyCatalogMetadata=window.BazHospital?.safe(readCatalogMetadata);
+
+</script>
+<link rel="stylesheet" href="css/work-flow.css?v=282"><script src="js/baz-work-api.js?v=282"></script><script src="js/baz-work-flow.js?v=282"></script><script src="js/baz-inspection-session.js?v=349"></script><script src="js/baz-handover-workflow.js?v=282"></script>
 <!-- 공용 모듈 (빌드 없음 · 정적 배포 그대로 동작 · node require() 로 테스트도 같은 파일을 본다) -->
 <script src="js/baz-dom.js"></script>
-<script src="js/baz-handover-core.js?v=349"></script>
+<script src="js/baz-handover-core.js?v=437"></script>
 <script src="js/baz-handover-parts.js?v=385"></script>
 <link rel="stylesheet" href="css/baz-theme.css?v=307">
 <link rel="stylesheet" href="css/baz-dark-handover.css?v=295">
-<link rel="stylesheet" href="css/baz-quality.css?v=309">
+<link rel="stylesheet" href="css/hospital-639a390844d71e10f14c.css">
 </head>
 <body>
 <header>
@@ -481,6 +1189,7 @@ function buildTextSheet(){
 }
 function curText(){ return TPL==='sheet' ? buildTextSheet() : buildText(); }
 function render(){
+  window.dispatchEvent(new Event('hc-serial-changed'));
   el('preview').textContent=curText();
   var ch=el('costHint');
   if(ch){ var c=BazHandover.parseCost(val('cost')); ch.textContent = (!c.ok) ? ('⚠️ '+c.error) : (c.empty ? '' : c.display+'원'); }
@@ -498,7 +1207,8 @@ function recordId(){
 function resetRecordId(){ RECORD_ID = ''; }
 
 /* 병원정보DB (index.html 임베드본 재사용: n=병원명 s=장비S/N c=N-Care sa=영업담당 r=지역) */
-var HOSPITAL_DB = [{"n": "아산본내과", "s": "BV2039", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "레픽의원", "s": "BWB055", "c": "Standard", "sa": "유비야", "r": "서울 / 경기"}, {"n": "루비의원", "s": "BW3011", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "메이저피부과의원 성신여대", "s": "BX7004", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "스노우의원 천안", "s": "BV4004", "c": "미가입", "sa": "유비야", "r": "대전 / 충청"}, {"n": "예젤의원", "s": "BW7003", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "셀린의원 하남미사", "s": "BWA038", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "스킨다피부과의원 본점", "s": "BYB016/NV46", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "포시즌의원", "s": "BWC013", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "잇츠미의원 평택고덕점", "s": "BV5022", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "오가나셀피부과_동대문점", "s": "BW3007,BX4007", "c": "Premium", "sa": "차성민", "r": "서울 / 경기"}, {"n": "닥터알의원", "s": "BWA005", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "르네의원", "s": "", "c": "미가입", "sa": "한송이", "r": "인천"}, {"n": "오아로피부과 성남", "s": "BX4016", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "에이포의원", "s": "BVB003", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "오체안피부과의원 신사", "s": "BV1007", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "뷰티온의원 인하대점", "s": "BW7002", "c": "미가입", "sa": "유비야", "r": "인천"}, {"n": "다태나의원", "s": "BXA007", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "임이석테마피부과의원", "s": "BX4030", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "스누성형외과의원", "s": "BYA008", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "랑뜨산부인과의원", "s": "BV7010", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "모디헤어플란트의원", "s": "NV59", "c": "Premium", "sa": "유비야", "r": "서울 / 경기"}, {"n": "오가나셀 피부과의원 본점 (청담)", "s": "BW4003/BX8014", "c": "Premium", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "더셀피부과의원 강남본점", "s": "BX7018", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "미세성형외과의원", "s": "BV5005", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "하오덤의원", "s": "", "c": "Basic", "sa": "한송이", "r": "서울 / 경기"}, {"n": "오운의원 구리", "s": "BW3014", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "더차오름의원", "s": "BX3017", "c": "Basic", "sa": "차성민", "r": "경상"}, {"n": "힐하우스피부과의원 대구", "s": "BVB040", "c": "미가입", "sa": "김한림", "r": "대구"}, {"n": "세예의원 강남", "s": "BW8050", "c": "Standard", "sa": "김민주", "r": "서울 / 경기"}, {"n": "벧엘피부과의원", "s": "BX8010", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "맑고고운라벨라의원", "s": "BX4026,BYB002", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "봄여름가을겨울피부과의원", "s": "BYB015", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "프로젝트유의원", "s": "BW1013", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "더힐피부과의원 마포공덕", "s": "BV5027", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "셀린의원 분당", "s": "BW3001", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "리더스피부과의원 압구정", "s": "BYB007", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "스페이스피부과의원", "s": "BY8003", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "이오의원", "s": "BW1002", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "고운몸의원", "s": "BW1001", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "헤브피부과의원", "s": "BY8005", "c": "Basic", "sa": "차성민", "r": "인천"}, {"n": "오라클피부과의원 인천아라", "s": "BX8008", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "신세계안피부과", "s": "BW7038", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "아름다운피부과의원 수원", "s": "BX8003", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "샤인빔의원 강서", "s": "BW7039", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "진스킨의원", "s": "BW1011", "c": "Standard", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "디오디피부과의원 용산", "s": "BX7005", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "고은미래의원 평택점", "s": "BW3006", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "디렉터피부과의원", "s": "BX3003", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "갤러리아피부과의원 성북", "s": "BW9023", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "갤러리아피부과의원 광교", "s": "BXA014", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "갤러리아피부과의원 개포도곡", "s": "BW9021", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "스노우의원 파주운정", "s": "BV5004", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "차오르다의원", "s": "BW9031", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "피에이치디피부과의원", "s": "BWB002", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "오운의원 삼성", "s": "BW9026", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "뷰티스톤의원 합정", "s": "BWA091", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "오마스의원", "s": "BWC005", "c": "Basic", "sa": "김민주", "r": "서울 / 경기"}, {"n": "톤즈의원 인천본점", "s": "BWB009", "c": "미가입", "sa": "손지윤", "r": "인천"}, {"n": "뮤즈의원 강남", "s": "BV1002", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "닥터송포유의원", "s": "BV2004", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "클럽미즈라미체의원 잠실", "s": "BW8045", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "이을성형외과의원", "s": "BW4012", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "오아로피부과의원 청량리", "s": "BW7026", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "바노바기피부과", "s": "BX3007", "c": "Standard", "sa": "유비야", "r": "서울 / 경기"}, {"n": "뷰커스의원 강서", "s": "BV9001", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "에이탑성형외과", "s": "BW8043", "c": "Basic", "sa": "유비야", "r": "서울 / 경기"}, {"n": "하늘호수피부과의원", "s": "BX4006", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 신도림", "s": "BW9036", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "셀린의원 청주", "s": "BW9027", "c": "Basic", "sa": "유비야", "r": "대전 / 충청"}, {"n": "뉘앙스성형외과의원", "s": "BWA037", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "늘샤인의원", "s": "BVB002", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "휴먼피부과의원 은평", "s": "BW9039", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "아름다운피부과의원 부산", "s": "BW9015", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "리진의원", "s": "BV4005", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "그리니피부과의원", "s": "BWB033", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "강남뷰베스트의원", "s": "BX4020", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "제이에프셀피부과의원", "s": "BXC003", "c": "Basic", "sa": "이정국", "r": "서울 / 경기"}, {"n": "델타피부과의원", "s": "BW1017", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "바른빛피부과의원 오송", "s": "BW9024", "c": "미가입", "sa": "차성민", "r": "대전 / 충청"}, {"n": "청담리즈피부과의원", "s": "BX4001", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "김종서성형외과의원", "s": "BX3014", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "비아이오성형외과", "s": "BXC009", "c": "Standard", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "휴먼피부과 평택", "s": "BYA003", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "제이뉴피부과의원", "s": "BWB026", "c": "미가입", "sa": "손지윤", "r": "제주"}, {"n": "더웰니스의원", "s": "BWB012 / BV9008", "c": "Cure pass", "sa": "차성민", "r": "서울 / 경기"}, {"n": "디파인피부과의원", "s": "BW7036", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "미모드림의원", "s": "BYB014", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "오수진피부과의원", "s": "BWA010", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "미뉴얼의원 천안아산본점", "s": "BWA011", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "올리본의원", "s": "BV4013", "c": "미가입", "sa": "유비야", "r": "대전 / 충청"}, {"n": "소사벌휴먼피부과의원", "s": "BW7001,BYA007", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "에르네의원", "s": "BV2038", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "벤자민의원 명동", "s": "BXC014", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "청담이엘피부과의원", "s": "BW3028", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "휴먼피부과 강서", "s": "BYB018", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "오라클피부과의원 산본", "s": "BW8031", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "밴스의원 수원망포", "s": "BV2033", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "메이린의원 더현대서울", "s": "BX3012", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "성재영이즈피부과의원 부산서면", "s": "BXC013", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "강남오앤의원", "s": "BYA001", "c": "Basic", "sa": "이정국", "r": "서울 / 경기"}, {"n": "단아한미인의원", "s": "BX3005", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "광혜원한방병원", "s": "BW3010", "c": "Basic", "sa": "차성민", "r": "인천"}, {"n": "루미나피부과의원", "s": "BW3029", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "성피부과의원", "s": "BYB026", "c": "미가입", "sa": "유비야", "r": "경상"}, {"n": "리멤버피부과의원 김포본점", "s": "BV1016", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "다빈치의원 구미", "s": "BWB066", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "노아피부과의원", "s": "BWA015", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "뮤즈의원 안산", "s": "BW8019", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "디렉터의원 대전", "s": "BWB062", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "킴벨피부과병원", "s": "BX4014", "c": "미가입", "sa": "유비야", "r": "대전 / 충청"}, {"n": "연세에이앤비피부과의원", "s": "BX7007", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "첫번째의원", "s": "BWA012", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "가산연합의원", "s": "BX7002", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "뷰티온의원 수원망포", "s": "BYA002", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "연세다안피부과의원", "s": "BXC016", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "연세캔버스피부과의원", "s": "BW8038", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "서울톤피부과의원 강남본점", "s": "BWB008", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "멜로우피부과의원 신사", "s": "BWC014", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "에피소드의원 잠실", "s": "BWA041", "c": "Basic", "sa": "차성민", "r": "서울 / 경기"}, {"n": "미래피부과의원", "s": "BV5014", "c": "미가입", "sa": "김민주", "r": "전라"}, {"n": "유앤아이의원 천호", "s": "BV2036", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "더힐피부과의원 신사본점", "s": "BXA012", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "다담한의원", "s": "01108(NV)", "c": "Basic", "sa": "김한림", "r": "전라"}, {"n": "서울원피부과의원 반포", "s": "BX7017", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "멜로우피부과의원 영등포", "s": "BWA051", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "에센셜의원", "s": "BVB036", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "광교 퍼스트피부과의원", "s": "BWA019", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 위례", "s": "BW9016", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "이상피부과의원", "s": "BX7003", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "비바덤의원", "s": "BV2201", "c": "Basic", "sa": "김한림", "r": "서울 / 경기"}, {"n": "아티움의원 청주", "s": "BW8051/BWC030", "c": "Basic", "sa": "유비야", "r": "충북"}, {"n": "닥터제이앤비의원", "s": "BV5006", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "오킴스피부과의원 일산", "s": "BWA016", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "미지예피부과의원", "s": "BW9022", "c": "미가입", "sa": "김민주", "r": "전라"}, {"n": "닥터스피부과의원 광주상무", "s": "BXA020", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "맑은미피부과의원", "s": "BWA032", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "에이비피부과", "s": "BW8052", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "피어봄의원 강남", "s": "BY8003", "c": "미가입", "sa": "차성민", "r": "인천"}, {"n": "고운미피부과의원", "s": "BYA018", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "디렉터의원 울산", "s": "BWB047", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "제이유의원", "s": "BXA001", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "서울스마트피부과의원", "s": "BWB069", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "스키니크의원", "s": "BX8002", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "에젤피부과의원", "s": "BX4013", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "더리턴피부과의원 서울마곡", "s": "BX7008", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "더바른피부과", "s": "BX4029", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "애플산부인과의원 성신여대", "s": "BV2003", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "시스템피부과의원", "s": "BW9030", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "닥터스피부과의원 잠실송파", "s": "BX7020", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "쏘울성형외과의원 의정부", "s": "BW8048", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "디렉터의원 강남", "s": "BVB039", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "오가나셀피부과의원 마곡", "s": "BWC003", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "타임리스피부과 마포본점", "s": "BXC005", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "오블리브의원 송도본점", "s": "BW8044", "c": "Basic", "sa": "김한림", "r": "인천"}, {"n": "루아베피부과의원", "s": "BV4008", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "레지움피부과의원", "s": "BWB065", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "서울더맑은피부과", "s": "BW8023", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "멜로우피부과의원 강북본점", "s": "BXA002", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "더왈츠의원", "s": "BW8021", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 청주", "s": "BW3016", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "휴먼피부과의원 청라", "s": "BYB020", "c": "미가입", "sa": "유비야", "r": "인천"}, {"n": "해피부과의원", "s": "BV9005", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "휴먼피부과의원 광명철산", "s": "BWA018", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "베러스킨의원", "s": "BVC002", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 일산", "s": "BW4015", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "리더스피부과의원 청담", "s": "BYB008", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "G5연합의원", "s": "BWA009", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "더라움의원", "s": "BWB023", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 하남미사", "s": "BW4020", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "웰라스피부과의원", "s": "BW1016", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "CNP차앤박피부과의원 천안시청", "s": "BX3011", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "맑고고운시그니처의원", "s": "BW7025", "c": "미가입", "sa": "김민주", "r": "인천"}, {"n": "더리즈의원 강남", "s": "", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "에비뉴의원", "s": "BX7001", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "디오디피부과의원 청담본점", "s": "BW1003", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "클림의원 명동", "s": "BWC023", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 과천", "s": "BWB014", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "CNP차앤박피부과의원 노원", "s": "BW8013", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "메이린청담의원", "s": "BY8002", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "청담글래시피부과의원", "s": "BX3019", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "원클리닉의원", "s": "BW9029", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "아르네의원", "s": "BXA009", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "셀린의원 용인수지", "s": "BXC002", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 다산", "s": "BW9019", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "데이뷰의원 인천구월", "s": "BWC008", "c": "미가입", "sa": "김민주", "r": "인천"}, {"n": "아이디피부과의원", "s": "BW6001", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "리쥬의원", "s": "BYB006", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "차앤박피부과의원 도곡양재", "s": "BWA007", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "서울뷰의원 평택", "s": "BW8042", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "이지함피부과의원 분당", "s": "BX7006", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "미애로여성의원 부천", "s": "BYB022", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "퓨어린의원 춘천", "s": "BV5002", "c": "Basic", "sa": "손지윤", "r": "강원"}, {"n": "스노우의원 글로벌", "s": "", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "보스피부과", "s": "", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "소유의원", "s": "", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "닥터스피부과 영종도점", "s": "", "c": "미가입", "sa": "한송이", "r": "인천"}, {"n": "더원의원 여의도역점", "s": "", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "후한의원 천안", "s": "", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "해율한의원", "s": "", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "스노우의원 일산", "s": "", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "셀리데이의원", "s": "", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "리움의원", "s": "", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "이룬의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "리드성형외과의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "셀라성형외과의원", "s": "BV7035", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "그날성형외과의원", "s": "BV9014", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "해맑은피부과의원", "s": "", "c": "미가입", "sa": "차성민", "r": "경남"}, {"n": "청담디어의원", "s": "BV4019", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "파인트리피부과의원", "s": "BW8026", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "이승철피부과의원", "s": "", "c": "미가입", "sa": "김한림", "r": "전라"}, {"n": "하얀J피부과의원", "s": "BX4008", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "봄눈피우다의원", "s": "", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "닥터스킨피부과의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "강원"}, {"n": "조아성형외과의원", "s": "BW3013", "c": "Basic", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "마곡튼튼소아청소년과의원", "s": "", "c": "미가입", "sa": "", "r": "서울 / 경기"}, {"n": "일치성형외과의원", "s": "", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "우아한피부과의원", "s": "BX4011", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "톤즈의원 용인", "s": "", "c": "Basic", "sa": "손지윤", "r": ""}, {"n": "연세마이미의원", "s": "BV2037", "c": "미가입", "sa": "이정국", "r": "인천"}, {"n": "글로리의원 강남", "s": "BXC007", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "뷰티온의원 강서", "s": "BX8009", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "더원의원 서여의도", "s": "BWC019", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "서울미즈병원", "s": "", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "숲피부과의원", "s": "BW3012", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "파크뷰의원 청라", "s": "BV1013", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "리베리의원 영종도", "s": "BWB016", "c": "미가입", "sa": "한송이", "r": "인천"}, {"n": "르샤인의원 서초", "s": "", "c": "Basic", "sa": "손지윤", "r": ""}, {"n": "제이디의원 명동", "s": "", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "오체안피부과의원 양주", "s": "", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "더동안의원", "s": "BW9028", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "송도비앤미의원", "s": "BWC026", "c": "미가입", "sa": "김한림", "r": "인천"}, {"n": "온오프피부과의원", "s": "BWC102", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "연세애드미피부과의원", "s": "BWC029", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "스노우의원 마곡", "s": "BWC103", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "리멤버피부과의원 별내", "s": "", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "아리엘의원", "s": "BX7009", "c": "미가입", "sa": "이정국", "r": "인천"}, {"n": "은평우태하피부과의원", "s": "BWC015", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "영종센트럴피부과의원", "s": "", "c": "미가입", "sa": "한송이", "r": "인천"}, {"n": "삼성필의원", "s": "BY3018", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "튠앤톤의원", "s": "BWC012", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "리베리의원 화성병점", "s": "BXC008", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "닥터쁘띠의원 명동", "s": "BYA011", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "더신사의원", "s": "BX3018", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "아이원의원 범계", "s": "BWB024", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "서울하나치과의원", "s": "S/N 없음", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "오라클피부과의원 구월", "s": "BYB021", "c": "미가입", "sa": "김한림", "r": "인천"}, {"n": "데이뷰의원 분당", "s": "BWB030", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "브라이트피부과의원", "s": "", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "노바피부과의원", "s": "BWB007", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "이지함피부과의원 이대", "s": "BWB004", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "신사인피부과의원", "s": "BWA039", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "파랑새피부과의원", "s": "BX4028", "c": "Standard", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "청담제이의원", "s": "BWA034", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "서울에스의원 서초교대역", "s": "BWA035", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "탑메디피부과", "s": "BX3016", "c": "미가입", "sa": "", "r": "서울 / 경기"}, {"n": "뷰티젠의원", "s": "BWA012", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "엘레브의원", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "리뉴미피부과의원 화곡", "s": "BWB038", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "패러다임피부과의원", "s": "BW8013", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "닥터정리반의원", "s": "BX3017", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "선사은피부과의원", "s": "BWA026", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "트로피피부과의원", "s": "BWA022", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "리윤피부과의원", "s": "BWA024", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "엠공일의원", "s": "BYA014", "c": "미가입", "sa": "장비OUT", "r": "인천"}, {"n": "데이샤인의원", "s": "BWA020", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "힐하우스피부과의원 건대점", "s": "BX3006", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "다시온의원", "s": "BWA014", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "다이아몬드의원 인천부평", "s": "BX8001", "c": "미가입", "sa": "장비OUT", "r": "인천"}, {"n": "한나이브성형외과의원", "s": "BWA013", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "BR피부과의원", "s": "BWA008", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "청담플렉스피부과", "s": "BX3010", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "플러스피부과의원", "s": "BW3018", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "뷰티라운지의원 천안", "s": "BXA015", "c": "미가입", "sa": "", "r": "대전 / 충청"}, {"n": "멜로우피부과의원 천호", "s": "BWA006", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "리퓨어피부과의원", "s": "BX3008", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "휴먼피부과의원 청주", "s": "BW9035", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "더베이지의원", "s": "BW9002", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "신상성형외과의원", "s": "BW9005", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "리슈어스의원", "s": "", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "엘앤비의원", "s": "", "c": "미가입", "sa": "", "r": "경상"}, {"n": "어울림피부과의원", "s": "BW9009", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "이가인의원", "s": "BW9007", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "타임의원", "s": "", "c": "미가입", "sa": "김민주", "r": "인천"}, {"n": "휴먼피부과의원 천안", "s": "BW9004", "c": "미가입", "sa": "유비야", "r": "대전 / 충청"}, {"n": "미포인트의원", "s": "BW9003", "c": "미가입", "sa": "김민주", "r": "경상"}, {"n": "휴먼피부과의원 광장", "s": "BYB024", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "아트인휴먼피부과의원", "s": "BW8046", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "리즈온의원 홍대점피부과", "s": "", "c": "미가입", "sa": "", "r": "서울 / 경기"}, {"n": "청담오케이성형외과의원", "s": "BW3008", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "쁘띠365의원", "s": "", "c": "미가입", "sa": "", "r": "강원"}, {"n": "유앤아이의원 여의도", "s": "BW8029", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "쁘띠라인의원", "s": "", "c": "미가입", "sa": "", "r": "서울 / 경기"}, {"n": "라라피부과의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "미래로피부과의원", "s": "BW8041", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "아이린피부과의원", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "박성현피부과", "s": "", "c": "미가입", "sa": "", "r": "전라"}, {"n": "로하스의원", "s": "BXA011", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "미소가인피부과의원 삼성점", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "닉스의원 대전", "s": "BW8012", "c": "미가입", "sa": "장비OUT", "r": "대전 / 충청"}, {"n": "최우식노즈립성형외과", "s": "BYB011", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "기분좋은피부과의원", "s": "BW7035", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "타임뷰의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "멜로우피부과의원 청담", "s": "BW7012", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 하남감일", "s": "", "c": "미가입", "sa": "", "r": "서울 / 경기"}, {"n": "바노바기의원 대전", "s": "BX4022", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "화이트피부과의원", "s": "BW4004", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "노블클래식의원 동탄", "s": "BW7004", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "오가예의원", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "한양마취통증의학과의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "대전 / 충청"}, {"n": "아이니의원", "s": "BX4019", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "서울미라클피부과의원", "s": "BW7001", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "CNP차앤박피부과의원 성신여대", "s": "BX7015", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 청담", "s": "", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 대구범어", "s": "BW4013", "c": "미가입", "sa": "김한림", "r": "경상"}, {"n": "연세팜스의원 은평본점", "s": "BYB004", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 인천청라", "s": "BW4018", "c": "미가입", "sa": "김한림", "r": "인천"}, {"n": "CU클린업피부과의원 영등포", "s": "BW4016", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "미소가인피부과의원 삼성", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 노원", "s": "BW4017", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "CU클린업피부과의원 강남", "s": "BW4014", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "제이제이피부과", "s": "BW4011", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "잇츠미의원 안산", "s": "BW3030", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "모아트의원", "s": "75", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "에버피부과의원", "s": "BV4017", "c": "Basic", "sa": "김한림", "r": "서울 / 경기"}, {"n": "에미뜨의원 동탄", "s": "BW3008", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "더올의원", "s": "BW3009", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "범어로제피부과의원", "s": "BW3012", "c": "미가입", "sa": "장비OUT", "r": "경상"}, {"n": "셀린의원 다산점", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "시흥휴먼피부과의원", "s": "BYA016", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "노블피부과의원", "s": "", "c": "미가입", "sa": "", "r": "서울 / 경기"}, {"n": "새하얀피부과의원 은평", "s": "BW4005", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "한사랑마취통증의학과의원", "s": "", "c": "미가입", "sa": "손지윤", "r": "강원"}, {"n": "아침정원의원", "s": "BW3004", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "닉스의원 천안", "s": "BW3002", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "닥터베이직의원", "s": "BYB001", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "닉스의원 수원", "s": "BW3003", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "피부사랑피부과의원 마포", "s": "", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "기쁨병원", "s": "BW8044", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "후즈후피부과의원 천호", "s": "BW1019", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "리베리의원 청주오창", "s": "BXC015", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "휴먼피부과의원 용산", "s": "BYB025", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "제이앤제이의원", "s": "", "c": "미가입", "sa": "김민주", "r": "대전 / 충청"}, {"n": "닥터스피부과의원 은평점", "s": "BXA019", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "뉴브의원", "s": "BW1017", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "오가나셀피부과의원 잠실점", "s": "BW1012", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "빛채운피부과의원", "s": "BW1005", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "강남닥터우성형외과의원", "s": "NV20", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "미소안의원", "s": "BX7012", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "바라봄의원", "s": "BX4012", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "셀피부과의원", "s": "BX7014", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "바른 피부과의원", "s": "BX4024", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "레브의원", "s": "BX4005", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "오라클피부과의원 천안신부", "s": "", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "CNP차앤박피부과의원 천안아산", "s": "BYA009", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "이정헌피부과의원", "s": "", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "얼라이브피부과의원 반포본점", "s": "BXC004", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "닥터스피부과의원 이천", "s": "BW1004", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "더차오름의원 부산점", "s": "", "c": "미가입", "sa": "차성민", "r": "경상"}, {"n": "송도오라클피부과의원", "s": "BX8011", "c": "Basic", "sa": "김한림", "r": "인천"}, {"n": "리타임성형외과", "s": "", "c": "미가입", "sa": "손지윤", "r": ""}, {"n": "골든디아망성형외과의원", "s": "BWA036", "c": "Basic", "sa": "김한림", "r": "서울 / 경기"}, {"n": "오라클피부과의원", "s": "BYB003", "c": "미가입", "sa": "이정국", "r": "대전 / 충청"}, {"n": "예미원피부과의원", "s": "", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "동안중심의원", "s": "BX3002", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "피어봄의원 잠실", "s": "BYA012", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "뉴스타의원", "s": "", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "포레스트의원", "s": "BXC001", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "에이엘의원", "s": "BYA013", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "에스에이치성형외과의원", "s": "BXA013", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "장성형외과의원", "s": "BX8016", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "광피부과의원 청담", "s": "BX8017", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "미소가인피부과의원 김포", "s": "BX8018", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "빌라드스킨피부과의원", "s": "BX8015", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "더서울피부과의원", "s": "BX8013", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "리멤버피부과의원 이천", "s": "BX8007", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "나음피부과", "s": "BYA002", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "미모던피부과의원", "s": "BX7019", "c": "미가입", "sa": "장비OUT", "r": "서울 / 경기"}, {"n": "메이린의원 판교", "s": "BYB010", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "서아송피부과의원", "s": "BY8001", "c": "미가입", "sa": "이정국", "r": "서울 / 경기"}, {"n": "강남피어리의원", "s": "BX7013", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "베스탑비뇨기과의원 수원", "s": "BX7011", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "강동오아로피부과의원", "s": "BX7010", "c": "미가입", "sa": "유비야", "r": "서울 / 경기"}, {"n": "디의원", "s": "BYB029", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "아이오르의원", "s": "BW8014", "c": "Basic", "sa": "김한림", "r": "서울 / 경기"}, {"n": "청담엔케이피부과의원", "s": "BX4025", "c": "미가입", "sa": "김한림", "r": "서울 / 경기"}, {"n": "닥터손유나의원", "s": "BX4021", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "메이린의원 압구정점", "s": "NV13", "c": "미가입", "sa": "김민주", "r": "서울 / 경기"}, {"n": "힐링의원", "s": "BX4018", "c": "미가입", "sa": "손지윤", "r": "서울 / 경기"}, {"n": "조선대학교병원", "s": "", "c": "미가입", "sa": "손지윤", "r": "전라"}, {"n": "스킨딥의원", "s": "BX4015", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}, {"n": "룬피부과의원", "s": "BW4008", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "멜로우피부과의원 공덕", "s": "", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "포커스성형외과의원", "s": "", "c": "미가입", "sa": "차성민", "r": "서울 / 경기"}, {"n": "미뉴얼의원 동탄", "s": "BWB018", "c": "미가입", "sa": "한송이", "r": "서울 / 경기"}];
+var HOSPITAL_DB = [];
+if(window.BazHospital)HOSPITAL_DB.length=0;
 function escH(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function normH(s){ return String(s||'').toLowerCase().replace(/\s+/g,''); }
 function snVal(){ return pick('sn'); }
@@ -551,11 +1261,41 @@ function clearHosp(){
    최근 이력을 채워 넣고 나면, 그 뒤 병원명을 고쳐 쓰거나 지워도 그 값들이 그대로
    남아 다른 병원 이름으로 A 병원의 S/N·버전이 저장될 수 있었다.
    → 선택된 병원 객체를 따로 들고, 입력 문자열이 그 이름과 달라지는 즉시 초기화한다. */
+var hcTracker=window.BazHospital?.safe(()=>BazHospital.tracker(el('hospMatch'),{
+  sn:el('snCustom'),uiVer:el('verUI'),hpVer:el('verHP')
+}));
+if(window.BazHospital){
+  var catalogSnChosen=false;
+  el('sn').addEventListener('change',function(){catalogSnChosen=true;});
+  window.addEventListener('hospital-access-lost',function(){
+    HOSPITAL_DB.length=0;closeHospDrop();hcTracker?.pick(null);
+    if(SELECTED_HOSP){
+      // Discard suggestions and auto-completed values. A field already sent,
+      // explicitly chosen or entered by the user belongs to the work record.
+      var freeze=!!(SAVED_SNAPSHOT||LAST_SAVE_PAYLOAD||LAST_SENT_SNAPSHOT);
+      var sn=val('sn'),keep=sn&&sn!=='__c'&&(freeze||catalogSnChosen);
+      fillSN(keep?[sn]:[]);
+      if(sn==='__c'){setVal('sn',sn);toggleCustom('sn');}
+      if(!freeze){
+        if(VER_AUTOFILLED.ui)setVal('verUI','');
+        if(VER_AUTOFILLED.hp)setVal('verHP','');
+        el('preview').textContent=curText();
+      }
+      VER_AUTOFILLED={ui:false,hp:false};
+    }
+    SELECTED_HOSP=null;el('hospMatch').textContent='';clearRecent();
+    CONTENT_TPL_ROWS=AUTO_FSE=null;
+    setDbBadge('auth','로그인 확인 필요');
+  });
+  window.addEventListener('hospital-updated',function(e){loadLiveDB(e.detail);});
+}
 var SELECTED_HOSP = null;          /* 병원정보DB 에서 고른 항목 (없으면 자유 입력) */
 var VER_AUTOFILLED = {ui:false, hp:false};   /* UI/HP 버전이 '자동 입력값'인가 */
 
 function setHospSelection(h){
-  SELECTED_HOSP = h || null;
+  SELECTED_HOSP = h || null;window.dispatchEvent(new Event('hc-serial-changed'));
+  if(window.BazHospital)catalogSnChosen=false;
+  if(hcTracker)BazHospital.safe(()=>hcTracker.pick(h?.record,h?.rev));
   if(h){
     var toks=(h.s||'').split(/[,/]/).map(function(t){return t.trim();}).filter(Boolean);
     fillSN(toks);
@@ -607,7 +1347,8 @@ function positionHospDrop(){
   d.classList.toggle('up', up);
   /* 방향을 정한 뒤 "드롭다운 자신의 실제 시작 위치"를 기준으로 남은 공간을 잰다.
      입력창 기준으로만 계산하면 margin·컨테이너 오프셋만큼 목록이 경계를 넘는다. */
-  d.style.maxHeight='none';
+  // Both directions are edge-anchored. Keep the previous cap during measurement.
+  if(!window.BazHospital)d.style.maxHeight='none';
   var dr=d.getBoundingClientRect();
   var space = up ? (dr.bottom - top) : (bottom - dr.top);
   /* 실제 가용 공간보다 큰 최소 높이를 강제하지 않는다 */
@@ -618,12 +1359,18 @@ function onHospInput(){
   updClear();
   syncHospSelection();
   if(!q){ closeHospDrop(); render(); return; }
-  var matches=HOSPITAL_DB.filter(function(h){ return normH(h.n).indexOf(q)>=0; }).slice(0,8);
+  var matches=[];
+  if(window.BazHospital){
+    for(var idx=0;idx<HOSPITAL_DB.length&&matches.length<8;idx++){
+      var item=HOSPITAL_DB[idx];
+      if((item.searchName||normH(item.n)).indexOf(q)>=0)matches.push(item);
+    }
+  }else matches=HOSPITAL_DB.filter(function(h){ return normH(h.n).indexOf(q)>=0; }).slice(0,8);
   if(!matches.length){ closeHospDrop(); render(); return; }
   drop.innerHTML=matches.map(function(h,i){
-    var meta=[h.c,h.sa,h.r].filter(Boolean).join(' · ');
+    var meta=(window.BazHospital?[h.s,h.c,h.sa,h.r]:[h.c,h.sa,h.r]).filter(Boolean).join(' · ');
     return '<div class="ac-item" role="option" id="hospOpt'+i+'" aria-selected="false" tabindex="-1"'+
-           ' data-i="'+HOSPITAL_DB.indexOf(h)+'"><b>'+hlMatch(h.n,q)+'</b><span>'+escH(meta)+'</span></div>';
+           ' data-i="'+(h.catalogIndex??HOSPITAL_DB.indexOf(h))+'"><b>'+hlMatch(h.n,q)+'</b><span>'+escH(meta)+'</span></div>';
   }).join('');
   drop.style.display='block';
   inp.setAttribute('aria-expanded','true');
@@ -673,13 +1420,33 @@ function setDbBadge(state, detail){
     auth : {cls:'err',   txt:'로그인 필요 · 내장 DB'},
     error: {cls:'err',   txt:'연결 실패 · 내장 DB'}
   };
+  if(window.BazHospital){
+    map.embed.txt='목록 확인 중';
+    map.auth.txt='로그인 확인 필요';
+    map.error.txt='마지막 목록 확인 필요';
+    if(state==='live')map.live.txt='병원정보 연결됨';
+  }
   var m=map[state]||map.embed;
   b.className='db-badge '+m.cls;
   b.textContent=m.txt;
   b.title=detail||m.txt;
 }
 
-function loadLiveDB(){
+function loadLiveDB(update){
+  if(window.BazHospital){
+    const loading=update?.scope==='rich'&&update.source==='cloudflare'?Promise.resolve(update):BazHospital.handoverList();
+    return loading.then(function(d){
+      const rows=d.data.map((r,catalogIndex)=>({catalogIndex,n:r.name,s:r.sn,c:r.ncare||'미가입',sa:r.sales,r:r.region,
+        hpv:r.hpVer,uiv:r.uiVer,searchName:normH(r.name),record:r,rev:d.rev,hcOld:!!d.stale}));
+      HOSPITAL_DB.splice(0,HOSPITAL_DB.length,...rows);window.dispatchEvent(new Event('hc-serial-changed'));
+      setDbBadge(d.stale?'error':'live',rows.length+'건 · 원본 확인 '+BazHospital.stamp(d.sourceCheckedAt));
+      // Never replace an in-progress draft or reselect by name after loading.
+      return true;
+    }).catch(function(e){
+      setDbBadge(e.status===401||e.status===403?'auth':'error',e.message);
+      BazHospital.notice(e.message,loadLiveDB);return false;
+    });
+  }
   /* [수정] 예전에는 이 GET 에만 토큰을 붙이지 않았다. 배포된 GAS 는 이 요청을
      unauthorized 로 거부했고, 화면은 조용히 임베드 DB 로 폴백해 "최신인 척" 했다.
      → 다른 조회와 같은 _tk() 를 태우고, 실패 사유(인증/네트워크)를 구분해 알린다. */
@@ -724,12 +1491,8 @@ var parts;
 function todayISO(){ var d=new Date(),z=function(n){return (n<10?'0':'')+n;}; return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
 
 /* ▼▼ 현장 처리 현황(handover) 확장 웹앱 URL — handover_gas.gs 배포 후 붙여넣기 ▼▼ */
-var HANDOVER_URL='https://script.google.com/macros/s/AKfycbwhf3fnxQPSM4cDLVEls0gtGgVGIpNOP83gMiBn-7JZmWciIsAlxyf4cYmPRiA2Ct0/exec';   /* 예) 'https://script.google.com/macros/s/XXXX/exec' */
-/* 기존 기록용 URL (HANDOVER_URL 미설정 시 폴백) — 기록 전용이므로 조회용 병원정보DB로 바꾸지 말 것 */
-var AS_URL='https://script.google.com/macros/s/AKfycbyczlPA1LiQtO-425-zJXsL3UGpRvlkijetDn3Oo4mffqYysjmN4VpK7z_j4lZqgN8/exec';
-function postUrl(){ return HANDOVER_URL || AS_URL; }
-/* [보안] 조회 API 인증 토큰 부착 헬퍼 (auth.js의 BazAuth.withToken 사용) */
-function _tk(u){ try{ return (window.BazAuth&&BazAuth.withToken)?BazAuth.withToken(u):u; }catch(e){ return u; } }
+
+
 
 /* ── 사용자 숙련도 평가 (선택 3항목 · R·S·T열 기록 · 미선택은 N/A) ── */
 var SKILL={nsFill:'',nsAmt:'',jet:''};
@@ -786,7 +1549,7 @@ function loadContentTpl(){
   });
   return Promise.all([tpl,auto]).then(function(v){ return v.every(function(x){return x!==false;}); });
 }
-loadContentTplCache();
+if(!window.BazHospital)loadContentTplCache();
 function isAutoFse(name){
   if(!AUTO_FSE||!AUTO_FSE.length) return false;
   var k=nkeyH(name);
@@ -975,7 +1738,13 @@ function applySaveResult(res){
       }).map(function(k){ return FIELD_LABEL[k]; });
       if(notSaved.length) toast('⚠️ 시트에 열이 없어 저장되지 않은 항목: '+notSaved.join(', '));
     }
+    if(window.BazHospital){
+      const committedId=SAVED_RECORD_ID,proof=res.hospitalRecordId===committedId?res.hospitalReceipt:null;
+      // Let the original save UI commit before any local outbox or status work.
+      Promise.resolve().then(()=>BazHospital.safe(()=>BazHospital.settle(committedId,true,proof)));
+    }
   }else if(res.state===S.FAILED){
+    if(window.BazHospital)BazHospital.safe(()=>BazHospital.settle(LAST_SAVE_PAYLOAD?.reqId,false));
     LAST_SAVE_PAYLOAD=null;
     LAST_SENT_SNAPSHOT=null;
     setSaveState(S.FAILED, {error:res.error});
@@ -1123,8 +1892,11 @@ async function saveToSheet(){
   var payload=BazHandover.buildPayload(form, {reqId:reqId, token:token});
   LAST_SENT_SNAPSHOT=BazHandover.snapshot(form);
   LAST_SAVE_PAYLOAD=payload;
-
-  return submitSavePayload(payload);
+  const submission=submitSavePayload(payload);
+  // Submit first, then record the immutable candidate before another input event.
+  if(hcTracker&&SAVE_STATE===BazHandover.SAVE.SAVING)
+    BazHospital.safe(()=>BazHospital.reserve(hcTracker.snapshot(payload),payload.reqId,'handover'));
+  return submission;
 }
 
 /* 신규 저장과 결과 불명 재전송이 같은 상태 전이를 사용한다. */
@@ -1205,6 +1977,7 @@ function offerDraftRestore(){
   });
 }
 function restoreDraft(d){
+  window.dispatchEvent(new Event('hc-serial-changed'));
   var f=d.form||{};
   ['date','hosp','fse','gubun','eqKind','verUI','verHP','hpIn','hpOut','uVer','wVer',
    'nozzleDate','nozzleReuse','cat','part','cost','result','resultCustom','detail','remark']
@@ -1286,24 +2059,6 @@ function gv(action,params,ctl){
   var opt={method:'GET'};
   if(ctl) opt.signal=ctl.signal;
   return fetch(_u,opt).then(function(r){return r.json();});
-}
-
-/* 타임아웃이 있는 JSON GET — 무한 대기하지 않는다.
-   반환 {kind:'json'|'html'|'parse'|'timeout'|'network', data} */
-function bazGetJson(url, ms){
-  var ctl=('AbortController' in window)?new AbortController():null;
-  var t=ctl?setTimeout(function(){ try{ ctl.abort(); }catch(e){} }, ms||15000):null;
-  return fetch(url, ctl?{method:'GET',signal:ctl.signal}:{method:'GET'})
-    .then(function(r){ if(t) clearTimeout(t); return r.text(); })
-    .then(function(txt){
-      if(/^\s*</.test(txt)) return {kind:'html', data:null};
-      try{ return {kind:'json', data:JSON.parse(txt)}; }
-      catch(e){ return {kind:'parse', data:null}; }
-    })
-    .catch(function(e){
-      if(t) clearTimeout(t);
-      return {kind:(e && e.name==='AbortError') ? 'timeout' : 'network', data:null};
-    });
 }
 
 /* 담당 FSE 기억 + 시트 담당자 목록 datalist */
@@ -1572,7 +2327,22 @@ setDbBadge('embed');
 /* [부트] 예전에는 화면이 뜰 때 hospdbrich·master·contenttpl·weeklyauto·ping 을
    각각 날렸다. v3.1 서버는 handover_bootstrap 1콜로 묶어 준다 — 지원하지 않는
    구버전 배포에서는 기존 개별 요청으로 그대로 폴백한다. */
+function bootCatalogHandover(){
+    const init=loadLiveDB();
+    const first=earlyCatalogMetadata;earlyCatalogMetadata=null;
+    const owner=BazHospital.safe(()=>BazHospital.account().key);
+    const live=owner&&owner===first?.owner?first:owner?BazHospital.safe(readCatalogMetadata):null;
+    const meta=(live?.task||Promise.resolve(null))
+      .then(function(d){
+        if(!d?.success||!live.current())return false;
+        GAS_VER=d.ver||GAS_VER;
+        applyBootstrap({...d,hospdb:null});
+        return true;
+      }).catch(()=>false);
+    return Promise.all([init,meta]).then(results=>results.every(Boolean));
+}
 function bootHandover(){
+  if(window.BazHospital)return bootCatalogHandover();
   if(!HANDOVER_URL){ setDbBadge('embed','서버 미설정'); return Promise.resolve(false); }
   var bootCache=null;
   try{
@@ -1613,7 +2383,8 @@ function bootHandover(){
 function applyBootstrap(d){
   /* 병원 DB */
   var hd=d.hospdb;
-  if(hd && hd.success && hd.data && hd.data.length){
+  if(window.BazHospital){ /* D1 목록은 독립적으로 표시한다. */ }
+  else if(hd && hd.success && hd.data && hd.data.length){
     var byName={}; HOSPITAL_DB.forEach(function(h){ byName[h.n]=h; });
     hd.data.forEach(function(r){
       if(!r.name) return;
@@ -1635,11 +2406,11 @@ function applyBootstrap(d){
   /* 처리내용 템플릿 · 자동 대상 */
   if(d.contenttpl && d.contenttpl.success && Array.isArray(d.contenttpl.rows)){
     CONTENT_TPL_ROWS=d.contenttpl.rows;
-    try{ localStorage.setItem('baz_handover_contenttpl', JSON.stringify(CONTENT_TPL_ROWS)); }catch(e){}
+    if(!window.BazHospital)try{ localStorage.setItem('baz_handover_contenttpl', JSON.stringify(CONTENT_TPL_ROWS)); }catch(e){}
   }
   if(d.weeklyauto && d.weeklyauto.success && Array.isArray(d.weeklyauto.writers)){
     AUTO_FSE=d.weeklyauto.writers.slice();
-    try{ localStorage.setItem('baz_handover_autofse', JSON.stringify(AUTO_FSE)); }catch(e){}
+    if(!window.BazHospital)try{ localStorage.setItem('baz_handover_autofse', JSON.stringify(AUTO_FSE)); }catch(e){}
   }
   autoFillDetail();
 }
@@ -1675,6 +2446,102 @@ async function shareText(){
   copyText(); toast('복사됨 — 카톡에 붙여넣으세요');
 }
 render();
+</script>
+<script>
+// Read the page's own confirmed directory. Never submit, retry or bypass a locked field.
+(function(){
+  'use strict';
+  if(!window.BazHospital)return;
+  const $=id=>document.getElementById(id),field=!!$('snCustom'),inspection=!!$('hospitalDbStatus')&&!field&&!!$('inspectDate');
+  const hospital=$(field?'hosp':'hospital'),input=$(field?'snCustom':'serialNo'),select=field?$('sn'):null;
+  if(!hospital||!input||field&&!select)return;
+  const line=document.createElement('div');
+  line.id='hc-serial-hint';
+  line.setAttribute('role','status');
+  line.hidden=true;
+  line.style.cssText='margin-top:8px;padding:10px 12px;border:1px solid #e7c475;border-radius:10px;background:#fff8e8;color:#623b0e;text-align:left;font:500 13px/1.55 system-ui;overflow-wrap:anywhere';
+  input.parentElement.append(line);
+  const trim=x=>String(x??'').trim(),norm=x=>trim(x).normalize('NFKC').toUpperCase();
+  const tokens=x=>Array.from(new Set(norm(x).split(/[,;/|\s、，]+/).filter(Boolean)));
+  const rawSN=()=>trim(field&&select.value!=='__c'?select.value:input.value);
+  function current(){
+    const name=trim(hospital.value),sn=rawSN();
+    if(!name||!sn||!tokens(sn).length||typeof HOSPITAL_DB==='undefined'||!Array.isArray(HOSPITAL_DB))return null;
+    const exact=HOSPITAL_DB.filter(x=>trim(x.n)===name);
+    const chosen=field?SELECTED_HOSP?.record?.id:inspection?combinedRequestData?.hospitalId:'';
+    const choices=chosen?exact.filter(x=>x.record?.id===chosen):exact;
+    if(choices.length!==1)return null;
+    const row=choices[0],h=row.record;
+    if((field||inspection)&&(!h||h.origin!=='source'||h.ambiguous&&!chosen))return null;
+    const reference=h?trim(h.sourceSN??h.sn):trim(row.refSN);
+    const db=tokens(reference);
+    if(!db.length||tokens(sn).every(n=>db.includes(n)))return null;
+    const locked=!!(row.hcOld||input.readOnly||input.disabled||hospital.disabled||select?.disabled||
+      field&&($('btnSave')?.disabled||SAVED_RECORD_ID||LAST_SAVE_PAYLOAD)||
+      inspection&&(inspectionPhase!=='ready'||combinedDeviceBusy||handoverReference?.recordId||uploadedPdfDocument||input.closest('[inert]')));
+    return {reference,db,name,sn,locked,revision:row.rev,row};
+  }
+  function describe(value){
+    if(value.row.hcOld){
+      const pending=document.createElement('span');
+      pending.textContent='저장된 목록과 S/N이 다릅니다. 최신 목록을 확인한 뒤 정정할 수 있습니다.';
+      line.append(pending);
+      return;
+    }
+    const title=document.createElement('strong');title.textContent='병원 DB와 S/N이 다릅니다';
+    const info=document.createElement('div');
+    info.textContent='원본 '+value.reference+' · 입력 '+value.sn;
+    const hint=document.createElement('div');
+    hint.textContent=value.locked?'저장된 기록과 장비를 먼저 확인하세요.':'실제 장비를 확인하세요. 장비가 바뀌었다면 관리자에게 알려 주세요.';
+    line.append(title,info,hint);
+    const mark=field?SELECTED_HOSP?.record?.id:inspection?combinedRequestData?.hospitalId:null;
+    if(!value.locked&&mark&&mark===value.row.record?.id&&!value.row.record.ambiguous&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value.sn)){
+      const warning=document.createElement('div');
+      warning.textContent='다른 번호로 현장처리를 저장하면 관리자 확인 목록에 표시됩니다.';
+      line.append(warning);
+    }
+    if(value.locked)return;
+    for(const number of value.db){
+      if(!/^[A-Z0-9][A-Z0-9._-]{0,64}$/.test(number)||input.maxLength>0&&number.length>input.maxLength)continue;
+      const button=document.createElement('button');
+      button.type='button';button.dataset.hcApplySn=number;
+      button.textContent=number+' 입력';
+      button.style.cssText='cursor:pointer;width:auto;min-height:36px;margin:8px 6px 0 0;padding:5px 10px;border:1px solid #b0883f;border-radius:8px;color:#663d02;background:white;font:inherit;font-weight:700;white-space:normal;overflow-wrap:anywhere';
+      button.addEventListener('click',()=>{
+        const fresh=current();
+        if(!fresh||fresh.locked||fresh.row!==value.row||fresh.name!==value.name||fresh.sn!==value.sn||!fresh.db.includes(number))return refresh();
+        if(field){
+          const option=[...select.options].find(o=>norm(o.value)===number);
+          if(option)select.value=option.value;
+          else{select.value='__c';input.value=number;}
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+          if(!option)input.dispatchEvent(new Event('input',{bubbles:true}));
+          (option?select:input).focus();
+        }else{
+          input.value=number;
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+          input.dispatchEvent(new Event('change',{bubbles:true}));
+          input.focus();
+        }
+        refresh();
+      });
+      line.append(button);
+    }
+  }
+  function refresh(){
+    line.replaceChildren();line.hidden=true;
+    try{
+      const value=current();
+      if(value){describe(value);line.hidden=false;}
+    }catch{}
+  }
+  let queued=false;
+  function schedule(){if(!queued){queued=true;queueMicrotask(()=>{queued=false;refresh();});}}
+  for(const el of [hospital,input,select].filter(Boolean))for(const type of ['change','input','compositionend'])el.addEventListener(type,schedule);
+  for(const type of ['hc-serial-changed','hospital-search-ready','hospital-access-lost','pageshow'])window.addEventListener(type,schedule);
+  schedule();
+})();
+
 </script>
 </body>
 </html>
