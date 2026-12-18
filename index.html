@@ -259,6 +259,9 @@
 .hc-dialog .hc-grid input::placeholder,.hc-dialog .hc-toolbar input::placeholder{color:#586e80;opacity:1}
 .hc-dialog .hc-toolbar button{white-space:nowrap;margin:0}
 .hc-dialog .hc-grid :is(input,select):disabled{opacity:1;background:#e9eff3;color:#496073;-webkit-text-fill-color:currentColor}
+.hc-dialog .hc-source-group{margin:8px 0;padding:8px 12px;border:1px solid #c7d5df;border-radius:10px}
+.hc-dialog .hc-source-group summary{padding:4px 1px;font-weight:650;cursor:pointer}
+.hc-dialog .hc-source-group .hc-grid{margin:12px 0 0}
 @media(max-width:620px){
  .hc-dialog .hc-sections,.hc-dialog .hc-grid{grid-template-columns:minmax(0,1fr)}
  .hc-dialog .hc-toolbar{gap:6px;margin-top:12px}
@@ -283,6 +286,7 @@
  :is(html[data-theme=dark],body.dark) .hc-dialog :is(p,.hc-small,.hc-section dt,.hc-section dt span,.hc-section .hc-empty){color:var(--hc-sub)}
  :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-status,.hc-section h4){color:#87e1d0}
  :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-result,article,.hc-section,button.hc-option){background:var(--hc-card);color:var(--hc-ink);border-color:var(--hc-line)}
+ :is(html[data-theme=dark],body.dark) .hc-dialog .hc-source-group{border-color:var(--hc-line)}
  :is(html[data-theme=dark],body.dark) .hc-dialog button.hc-option:hover{background:#284a54;border-color:#7bd6c4}
  :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-toolbar,.hc-grid) :is(input,select,option){color:var(--hc-ink);background:#122331;border-color:#688299;caret-color:#b2f0e4}
  :is(html[data-theme=dark],body.dark) .hc-dialog :is(.hc-toolbar,.hc-grid) input::placeholder{color:var(--hc-sub);opacity:1}
@@ -911,7 +915,7 @@
       if(working)return;
       working=true;
       d.setAttribute('aria-busy','true');
-      const active=Array.from(d.querySelectorAll('button:not(:disabled),.hc-find input:not(:disabled)'));
+      const active=Array.from(d.querySelectorAll('button:not(:disabled),.hc-find input:not(:disabled),.hc-source-review select:not(:disabled)'));
       active.forEach(b=>b.disabled=true);status.textContent='확인 중…';
       try{await fn();}catch(e){status.textContent=e.message||'요청을 확인하세요.';}
       finally{working=false;d.removeAttribute('aria-busy');active.forEach(b=>b.disabled=false);}
@@ -1113,6 +1117,76 @@
     d.addEventListener('close',dispose,{once:true});
     return {dispose,show(id){input.value='';browse(id);}};
   }
+  const sourceLabels={added:['추가','목록에 추가','추가 안 함'],modified:['변경','원본 반영','기존 값 유지'],
+    removed:['삭제 후보','확정 목록에서 제외','기존 항목 유지'],conflicts:['충돌','원본 반영','기존 값 유지'],
+    compat:['호환','확정 목록에서 제외','호환 유지']};
+  const sourceFields=columns.flatMap(([,items])=>items.map(([,key,label])=>[key,label||titles[key]]));
+  const sourceTitle=Object.fromEntries(sourceFields);
+  const sourceValue=(key,value)=>display(key,value)||'빈칸';
+  const sourceIdentity=item=>[item.sn?'S/N '+item.sn:'S/N 빈칸',item.region||'지역 빈칸',item.address].filter(Boolean).join(' · ');
+
+  function renderSourcePlan(host,plan,choices,update){
+    const added=new Map(plan.items.added.map(item=>[item.id,item]));
+    const groups=[];
+    function card(group,item){
+      const box=el('article');
+      box.append(el('strong',item.name),el('p',sourceIdentity(item),'hc-small'));
+      if(item.fields){
+        const fields=el('details'),list=el('dl');
+        fields.className='hc-section';fields.append(el('summary','21개 항목 보기'),list);
+        fields.addEventListener('toggle',()=>{
+          if(!fields.open||list.childElementCount)return;
+          for(const [key,label] of sourceFields)list.append(el('dt',label),el('dd',sourceValue(key,item.fields[key])));
+        });
+        box.append(fields);
+      }
+      for(const change of item.changes||[]){
+        box.append(el('p',sourceTitle[change.field]+' · 기존 '+sourceValue(change.field,change.before)+' → 원본 '+sourceValue(change.field,change.after)));
+      }
+      if(group==='conflicts'){
+        const v=value=>sourceValue(item.field,value);
+        box.append(el('p',sourceTitle[item.field]+' · 현재 '+v(item.before)+' · 이전 보완 '+v(item.fill)+' · 새 원본 '+v(item.after)));
+      }
+      const form=el('div',null,'hc-grid'), label=el('label','처리 결정'), select=el('select');
+      select.setAttribute('aria-label',item.name+' '+sourceLabels[group][0]+(item.field?' '+sourceTitle[item.field]:''));
+      const addOption=(id,text)=>{const option=el('option',text);option.value=id;select.append(option);};
+      const [,apply,keep]=sourceLabels[group];
+      addOption('','선택하세요');addOption('apply',apply);addOption('keep',keep);
+      for(const id of item.links||[]){
+        const next=added.get(id);
+        addOption(id,'기존 병원과 연결 · '+next.name+' · '+sourceIdentity(next));
+      }
+      select.value=choices[item.id]||'';
+      select.onchange=()=>{
+        if(select.value)choices[item.id]=select.value;
+        else delete choices[item.id];
+        update();
+      };
+      label.append(select);form.append(label);box.append(form);
+      return box;
+    }
+    for(const [group,[title]] of Object.entries(sourceLabels)){
+      const items=plan.items[group],pane=el('details',null,'hc-source-group');
+      const summary=el('summary'),content=el('div');
+      pane.append(summary,content);host.append(pane);
+      if(!items.length)content.append(el('p','확인할 항목이 없습니다.','hc-small'));
+      let shown=0;
+      function more(){
+        content.querySelector('button')?.remove();
+        const page=items.slice(shown,shown+20);
+        content.append(...page.map(item=>card(group,item)));
+        shown+=page.length;
+        if(shown<items.length)content.append(button('다음 항목 보기',more));
+      }
+      pane.addEventListener('toggle',()=>{if(pane.open&&!shown&&items.length)more();});
+      groups.push(()=>{
+        const chosen=items.filter(item=>Object.hasOwn(choices,item.id)).length;
+        summary.textContent=title+' '+items.length+'건'+(items.length?' · 결정 '+chosen+'건':'');
+      });
+    }
+    return ()=>groups.forEach(refresh=>refresh());
+  }
+
   function openManagement(id,after){
     if(!hc.admin||hc.account().level<3||document.querySelector('dialog.hc-management[open]'))return;
     const {d}=dialog('병원정보DB 관리');
@@ -1137,12 +1211,54 @@
     d.classList.add('hc-management');
     const owner=hc.account().key;
     const action=(p,timeout=10000)=>hc.request(p,timeout,owner);
-    let operation,model,timer,finder;
+    let model,timer,finder;
+    const sourceRequest=p=>action({action:'hospital_refresh',...p},42000);
+    function showSourcePlan(plan){
+      if(!d.open)return;
+      finder?.dispose();finder=null;
+      body.replaceChildren();footer.replaceChildren();
+      body.classList.add('hc-source-review');
+      body.append(el('h3','원본 변경 검토'),el('p','원본 확인 '+hc.stamp(plan.checkedAt)+' · 항목을 열어 값을 비교하고 처리 방법을 선택하세요.','hc-small'));
+      const choices=Object.create(null),items=Object.values(plan.items).flat();
+      let pending;
+      const changeCounts=renderSourcePlan(body,plan,choices,()=>{pending=null;update();});
+      const close=button('검토 닫기',()=>run(()=>reload()),'hc-quiet');
+      const apply=button('선택한 결정 반영',()=>run(async()=>{
+        const links=plan.items.removed.filter(item=>item.links.includes(choices[item.id])).map(item=>choices[item.id]);
+        if(new Set(links).size!==links.length||links.some(id=>choices[id]!=='apply')){
+          status.textContent='연결할 추가 항목에서 ‘목록에 추가’를 선택하고, 같은 추가 항목은 한 곳에만 연결하세요.';return;
+        }
+        if(!pending){
+          const count=[...plan.items.removed,...plan.items.compat].filter(item=>choices[item.id]==='apply').length;
+          const reason=prompt((count?'확정 목록에서 제외할 항목 '+count+'건을 포함합니다. ':'')+'선택한 결정의 반영 사유를 기록해 주세요.');
+          if(!reason||reason.trim().length<2||reason.length>300){status.textContent='반영 사유를 2~300자로 입력하세요.';return;}
+          pending={operationId:hc.id(),sourceReview:{rev:plan.rev,proof:plan.proof,reason:reason.trim(),choices:{...choices}}};
+        }
+        try{
+          const result=await sourceRequest(pending);
+          if(result.success===false)throw Object.assign(new Error(result.error),{body:result});
+          if(result.state==='running'){status.textContent='최신화가 진행 중입니다. 잠시 뒤 같은 버튼으로 결과를 확인하세요.';return;}
+          hc.invalidate();await reload('검토한 결정을 반영했습니다.');
+        }catch(e){
+          if(e.body?.code==='STALE'){await reload(e.message);return;}
+          if(e.body?.state==='failed')pending=null;
+          status.textContent=e.message;
+        }
+      }),'hc-primary');
+      function update(){
+        changeCounts();
+        const remaining=items.length-Object.keys(choices).length;
+        apply.disabled=remaining>0||!items.length;
+        status.textContent=remaining?'결정이 필요한 항목 '+remaining+'건':items.length?'반영할 준비가 됐습니다.':'원본 변경이 없습니다.';
+      }
+      footer.append(close,apply);update();
+    }
     async function reload(msg){
       model=await action({action:'hospital_review'});
       if(!d.open)return;
       finder?.dispose();finder=null;
       const m=model.current,prior=model.last;
+      body.classList.remove('hc-source-review');
       body.replaceChildren();footer.replaceChildren();
       body.append(el('h3',m?'확정 목록 '+m.count.toLocaleString('ko-KR')+'건':'최초 최신화 대기'));
       body.append(el('p','원본 확인 '+hc.stamp(m?.sourceCheckedAt)+' · 최근 보완 '+hc.stamp(m?.filledAt),'hc-small'));
@@ -1227,15 +1343,9 @@
         hc.invalidate();await reload('직전 원본을 복원했습니다.');
       }),'hc-quiet'));
       const update=button('원본에서 최신화',()=>run(async()=>{
-        operation=operation||hc.id();
-        try{
-          const out=await action({action:'hospital_refresh',operationId:operation},42000);
-          if(out.state!=='running'){operation=null;hc.invalidate();}
-          await reload(out.unchanged?'원본 변경 없음':'최신화 완료');
-        }catch(e){
-          if(e.body?.state==='failed')operation=null;
-          await reload(e.message);
-        }
+        const out=await sourceRequest({reviewOnly:true});
+        if(out.state!=='preview'||!out.items)throw Error('원본 검토 화면을 열 수 없습니다.');
+        showSourcePlan(out);
       }),'hc-primary');
       update.disabled=busy||model.syncPaused;footer.append(update);
       if(model.syncPaused)footer.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -1244,7 +1354,6 @@
       if(model.syncPaused||model.fillPaused)body.prepend(el('p',model.syncPaused&&model.fillPaused?'조회 전용 · 최신화와 빈칸 보완을 잠시 중지했습니다.':model.fillPaused?'빈칸 보완을 잠시 중지했습니다.':'최신화를 잠시 중지했습니다.','hc-small'));
       clearTimeout(timer);
       if(busy)timer=setTimeout(()=>{if(d.open)run(()=>reload());},2000);
-      else operation=null;
     }
     d.addEventListener('close',()=>clearTimeout(timer),{once:true});
     run(()=>reload());
