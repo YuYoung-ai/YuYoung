@@ -1221,37 +1221,73 @@
       body.append(el('h3','원본 변경 검토'),el('p','원본 확인 '+hc.stamp(plan.checkedAt)+' · 항목을 열어 값을 비교하고 처리 방법을 선택하세요.','hc-small'));
       const choices=Object.create(null),items=Object.values(plan.items).flat();
       let pending;
-      const changeCounts=renderSourcePlan(body,plan,choices,()=>{pending=null;update();});
+      async function publish(selected,message){
+        const signature=JSON.stringify(items.map(item=>selected[item.id]));
+        if(pending?.signature!==signature){
+          const count=[...plan.items.removed,...plan.items.compat].filter(item=>selected[item.id]==='apply').length;
+          const reason=prompt((count?'확정 목록에서 제외할 항목 '+count+'건을 포함합니다. ':'')+'반영 사유를 기록해 주세요.');
+          if(!reason||reason.trim().length<2||reason.length>300){status.textContent='반영 사유를 2~300자로 입력하세요.';return;}
+          pending={signature,request:{operationId:hc.id(),sourceReview:{rev:plan.rev,proof:plan.proof,reason:reason.trim(),choices:{...selected}}}};
+        }
+        try{
+          const result=await sourceRequest(pending.request);
+          if(result.success===false)throw Object.assign(new Error(result.error),{body:result});
+          if(result.state==='running'){status.textContent='최신화가 진행 중입니다. 잠시 뒤 같은 버튼으로 결과를 확인하세요.';return;}
+          hc.invalidate();await reload(message);
+        }catch(e){
+          if(e.body?.code==='STALE'){await reload(e.message);return;}
+          if(e.body?.state==='failed')pending=null;
+          status.textContent=e.message;
+        }
+      }
+      const review=el('div');
+      body.append(review);
+      const changeCounts=renderSourcePlan(review,plan,choices,update);
       const close=button('검토 닫기',()=>run(()=>reload()),'hc-quiet');
       const apply=button('선택한 결정 반영',()=>run(async()=>{
         const links=plan.items.removed.filter(item=>item.links.includes(choices[item.id])).map(item=>choices[item.id]);
         if(new Set(links).size!==links.length||links.some(id=>choices[id]!=='apply')){
           status.textContent='연결할 추가 항목에서 ‘목록에 추가’를 선택하고, 같은 추가 항목은 한 곳에만 연결하세요.';return;
         }
-        if(!pending){
-          const count=[...plan.items.removed,...plan.items.compat].filter(item=>choices[item.id]==='apply').length;
-          const reason=prompt((count?'확정 목록에서 제외할 항목 '+count+'건을 포함합니다. ':'')+'선택한 결정의 반영 사유를 기록해 주세요.');
-          if(!reason||reason.trim().length<2||reason.length>300){status.textContent='반영 사유를 2~300자로 입력하세요.';return;}
-          pending={operationId:hc.id(),sourceReview:{rev:plan.rev,proof:plan.proof,reason:reason.trim(),choices:{...choices}}};
-        }
-        try{
-          const result=await sourceRequest(pending);
-          if(result.success===false)throw Object.assign(new Error(result.error),{body:result});
-          if(result.state==='running'){status.textContent='최신화가 진행 중입니다. 잠시 뒤 같은 버튼으로 결과를 확인하세요.';return;}
-          hc.invalidate();await reload('검토한 결정을 반영했습니다.');
-        }catch(e){
-          if(e.body?.code==='STALE'){await reload(e.message);return;}
-          if(e.body?.state==='failed')pending=null;
-          status.textContent=e.message;
-        }
+        await publish(choices,'검토한 결정을 반영했습니다.');
       }),'hc-primary');
+      const bulk=button('모두 반영',()=>{
+        const {added,modified,removed,conflicts,compat}=plan.items;
+        const panel=el('article'),title=el('h3','모두 반영 범위');
+        title.tabIndex=-1;
+        panel.append(title,el('p','추가 '+added.length+'건 · 변경 '+modified.length+'건 · 충돌 '+conflicts.length+'건을 원본 기준으로 반영합니다.'),
+          el('p','호환 '+compat.length+'건은 유지합니다.','hc-small'));
+        const deletion=el('select');
+        if(removed.length){
+          const form=el('div',null,'hc-grid'),label=el('label','삭제 후보 '+removed.length+'건 처리');
+          for(const [value,text] of [['','선택하세요'],['keep','기존 항목 모두 유지'],['apply','확정 목록에서 모두 제외']]){
+            const option=el('option',text);option.value=value;deletion.append(option);
+          }
+          label.append(deletion);form.append(label);panel.append(form,
+            el('p','장비 번호나 병원명 변경을 기존 병원과 연결하려면 항목별 검토에서 연결 대상을 선택하세요.','hc-small'));
+        }
+        const back=button('항목별 검토로 돌아가기',()=>{
+          panel.replaceWith(review);footer.replaceChildren(close,bulk,apply);update();bulk.focus();
+        },'hc-quiet');
+        const confirmBulk=button('일괄 반영 확정',()=>run(async()=>{
+          if(removed.length&&!deletion.value)return;
+          const selected=Object.fromEntries(items.map(item=>[item.id,'apply']));
+          for(const item of compat)selected[item.id]='keep';
+          for(const item of removed)selected[item.id]=deletion.value;
+          await publish(selected,'원본 변경을 일괄 반영했습니다.');
+        }),'hc-primary');
+        confirmBulk.disabled=removed.length>0;
+        deletion.onchange=()=>{confirmBulk.disabled=!deletion.value;};
+        review.replaceWith(panel);footer.replaceChildren(back,confirmBulk);status.textContent='';title.focus();
+      });
+      bulk.disabled=!items.length;
       function update(){
         changeCounts();
         const remaining=items.length-Object.keys(choices).length;
         apply.disabled=remaining>0||!items.length;
         status.textContent=remaining?'결정이 필요한 항목 '+remaining+'건':items.length?'반영할 준비가 됐습니다.':'원본 변경이 없습니다.';
       }
-      footer.append(close,apply);update();
+      footer.append(close,bulk,apply);update();
     }
     async function reload(msg){
       model=await action({action:'hospital_review'});
