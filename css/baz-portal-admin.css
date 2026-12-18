@@ -64,3 +64,17 @@ html[data-theme="dark"] #registration-queue { background: #203e59; color: #deeff
   .registration-row button { grid-column: 1; justify-self: start; margin-top: .45rem; }
 }
 
+
+.contact-review .contact-title{display:flex;align-items:center;gap:9px;justify-content:space-between;flex-wrap:wrap}
+.contact-title h2{margin:0}
+.contact-review h3{margin:22px 0 12px;font-size:18px;overflow-wrap:anywhere}
+.contact-review .portal-dl{grid-template-columns:90px minmax(0,1fr);gap:10px}
+.contact-review .contact-kept{border:1px solid #94cbb7;background:#e9faf4;color:#145b4a;font-size:14px}
+.contact-kept strong{font-size:16px;display:block}
+html[data-theme=dark] .contact-kept{background:#203f4e;border-color:#366260;color:#def6ee}
+html[data-theme=dark] .contact-kept strong{color:#9ae8cf}
+.contact-review label.contact-check{display:flex;align-items:flex-start;gap:10px;font-size:15px;margin:18px 0}
+.contact-review .contact-check input{flex:none;margin:1px 0;width:21px;height:21px}
+.contact-review .portal-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.contact-review .portal-actions button{margin:0;white-space:normal}
+.contact-review #review-hospital{font-size:15px}

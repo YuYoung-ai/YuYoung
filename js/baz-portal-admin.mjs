@@ -16,7 +16,7 @@ const registrationFilter = () => managing() ? $('admin-filter').value : 'pending
 const reviewHospitals = () => call('qr_portal_review_hospitals');
 const viewCopy = {
   requests: {
-    description: '미검색 병원, 재등록, 번호 변경 등 확인이 필요한 신청만 표시합니다.',
+    description: '담당자 추가, 미검색 병원, 재등록, 번호 변경 등 확인이 필요한 신청만 표시합니다.',
     label: '병원·담당자 검색', placeholder: '병원명, 담당자, 전화번호 끝 4자리',
   },
   members: {
@@ -46,6 +46,7 @@ function requestStatus(request) {
   return ['CS 확인 대기', 'waiting'];
 }
 function requestKind(request) {
+  if(request.kind==='additional')return '담당자 추가';
   if (request.kind === 'recovery') return '재등록·번호 변경';
   if (request.kind === 'device') return '기기 재연결';
   if (request.hospitalId === 'unlisted-hospital') return '병원 DB 미검색';
@@ -220,12 +221,54 @@ function addDetailClose(panel, trigger) {
   };
   panel.append(button);
 }
-async function detail(i, trigger){if(busy)return;detailLocks=null;const token=++detailEpoch,view=tab,el=$('admin-detail'),current=()=>token===detailEpoch&&view===tab&&!el.hidden;el.hidden=false;el.setAttribute('aria-busy','true');el.innerHTML='<h2>'+esc(view==='requests'?(i.kind==='recovery'?'병원 재등록 확인':i.kind==='device'?'기기 재연결 확인':'최초 병원 등록 확인'):i.name||'상세 확인')+'</h2><p role="status">등록 정보를 불러오는 중…</p>';el.focus({preventScroll:true});el.scrollIntoView({block:'start'});try{if(view==='requests'){
- const {item:r,candidates,existingPhonePersonId}=await call('qr_portal_detail',{requestId:i.id});
+function showAddition(panel,r,info,trigger) {
+  const {hospital,existingCount}=info;
+  const ready=hospital?.id===r.hospitalId && existingCount>0;
+  const phone=String(r.phone).replace(/^(010)(\d{4})(\d{4})$/,'$1-$2-$3');
+  panel.innerHTML=`<section class="contact-review">
+    <div class="contact-title"><h2>담당자 추가 요청</h2>${badge(...requestStatus(r))}</div>
+    <h3>${esc(r.hospitalName)}</h3>
+    <dl class="portal-dl"><dt>신규 담당자</dt><dd>${esc(r.name)}</dd>
+      <dt>휴대폰번호</dt><dd>${esc(phone)}</dd></dl>
+    <div class="portal-note contact-kept"><strong>${ready?'기존 담당자 '+esc(existingCount)+'명 유지':'기존 담당자 확인 필요'}</strong>
+      ${ready?'승인하면 새 번호가 추가됩니다.':'등록된 담당자와 병원 정보를 다시 확인해 주세요.'}</div>
+    <label for="review-hospital">연결할 정식 병원</label>
+    <input id="review-hospital" readonly value="${esc([hospital?.name,hospital?.region].filter(Boolean).join(' · '))}">
+    <label for="review-method">병원 소속 확인 방법 및 처리 사유 (필수)</label>
+    <textarea id="review-method" maxlength="200" rows="3" placeholder="기존 병원 연락처나 회사 자료로 확인한 내용을 입력해 주세요." required></textarea>
+    <label class="contact-check"><input type="checkbox" id="review-identity" required>회사 자료로 병원 소속을 확인했습니다. (필수)</label>
+    <div class="portal-actions"><button type="button" id="reject-registration">거절</button>
+      <button type="button" class="primary" id="approve-registration">담당자 추가 승인</button></div>
+  </section>`;
+  const method=$('review-method'),identity=$('review-identity'),approve=$('approve-registration');
+  detailLocks=()=>{approve.disabled=!ready||busy;};
+  detailLocks();
+  for(const input of [method,identity])input.oninput=()=>{input.removeAttribute('aria-invalid');note();};
+  const submit=decision=>{
+    if(busy)return;
+    if(decision==='approve'){
+      if(!ready)return;
+      if(!method.value.trim())return invalidReview('병원 소속을 확인한 방법을 입력해 주세요.',method);
+      if(!identity.checked)return invalidReview('병원 소속을 확인한 뒤 필수 확인란에 체크해 주세요.',identity);
+    }
+    if(!confirm(decision==='approve'?hospital.name+'에 '+r.name+' 담당자를 추가할까요? 기존 담당자의 번호는 유지됩니다.':'담당자 추가 요청을 거절할까요?'))return;
+    mutate('qr_portal_review',{requestId:r.id,baseRevision:r.revision,decision,resolvedHospitalId:r.hospitalId,
+      additionalStaff:true,changePhone:false,identityChecked:identity.checked,method:method.value.trim()});
+  };
+  approve.onclick=()=>submit('approve');
+  $('reject-registration').onclick=()=>submit('reject');
+  addDetailClose(panel,trigger);
+  panel.setAttribute('aria-busy','false');
+}
+
+async function detail(i, trigger){if(busy)return;detailLocks=null;const token=++detailEpoch,view=tab,el=$('admin-detail'),current=()=>token===detailEpoch&&view===tab&&!el.hidden;el.hidden=false;el.setAttribute('aria-busy','true');el.innerHTML='<h2>'+esc(view==='requests'?(i.kind==='additional'?'담당자 추가 요청':i.kind==='recovery'?'병원 재등록 확인':i.kind==='device'?'기기 재연결 확인':'최초 병원 등록 확인'):i.name||'상세 확인')+'</h2><p role="status">등록 정보를 불러오는 중…</p>';el.focus({preventScroll:true});el.scrollIntoView({block:'start'});try{if(view==='requests'){
+ const info=await call('qr_portal_detail',{requestId:i.id});
+ const {item:r,candidates,existingPhonePersonId}=info;
  if(!current())return;
  if(r.state!=='pending'){
    showResolvedRequest(el,r);addDetailClose(el,trigger);el.setAttribute('aria-busy','false');return true;
  }
+ if(r.kind==='additional'){showAddition(el,r,info,trigger);return true;}
  const directoryTask=reviewHospitals();directoryTask.catch(()=>{});
  const initialHospitals=r.hospitalId==='unlisted-hospital'?[]:[{id:r.hospitalId,name:r.hospitalName}];let directoryReady=false,candidateReady=true;
 
