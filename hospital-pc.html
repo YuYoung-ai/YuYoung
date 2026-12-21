@@ -2117,6 +2117,20 @@
 <script>
 /* [보안] 병원 데이터는 정적 파일에 두지 않는다 — 인증된 병원정보DB API에서 런타임 로드(applyDB) */
 const HOSPITALS = [];
+const pcInspectionDates=new WeakMap();
+const pcInspectionStatuses=['정상','점검대상','권고','경고','미점검'];
+let pcFieldVisitDates=new Map(), pcFieldVisitDay='';
+
+function pcHasLocation(h){
+  return Number.isFinite(h.lat)&&Number.isFinite(h.lng)&&h.lat>=33&&h.lat<=39&&h.lng>=124&&h.lng<=132;
+}
+function pcLocationKey(h){ return JSON.stringify([h.n,h.a]); }
+function pcRememberLocation(index,h){
+  if(!h.n||!h.a||!pcHasLocation(h)) return;
+  const key=pcLocationKey(h), point=index.get(key);
+  if(!index.has(key)) index.set(key,[h.lat,h.lng]);
+  else if(point&&(point[0]!==h.lat||point[1]!==h.lng)) index.set(key,null);
+}
 const KAKAO_JS_KEY = '44dadb8113fce5e8188f03bbdcd27fc6';
 /* [날짜] 예전엔 `const TODAY = new Date()` 로 로드 시각을 고정했다. 공용 PC 는 탭을
    하루 종일 열어 두므로 자정을 넘겨도 점검 경과일·상태가 어제 값에 머물렀다
@@ -2246,7 +2260,7 @@ const I18N = {
     searchPh:'병원명 검색...',
     all:'전체', ncare:'N-CARE', due:'점검필요', allSales:'전체 영업담당', allRegion:'전체 지역',
     resultN:'{n}곳', nmap:'네이버지도', insp:'점검접수', surv:'만족도',
-    mapTitle:'지도', mapControls:'지도 컨트롤', mapZoomIn:'확대', mapZoomOut:'축소', mapFitAll:'전체 보기', mapFullscreen:'전체화면', mapExitFull:'전체화면 해제', mapCollapse:'지도 접기', mapExpand:'지도 펼치기', mapResize:'드래그로 높이 조절', mapPin:'스크롤 고정', mapUnpin:'고정 해제', mapNearby:'주변 5km {n}곳', mapReset:'높이 초기화',
+    mapTitle:'지도', mapControls:'지도 컨트롤', mapZoomIn:'확대', mapZoomOut:'축소', mapFitAll:'전체 보기', mapFullscreen:'전체화면', mapExitFull:'전체화면 해제', mapCollapse:'지도 접기', mapExpand:'지도 펼치기', mapResize:'드래그로 높이 조절', mapPin:'스크롤 고정', mapUnpin:'고정 해제', mapNearby:'주변 5km {n}곳', mapLocated:'{n}곳 표시', mapUnlocated:'위치 미확인 {n}곳', mapReset:'높이 초기화',
     lastInsp:'최근 점검', lastVisit:'최근 방문', noInsp:'점검 이력 없음', noVisit:'방문 이력 없음',
     sales:'영업', sn:'장비', notTarget:'점검 비대상',
     empty:'검색 결과가 없습니다',
@@ -2307,7 +2321,7 @@ const I18N = {
     searchPh:'Search hospital...',
     all:'All', ncare:'N-CARE', due:'Due', allSales:'All sales', allRegion:'All regions',
     resultN:'{n} found', nmap:'Naver Map', insp:'Inspect', surv:'Survey',
-    mapTitle:'Map', mapControls:'Map controls', mapZoomIn:'Zoom in', mapZoomOut:'Zoom out', mapFitAll:'Fit all', mapFullscreen:'Fullscreen', mapExitFull:'Exit fullscreen', mapCollapse:'Collapse map', mapExpand:'Expand map', mapResize:'Drag to resize', mapPin:'Pin on scroll', mapUnpin:'Unpin', mapNearby:'{n} within 5km', mapReset:'Reset height',
+    mapTitle:'Map', mapControls:'Map controls', mapZoomIn:'Zoom in', mapZoomOut:'Zoom out', mapFitAll:'Fit all', mapFullscreen:'Fullscreen', mapExitFull:'Exit fullscreen', mapCollapse:'Collapse map', mapExpand:'Expand map', mapResize:'Drag to resize', mapPin:'Pin on scroll', mapUnpin:'Unpin', mapNearby:'{n} within 5km', mapLocated:'{n} shown', mapUnlocated:'{n} without locations', mapReset:'Reset height',
     lastInsp:'Last insp.', lastVisit:'Last visit', noInsp:'No record', noVisit:'No visit',
     sales:'Sales', sn:'Unit', notTarget:'Not inspected',
     empty:'No results',
@@ -2367,7 +2381,7 @@ const I18N = {
     searchPh:'病院名検索...',
     all:'全体', ncare:'N-CARE', due:'要点検', allSales:'全営業担当', allRegion:'全地域',
     resultN:'{n}件', nmap:'NAVER地図', insp:'点検受付', surv:'満足度',
-    mapTitle:'地図', mapControls:'地図コントロール', mapZoomIn:'拡大', mapZoomOut:'縮小', mapFitAll:'全体表示', mapFullscreen:'全画面', mapExitFull:'全画面解除', mapCollapse:'地図をたたむ', mapExpand:'地図を開く', mapResize:'ドラッグで高さ調整', mapPin:'スクロール固定', mapUnpin:'固定解除', mapNearby:'周辺5km {n}件', mapReset:'高さリセット',
+    mapTitle:'地図', mapControls:'地図コントロール', mapZoomIn:'拡大', mapZoomOut:'縮小', mapFitAll:'全体表示', mapFullscreen:'全画面', mapExitFull:'全画面解除', mapCollapse:'地図をたたむ', mapExpand:'地図を開く', mapResize:'ドラッグで高さ調整', mapPin:'スクロール固定', mapUnpin:'固定解除', mapNearby:'周辺5km {n}件', mapLocated:'{n}件を表示', mapUnlocated:'位置未確認 {n}件', mapReset:'高さリセット',
     lastInsp:'最終点検', lastVisit:'最終訪問', noInsp:'点検履歴なし', noVisit:'訪問履歴なし',
     sales:'営業', sn:'機器', notTarget:'点検対象外',
     empty:'検索結果がありません',
@@ -2577,7 +2591,9 @@ function matchChipFilter(h){
 
 // ===== 필터 드롭다운 채우기 (교차 필터 카운트) =====
 function populateFilters(){
-  const salesSet={}, regionSet={};
+  if(salesFilter&&!HOSPITALS.some(h=>h.sa===salesFilter)) salesFilter='';
+  if(regionFilter&&!HOSPITALS.some(h=>h.rg===regionFilter)) regionFilter='';
+  const salesSet=Object.create(null), regionSet=Object.create(null);
   HOSPITALS.forEach(h=>{
     // 영업담당 카운트: 칩·지역·검색 반영(영업담당 자신은 제외), 옵션 목록은 전체 유지
     if(h.sa && h.sa!=='장비OUT'){
@@ -2821,6 +2837,13 @@ function cardHTML(h){
 }
 
 function render(){
+  if(typeof pcRecentRequested==='boolean'&&!pcRecentRequested){
+    pcRecentRequested=true;
+    pcLoadRecent(function(){
+      if(curTab!=='list'||!pcDomReady) return;
+      pcRenderRecentCard(); pcRenderRouteCard(); if(pcMapVisible()) pcShowMap(pcList);
+    });
+  }
   if(curTab==='table'){ pcRenderVisitTable(); return; }
   const list=getFiltered();
   const cl=document.getElementById('cardList');
@@ -2988,25 +3011,14 @@ document.querySelector('.tabs').addEventListener('click',e=>{
 // ===== 대시보드 =====
 function renderDash(){
   const ncare=HOSPITALS.filter(isNcare);
-  // 경과 버킷
-  const ages={normal:0,target:0,rec:0,warn:0,none:0};
-  ncare.forEach(h=>{
-    if(h.st==='미점검'||!h.li){ ages.none++; return; }
-    const dd=daysSince(h.li);
-    if(dd==null){ ages.none++; }
-    else if(dd<=30) ages.normal++;
-    else if(dd<=60) ages.target++;
-    else if(dd<=90) ages.rec++;
-    else ages.warn++;
-  });
+  const stCount=Object.fromEntries(pcInspectionStatuses.map(status=>[status,0]));
+  ncare.forEach(h=>{ const status=Object.hasOwn(stCount,h.st)?h.st:'미점검'; stCount[status]++; });
+  const ages={normal:stCount['정상'],target:stCount['점검대상'],rec:stCount['권고'],warn:stCount['경고'],none:stCount['미점검']};
   const maxAge=Math.max(ages.normal,ages.target,ages.rec,ages.warn,ages.none,1);
   function bar(label,val,color){
     const w=Math.round(val/maxAge*100);
     return '<div class="bar-row"><div class="bar-label">'+label+'</div><div class="bar-track"><div class="bar-fill" style="width:'+(val?Math.max(w,8):0)+'%;background:'+color+'">'+(val||'')+'</div></div></div>';
   }
-  // 상태 분포 (도넛 대신 범례+막대)
-  const stCount={};
-  ncare.forEach(h=>{ const s=h.st||'미점검'; stCount[s]=(stCount[s]||0)+1; });
   // 상태색 단일 소스: CSS 토큰(var)을 그대로 사용 → 다크모드 자동 적응
   const stColors={'정상':'var(--ok)','점검대상':'var(--teal)','권고':'var(--warn)','경고':'var(--danger)','미점검':'var(--neutral)'};
   const stTotal=ncare.length;
@@ -3095,10 +3107,8 @@ function renderNcareService(ncare){
   // 병원별 경과 상태 인덱스(0 정상 ~ 4 미점검) — renderDash의 ages 버킷과 동일 기준
   const cnt=[0,0,0,0,0];
   const list=ncare.map(function(h){
-    let si, days=null;
-    if(h.st==='미점검'||!h.li){ si=4; }
-    else { days=daysSince(h.li);
-      if(days==null) si=4; else if(days<=30) si=0; else if(days<=60) si=1; else if(days<=90) si=2; else si=3; }
+    const bucket=pcInspectionStatuses.indexOf(h.st);
+    const si=bucket<0?4:bucket, days=si===4?null:daysSince(h.li);
     cnt[si]++;
     return {hosp:h.n, grade:h.nc, days:days, si:si};
   });
@@ -3969,23 +3979,23 @@ applyLang();
       // Coordinates are a browser map concern. Reuse a local position only if
       // it is tied to the same device and address; never add it to the snapshot.
       const localMap=new Map();
-      const mapKey=h=>JSON.stringify([h.n,h.s,h.rg,h.a]);
-      function keepPosition(h){
-        if(h.a&&h.lat>=33&&h.lat<=39&&h.lng>=124&&h.lng<=132)localMap.set(mapKey(h),[h.lat,h.lng]);
-      }
+      const keepPosition=h=>pcRememberLocation(localMap,h);
       try{
         const existing=JSON.parse(localStorage.getItem('bazHospDBCache')||'[]');
         if(Array.isArray(existing))for(const raw of existing){
           const r=BazHospitalData.normalizeRow(raw);
-          if(r.name)keepPosition(BazHospitalData.buildHospital(r.name,r.present));
+          if(r?.name)keepPosition(BazHospitalData.buildHospital(r.name,r.present));
         }
       }catch{}
       HOSPITALS.forEach(keepPosition);
       const hospitals=rows.map(function(raw){
         const r=BazHospitalData.normalizeRow(raw);
         const item=Object.assign(BazHospitalData.buildHospital(r.name,r.present),{catalogId:raw.id,catalogAmbiguous:raw.ambiguous===true});
-        const local=localMap.get(mapKey(item));
+        const local=localMap.get(pcLocationKey(item));
         if(local)[item.lat,item.lng]=local;
+        pcInspectionDates.set(item,item.li);
+        const current=pcHospitalWithFieldVisit(item);
+        item.li=current.li;item.st=current.st;
         return item;
       });
       HOSPITALS.splice(0,HOSPITALS.length,...hospitals);
@@ -4046,8 +4056,7 @@ if(window.BazHospital){
     let busy=false,epoch=0;
     const button=()=>document.getElementById('pcMapLocations');
     const account=()=>BazHospital.safe(()=>BazHospital.account().token);
-    const locate=h=>Number.isFinite(h.lat)&&Number.isFinite(h.lng)&&h.lat>=33&&h.lat<=39&&h.lng>=124&&h.lng<=132;
-    const key=h=>JSON.stringify([h.n,h.s,h.rg,h.a]);
+    const locate=pcHasLocation;
     const ready=()=>window.BazHospitalSnapshot&&!window.BazHospitalSnapshot.stale&&account();
     const caption=(ko,en,ja)=>{
       const lang=document.documentElement.lang||'ko';
@@ -4076,14 +4085,12 @@ if(window.BazHospital){
           if(!row||typeof row.name!=='string'||typeof row.address!=='string'||!locate(row))continue;
           const r=BazHospitalData.normalizeRow(row);if(!r?.name)continue;
           const point=BazHospitalData.buildHospital(r.name,r.present);
-          if(!point.a||!locate(point))continue;
-          const k=key(point);
-          points.set(k,points.has(k)?null:[point.lat,point.lng]);
+          pcRememberLocation(points,point);
         }
         let added=0,remembered=0;
         for(const h of HOSPITALS)if(h.a)count.set(h.a,(count.get(h.a)||0)+1);
         for(const h of HOSPITALS){
-          const p=points.get(key(h));if(!h.a||locate(h)||!p||h.catalogAmbiguous)continue;
+          const p=points.get(pcLocationKey(h));if(!h.a||locate(h)||!p)continue;
           [h.lat,h.lng]=p;added++;
           if(count.get(h.a)===1&&!Object.hasOwn(Object.prototype,h.a)&&geoCache&&typeof geoCache==='object'&&!Array.isArray(geoCache)){
             geoCache[h.a]={lat:h.lat,lng:h.lng};remembered++;
@@ -4136,6 +4143,17 @@ if(window.BazHospital){
     return promise;
   }
   window.refreshHospDB=function(){return syncHospDB(false);};
+  if(window.BazHospital){
+    const refreshVisible=()=>{
+      if(!document.hidden&&BazHospital.safe(()=>BazHospital.account().key)) syncHospDB(false);
+    };
+    document.addEventListener('visibilitychange',refreshVisible);
+    window.addEventListener('hospital-updated',refreshVisible);
+    window.addEventListener('storage',event=>{
+      const owner=BazHospital.safe(()=>BazHospital.account().key);
+      if(owner&&event.newValue===null&&event.key==='baz:hc:v2:'+owner+':rich') refreshVisible();
+    });
+  }
   if(window.BazHospital)window.addEventListener('hospital-access-lost',()=>{
     window.BazHospitalSnapshot=null;HOSPITALS.length=0;HDB_DATA_REV='';
     document.getElementById('pcDetailModalBody')?.replaceChildren();
@@ -4632,15 +4650,30 @@ window.pcAddToSchedUI=pcAddToSchedUI;
 
 var pcVisitScope='hospitals', pcVisitHospital='', pcVisitLimit=60, pcVisitSaved='';
 
-// 표의 점검 상태는 최근 현장 방문일이 병원정보DB보다 오래되지 않은 경우에 갱신한다.
-// 현장 보고 집계와 같이 N-CARE 가입 병원의 고객 방문(A/S 포함)을 점검일로 센다.
+// 점검일은 확정본과 확인된 현장 방문 중 최근 날짜를 사용한다.
+// 원본 G열 수식과 같은 서울 기준 30·60·90일 구간을 모든 화면에 적용한다.
 function pcHospitalWithFieldVisit(h){
-  const last=pcFieldVisitDates.get(h.n);
-  if(h.catalogAmbiguous || !isNcare(h) || !last || last<(h.li||'')) return h;
-  const days=daysSince(last);
-  if(days==null || days<0) return h;
-  const status=days<=30?'정상':days<=60?'점검대상':days<=90?'권고':'경고';
-  return h.li===last && h.st===status ? h : Object.assign({},h,{li:last,st:status});
+  if(!isNcare(h)) return h;
+  const stored=pcInspectionDates.get(h), source=stored ?? (h.li||'');
+  const field=h.catalogAmbiguous?'':pcFieldVisitDates.get(h.n);
+  const fieldDays=field?daysSince(field):null;
+  const useField=fieldDays!==null&&fieldDays>=0&&field>=source;
+  if(stored===undefined&&!useField) return h;
+  const last=useField?field:source;
+  const days=useField?fieldDays:daysSince(last);
+  const status=days==null?'미점검':days<=30?'정상':days<=60?'점검대상':days<=90?'권고':'경고';
+  return h.li===last&&h.st===status?h:{...h,li:last,st:status};
+}
+
+function pcSyncInspectionRows(){
+  let changed=false;
+  for(const hospital of HOSPITALS){
+    if(!pcInspectionDates.has(hospital)) continue;
+    const next=pcHospitalWithFieldVisit(hospital);
+    if(next===hospital) continue;
+    hospital.li=next.li;hospital.st=next.st;changed=true;
+  }
+  return changed;
 }
 
 function pcVisitTableLabels(){
@@ -5614,7 +5647,6 @@ var PC_RECENT_TTL=5*60*1000;
 var pcRecentTs=(function(){ try{ return parseInt(localStorage.getItem('baz_pc_recent_ts')||'0',10)||0; }catch(e){ return 0; } })();
 var PC_RECENT_REV_KEY='baz_pc_recent_rev';
 var PC_FIELD_VISITS_KEY='baz_pc_field_visits_v1';
-var pcFieldVisitDates=new Map(), pcFieldVisitDay='';
 var PC_RECENT_REV=(function(){ try{return localStorage.getItem(PC_RECENT_REV_KEY)||'';}catch(e){return '';} })();
 var pcRecentInFlight=false, pcRecentBooted=false, pcRecentPromise=null, pcRecentForce=false;
 // 기기 캐시는 표시 전용이다. 자동 완료에는 현재 세션에서 서버가 확인한 행만 쓴다.
@@ -5625,6 +5657,7 @@ function pcReadFieldVisitsCache(){
     if(!PC_RECENT_REV || !cached || cached.rev!==PC_RECENT_REV || cached.day!==pcTodayStr() || !Array.isArray(cached.entries)) return;
     pcFieldVisitDates=new Map(cached.entries);
     pcFieldVisitDay=cached.day;
+    pcRefreshFieldVisitViews();
   }catch(e){}
 }
 function pcUpdateFieldVisits(rows,rev){
@@ -5640,7 +5673,16 @@ function pcUpdateFieldVisits(rows,rev){
   pcFieldVisitDates=next;
   pcFieldVisitDay=today;
   try{ if(rev) localStorage.setItem(PC_FIELD_VISITS_KEY,JSON.stringify({rev,day:today,entries:[...next]})); }catch(e){}
-  if(changed && curTab==='table'){
+  if(changed) pcRefreshFieldVisitViews();
+}
+function pcRefreshFieldVisitViews(){
+  if(window.BazHospital){
+    if(!pcSyncInspectionRows()) return;
+    updateFilterCounts();
+    if(curTab==='list'){ render(); return; }
+    if(curTab==='dash'){ renderDash(); return; }
+  }
+  if(curTab==='table'){
     const detail=document.getElementById('pcDetailModal');
     if(detail?.classList.contains('show') && pcSelName) pcRenderDetail(pcSelName);
     if(pcVisitScope==='visits') return;
@@ -5679,7 +5721,7 @@ function pcLoadRecent(cb, force, combined){
   var supplied=combined&&combined.success===true&&
     ((combined.nochange===true&&!needsBody&&combined.rev===PC_RECENT_REV&&pcRecentBase!==null)||
       (combined.nochange!==true&&pcRecentRows(combined.data)));
-  if(!supplied && !force && !pcVerifyRecent && (curTab!=='table' || !needsVisitDates) &&
+  if(!supplied && !force && !pcVerifyRecent && !needsVisitDates &&
       pcRecentTs && Date.now()>=pcRecentTs && (Date.now()-pcRecentTs)<PC_RECENT_TTL) return Promise.resolve(true);
   if(!HANDOVER_URL){ if(!pcRecent.length){ pcRecentState='done'; } return Promise.resolve(!!pcRecent.length); }
   if(pcRecentInFlight){
@@ -5742,7 +5784,7 @@ function pcLoadRecent(cb, force, combined){
 }
 // 같은 브라우저의 현장 기록 탭이 저장을 알리면 서버에서 새 스냅샷을 확인한다.
 window.addEventListener('storage',function(event){
-  if(event.key!=='baz_recent_handover' || !event.newValue || curTab!=='table') return;
+  if(event.key!=='baz_recent_handover' || !event.newValue) return;
   pcRecentTs=0;
   if(document.visibilityState==='visible') pcLoadRecent(null,true);
 });
@@ -6143,7 +6185,7 @@ function pcRenderDetail(name, box, catalogId){
   for(var i=0;i<HOSPITALS.length;i++){ if(HOSPITALS[i].n===name&&(!catalogId||HOSPITALS[i].catalogId===catalogId)){ h=HOSPITALS[i]; break; } }
   if(!h&&!catalogId){ for(var j=0;j<pcList.length;j++){ if(pcList[j].n===name){ h=pcList[j]; break; } } }
   if(!h){ box.innerHTML='<div class="tl-empty">'+escapeHtml(t('notFound'))+'</div>'; return; }
-  if(curTab==='table') h=pcHospitalWithFieldVisit(h);
+  h=pcHospitalWithFieldVisit(h);
   var hp=(h.hpv||'').trim()||(h.catalogAmbiguous?'':getLastHpVer(h.n));
   var ui=(h.uiv||'').trim()||(h.catalogAmbiguous?'':getLastUiVer(h.n));
   var tags='';
@@ -6231,7 +6273,7 @@ function pcDrawBase(list, bounds){
   pcMapMarkers.forEach(function(m){m.setMap(null);}); pcMapMarkers=[]; pcMarkerByName={};
   var clustered=[], any=false;
   list.forEach(function(h){
-    if(h.lat==null||h.lng==null) return;
+    if(!pcHasLocation(h)) return;
     var pos=new kakao.maps.LatLng(h.lat,h.lng);
     var mk=new kakao.maps.Marker({position:pos, title:h.n});
     pcMapMarkers.push(mk); pcMarkerByName[h.n]=mk;
@@ -6415,9 +6457,12 @@ function pcShowMap(list){
     {
       var rtl=document.getElementById('pcRightTtl');
       /* '주변 5km'는 검색 결과 주변의 참고 마커다(내 위치 기준 조회 기능은 제거됨). */
-      if(rtl) rtl.textContent = nearCnt
-        ? ('🗺 '+t('mapTitle')+' · '+t('mapNearby').replace('{n}', nearCnt))
-        : ('🗺 '+t('mapTitle'));
+      if(rtl){
+        const located=list.filter(pcHasLocation).length, missing=list.length-located;
+        rtl.textContent='🗺 '+t('mapTitle')+' · '+t('mapLocated').replace('{n}',located)+
+          (missing?' · '+t('mapUnlocated').replace('{n}',missing):'')+
+          (nearCnt?' · '+t('mapNearby').replace('{n}',nearCnt):'');
+      }
     }
     // 결과가 1곳이면 setBounds가 의미 없는 점 범위라 줌이 튄다 → 중심 이동 + 충분한 확대로 확실히 보이게
     var single=(function(){
@@ -6511,11 +6556,6 @@ function pcRender(list){
       pcRenderDetail(pcSelName, document.getElementById('pcDetailModalBody'));
     }
   }catch(e){}
-  // 담당자 오늘 완료 데이터(첫 진입 시 로드) + 좌측 카드 렌더
-  if(!pcRecentRequested){
-    pcRecentRequested=true;
-    pcLoadRecent(function(){ pcRenderRecentCard(); pcRenderRouteCard(); if(pcMapVisible()) pcShowMap(pcList); });
-  }
   pcRenderRecentCard();
   pcRenderRouteCard();
   pcRenderLeft(pcList);
@@ -6577,6 +6617,8 @@ function pcApplyPaneI18n(){
 BazDate.onDayChange(function(day){
   console.log('[날짜] Asia/Seoul 날짜 전환 →', day);
   try{ pcDailyResetCheck(); }catch(e){}
+  pcSyncInspectionRows();
+  updateFilterCounts();
   try{ bazClearVerMemo(); }catch(e){}
   try{ render(); }catch(e){}
   try{ if(curTab==='table') pcRenderVisitTable(); }catch(e){}
