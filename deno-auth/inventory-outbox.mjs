@@ -1,3 +1,5 @@
+import {inspectionOwner,stockPart,matchInspectionPart} from '../cloudflare/cs-inventory/src/inspection-parts.mjs';
+
 // CS owns these records. Do not put part details or delivery receipts in the
 // legacy Sheets mirror. The D1 consumer must deduplicate opId on every attempt.
 const key = (...parts) => ['cs-inventory-v1', ...parts];
@@ -72,7 +74,9 @@ export async function inventoryDetails(kv,recordIds) {
   const acknowledged=await inventoryReadMany(kv,found.map(entry=>key('delivered',entry.key[2])));
   return new Map(found.map(({key:k,value:state},i)=>[k[2],{
     revision:state.revision,ownerId:state.ownerId,lines:state.lines,correctionId:state.correctionId,
-    reviewReason:state.reviewReason,queued:(acknowledged[i].value||0)<state.revision
+    reviewReason:state.reviewReason,queued:(acknowledged[i].value||0)<state.revision,
+    ...(state.reviewHp&&state.ownerId?{reviewHp:state.reviewHp}:{}),
+    ...(state.awaitingPublication?{awaitingPublication:true}:{})
   }]));
 }
 
@@ -99,6 +103,7 @@ export async function syncCorrection(kv,fix) {
     (old.correctionSequence||0)>=fix.sequence) return true;
   const next={...old,ownerId:fix.ownerId,lines:fix.lines,reviewReason:'',
     correctionId:fix.correctionId,correctionSequence:fix.sequence};
+  delete next.reviewHp;
   return (await kv.atomic().check(entry).set(entry.key,next).commit()).ok;
 }
 
@@ -118,7 +123,15 @@ export async function stageInventory(kv, tx, options, event, who, input) {
   if (history?.kind !== 'result' || !history.source?.recordId || history.source.origin === 'flow') return;
   const source = {...history.source,...history.detailEdit};
   const recordId = clean(history.source.recordId,160);
+  const publication=who?.inspectionPublication;
+  const issued=!before&&source.origin!=='cs-direct'&&input===undefined&&
+    publication?.recordId===recordId&&publication.requestId===request.id;
+  if(issued&&!stockPart(source.part))return;
   const entry = await kv.get(manifest(recordId)), old = entry.value;
+  if(old?.awaitingPublication){
+    if(input!==undefined)throw new Error('시트 기록과 PDF 발행 확인 후 재고 명세를 정정하세요.');
+    return;
+  }
   const previous = before?.source && {...before.source,...before.detailEdit};
   const direct=source.origin==='cs-direct';
   const changed = previous && (direct?['date']:['engineer','part','hpIn','hpOut','uVer','wVer','date']).some(k => (previous[k] || '') !== (source[k] || ''));
@@ -128,6 +141,18 @@ export async function stageInventory(kv, tx, options, event, who, input) {
   const cutoff=Date.parse(options.inventorySince);
   const predates=Number.isFinite(cutoff) && (Date.parse(source.createdAt)<cutoff ||
     (businessDate && businessDate<new Date(cutoff+32400000).toISOString().slice(0,10)));
+  // The existing CS transaction only records intent. No inventory request,
+  // catalog validation or retry runs on the sheet/PDF publication path.
+  if(issued&&!old){
+    const state={recordId,requestId:request.id,revision:1,ownerId:'',lines:[],businessDate,
+      engineer:source.engineer||'',hospitalName:request.hospitalName,awaitingPublication:true};
+    const payload={...state,actorId:publication.actorId,opId:event.id};
+    const inspection={...publication,historyId:history.id,part:source.part,deviceSn:source.sn,
+      review:predates||!businessDate||publication.actorId!==who.uid};
+    tx.check(entry).set(entry.key,state).set(key('request',request.id,recordId),1)
+      .set(queued(0,recordId,1),{payload,inspection,attempts:0,createdAt:Date.now()});
+    return;
+  }
   let normalized;
   let reason = '';
   if (source.origin==='cs-direct' && source.inventoryDeferred===true && !old && input===undefined) {
@@ -168,6 +193,11 @@ async function expandCancel(kv, entry) {
   for await (const reference of kv.list({prefix:key('request',item.requestId)})) {
     const recordId = reference.key.at(-1), current = await kv.get(manifest(recordId)), old = current.value;
     if (!old || old.requestId !== item.requestId || old.lastCancel === item.id) continue;
+    if(old.awaitingPublication){
+      const marked=await kv.atomic().check(entry,current).set(current.key,{...old,lastCancel:item.id}).commit();
+      if(!marked.ok)return;
+      continue;
+    }
     const revision = old.revision + 1;
     const reviewReason = '접수 삭제 또는 취소 · 실물 반납 확인 필요';
     const payload = {requestId:item.requestId,hospitalName:old.hospitalName,recordId,ownerId:old.ownerId,actorId:item.actorId,
@@ -253,7 +283,7 @@ export async function queueStatus(kv) {
       if(failed || report.entries.length<30)report.entries.push({
         opId:v.payload.opId,recordId:v.payload.recordId,revision:v.payload.revision,
         attempts:v.attempts,at:v.createdAt||0,kind:failed?'failed':kind,
-        code:v.code||'',hold:item.key[2]===HOLD,next:failed&&item.key[2]!==HOLD?item.key[2]:0
+        code:v.code||'',hold:item.key[2]===HOLD,next:item.key[2]!==HOLD&&kind==='queued'?item.key[2]:0
       });
     }
   }
@@ -308,7 +338,63 @@ export async function queueCommand(kv,uid,action,p={}) {
   return queueStatus(kv);
 }
 
-export async function flushInventory(kv, send, now = Date.now()) {
+// Re-read the two authoritative receipts, in either order. A prepared sheet,
+// an uploaded PDF, a browser acknowledgement or closing the tab is not enough.
+async function readyInspection(kv,entry,ack,context,now){
+  const {payload,inspection:p}=entry.value;
+  const {requestId,recordId,actorId}=payload;
+  const pause=async(code,delay=60000)=>{
+    await kv.atomic().check(entry,ack).delete(entry.key)
+      .set(queued(now+delay,recordId,payload.revision),{...entry.value,code}).commit();
+    return null;
+  };
+  const job=(await kv.get(['inspection-publication-v1',requestId,p.operationId])).value;
+  if(!job||job.recordId!==recordId||job.actorId!==actorId||job.requestId!==requestId||
+     job.state!=='complete'||!job.pdf||!job.sourceLinked||!job.commentAttachedAt)return pause('pdf');
+  if(!job.sheet?.sourceVersion){
+    const sheet=(await kv.get(['inspection-publication-sheet',requestId,p.operationId])).value;
+    if(!job.parallel||!sheet?.receipt?.recordedAt)return sheet?.terminal?pause('sheet-error',300000):pause('sheet');
+  }
+  const work=(...parts)=>['hospitalwork-v2',...parts];
+  const [saved,request,link,history,control]=await inventoryReadMany(kv,[
+    manifest(recordId),work('request',requestId),work('link',recordId),
+    work('history',requestId,p.historyId),key('control')
+  ]);
+  if(control.value?.deliveryPaused||control.value?.writesPaused)return pause('paused');
+  if(!saved.value?.awaitingPublication||saved.value.revision!==payload.revision||
+      saved.value.requestId!==requestId)return pause('source',300000);
+  const r=request.value,h=history.value,s={...h?.source,...h?.detailEdit};
+  const owner=inspectionOwner(context.accounts,payload.engineer);
+  let match={ownerId:owner?.id||'',lines:[],reviewReason:''};
+  if(p.review||saved.value.lastCancel||!r||r.deletedAt||r.purgedAt||r.status==='취소'||
+     r.hospitalName!==payload.hospitalName||link.value?.requestId!==requestId||link.value.historyId!==p.historyId||
+     h?.kind!=='result'||h.deletedAt||h.sourceReview?.pending||s.recordId!==recordId||
+     s.date!==payload.businessDate||s.sn!==p.deviceSn||s.engineer!==payload.engineer||s.part!==p.part){
+    match.reviewReason='접수 상태 또는 발행 당시의 교환품·담당자·처리일을 확인하세요.';
+  }else if(!owner||!context.accounts.some(a=>a.id===actorId)){
+    match.reviewReason='CS 담당자와 재고 보유 계정의 연결을 확인하세요.';
+  }else{
+    const view=await context.form(actorId);
+    if(view.me.id!==actorId||!view.people.some(person=>person.id===owner.id))
+      match.reviewReason='다른 담당자 재고의 처리 권한을 확인하세요.';
+    else match=matchInspectionPart(view,owner.id,p);
+  }
+  // Freeze the resolved payload *before* sending it. A lost response must
+  // retry with the same line even if that serial is no longer AVAILABLE.
+  const {awaitingPublication,actorId:actor,opId,...base}=payload;
+  // Mismatched SNs remain visible for authorized CS correction only. Never
+  // present an unverified unit to the ledger as a consumption or return.
+  const {reviewHp,...resolved}=match;
+  const state={...base,...resolved};
+  const next={payload:{...state,actorId:actor,opId},attempts:0,createdAt:entry.value.createdAt};
+  const result=await kv.atomic().check(entry,ack,saved,request,link,history,control)
+    .set(saved.key,reviewHp?{...state,reviewHp}:state).set(entry.key,next).commit();
+  if(!result.ok)return null;
+  const current=await kv.get(entry.key);
+  return current.value?.payload?.opId===opId&&!current.value.inspection?current:null;
+}
+
+export async function flushInventory(kv, send, now = Date.now(), publication) {
   const stats = {delivered:0,retry:0};
   if((await inventoryControl(kv)).deliveryPaused)return stats;
   for await (const entry of kv.list({prefix:key('cancel')},{limit:5})) await expandCancel(kv, entry);
@@ -318,18 +404,30 @@ export async function flushInventory(kv, send, now = Date.now()) {
     if (entry.key[2] > now) break;
     due.push(entry);
   }
-  for (const entry of due) {
-    if (stats.delivered + stats.retry >= 20) break;
+  const forms=new Map();
+  const context=publication&&{accounts:publication.accounts,form(uid){
+    if(!forms.has(uid))forms.set(uid,publication.form(uid));
+    return forms.get(uid);
+  }};
+  let examined=0;
+  for (let entry of due) {
+    if (++examined>20) break;
     if((await inventoryControl(kv)).deliveryPaused)break;
-    const {payload,attempts} = entry.value;
-    const {recordId,revision} = payload;
+    const {recordId,revision} = entry.value.payload;
     const ack = await kv.get(key('delivered',recordId));
     if ((ack.value || 0) !== revision - 1) continue;
     try {
-      await send(structuredClone(payload));
+      if(entry.value.inspection){
+        if(!context)throw new Error('재고 품목 확인 대기');
+        const resolved=await readyInspection(kv,entry,ack,context,now);
+        if(!resolved)continue;
+        entry=resolved;
+      }
+      await send(structuredClone(entry.value.payload));
     } catch (error) {
       // Do not retain raw network errors, credentials or response bodies.
-      const hold=error?.status===400;
+      const {attempts}=entry.value;
+      const hold=!entry.value.inspection&&error?.status===400;
       const next = hold?HOLD:now + Math.min(900000, 5000 * 2 ** Math.min(8,attempts));
       await kv.atomic().check(ack,entry).delete(entry.key)
         .set(queued(next,recordId,revision),{...entry.value,attempts:attempts+1,

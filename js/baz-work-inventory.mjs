@@ -20,23 +20,6 @@ function show(title) {
   return dialog;
 }
 
-export function chooseRegistration() {
-  return new Promise(resolve=>{
-    const dialog=show('처리 결과 등록');
-    const choices=element('div',null,{className:'cs-stock-choices'});
-    for(const [label,description,value] of [
-      ['처리 결과 및 교체품 등록','재고 사용 내역을 함께 저장합니다.','direct'],
-      ['기존 통합 작성 열기','점검 문서 및 PDF 작성 기능을 이용합니다.','existing']
-    ]) {
-      const button=element('button',null,{type:'button'});
-      button.append(element('strong',label),element('small',description));
-      button.onclick=()=>dialog.close(value);choices.append(button);
-    }
-    dialog.append(choices);
-    dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true});
-  });
-}
-
 function field(label, control) {
   const node=element('label');node.append(element('span',label),control);return node;
 }
@@ -133,7 +116,7 @@ function serialField(label,control) {
 export async function editInventory({request,existing,today,save,admin,previousInstall}, client) {
   const {inventoryRequest,inventoryEnabled}=client || await import('./baz-inventory-api.mjs');
   if(!inventoryEnabled())return;
-  const source=existing && {...existing.source,...existing.detailEdit};
+  const source=existing && {...existing.source,...existing.detailEdit,...existing.inventory?.reviewHp};
   const linked=!!source&&source.origin!=='cs-direct';
   const old=existing?.inventory;
   const dialog=show(linked?'교체 명세 등록·정정':'처리 결과 및 교체품');
@@ -206,6 +189,13 @@ export async function editInventory({request,existing,today,save,admin,previousI
   else body.append(field('처리일',date),field('처리 내용',detail),field('처리 결과',outcome),field('보완 메모 (선택)',memo));
   body.append(field('실제 처리자 · 재고 보유자',owner));
   if(old?.reviewReason)body.append(element('p',old.reviewReason,{className:'cs-stock-error'}));
+  if(old?.reviewHp){
+    const values=element('div',null,{className:'cs-stock-preview'});
+    values.append(element('strong','발행 당시 HP 입력값'),
+      element('p',['교체품',source.hpIn||'미입력',source.uVer].filter(Boolean).join(' · ')),
+      element('p',['회수품',source.hpOut||'미입력',source.wVer].filter(Boolean).join(' · ')));
+    body.append(values);
+  }
   if(activeEvent) {
     const count=activeEvent.appliedCount??activeEvent.lines.filter(l=>l.state==='APPLIED').length;
     const summary=element('div',null,{className:'cs-stock-preview'});

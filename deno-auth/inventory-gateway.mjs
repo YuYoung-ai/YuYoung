@@ -29,7 +29,7 @@ export async function inventoryCall(get,accounts,actorId,action,payload,internal
   return {status:result.status,body:data};
 }
 
-export async function inventoryJobs(kv,call,enqueue) {
+export async function inventoryJobs(kv,call,enqueue,publication) {
   const send=async(action,payload)=>{
     const result=await call(action,payload);
     if (!result.body.success) throw Object.assign(new Error('재고 반영 대기'),{status:result.status});
@@ -38,7 +38,7 @@ export async function inventoryJobs(kv,call,enqueue) {
   const stats=await flushInventory(kv,async payload=>{
     const data=await send('cs.event',payload);
     if (data.accepted!==true) throw new Error('재고 수신 대기');
-  });
+  },Date.now(),publication);
   const {notifications,corrections=[]}=await send('tick',{});
   const ids=[],corrected=[];
   for(const fix of corrections) if(await syncCorrection(kv,fix))corrected.push(fix.correctionId);

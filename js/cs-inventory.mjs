@@ -703,8 +703,10 @@ function queuePage(){
     healthPanel(q.health)+
     hint((q.truncated?'조회 한도 초과 · 종류별 최대 5,000건 집계. ':'')+'실패 우선 최대 100건을 표시합니다. 재시도는 같은 작업 번호로 다음 전송 주기에 처리합니다.');
   list(['원본 기록','차수','접수 시각','시도','상태','다음 전송'],q.entries.map((x,i)=>{
-    const state=x.hold?'입력 오류 · 보류':x.kind==='waiting'?'순서 대기':x.kind!=='failed'?'대기':
-      ({conflict:'동시 변경',transport:'연결 오류',retry:'재시도 예약'}[x.code]||'전송 실패');
+    const state=x.hold?'입력 오류 · 보류':x.kind==='waiting'?'순서 대기':
+      ({pdf:'PDF 발행 대기',sheet:'시트 기록 대기','sheet-error':'시트 기록 확인 필요',paused:'입력 재개 대기',
+        source:'원본 확인 필요',conflict:'동시 변경',transport:'연결 오류',retry:'재시도 예약'}[x.code]||
+        (x.kind==='failed'?'전송 실패':'대기'));
     return row([x.recordId,x.revision,queueTime(x.at),x.attempts,state,x.hold?'수동 확인':x.next?queueTime(x.next):'다음 주기'],
       x.kind==='failed'&&!c.deliveryPaused&&x.code!=='retry'?btn('queue.retry','재시도',String(i)):'',[state],x.opId);
   }),[],4,status);

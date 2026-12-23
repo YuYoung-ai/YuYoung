@@ -182,7 +182,8 @@ const render=vm.runInNewContext(stockFlag+'\n'+fn+'\ndetailMarkup',renderContext
 const renderDetails=()=>render({requests:[],logs:[],updatedAt:'now'},complete.request,[],[]);
 assert.doesNotMatch(renderDetails(),/data-action="stock-new"/);
 renderContext.window.BAZ_INVENTORY_ENABLED=true;
-assert.match(renderDetails(),/data-action="stock-new"/);
+assert.doesNotMatch(renderDetails(),/data-action="stock-new"/);
+assert.match(renderDetails(),/href="cs-inventory.html"/);
 renderContext.window.BAZ_INVENTORY_ENABLED=false;
 const markup=render({requests:[],logs:[],updatedAt:'now'},complete.request,[{source,author:'현장',createdAt:'now'}],[]);assert.match(markup,/<option value="완료" selected>완료<\/option>/);assert.match(markup,/<span class="badge work-kind"[^>]*>점검<\/span>/);assert.ok(!markup.includes('data-action="save-status"'));assert.ok(markup.includes('data-action="delete"'));assert.ok(render({requests:[],logs:[],updatedAt:'now'},deleted.request,[],[]).includes('data-action="restore"'));
 // Existing deleted-owner links must heal without clearing the original result/history.

@@ -1045,9 +1045,9 @@
     var memo=h.memo?(flowResult?'<details class="result-memo"><summary>Flow 원문 보기</summary><p class="entry-body">'+esc(h.memo)+'</p></details>':
       '<div class="result-memo"><strong>고객센터 보완</strong><p class="entry-body">'+esc(h.memo)+'</p></div>'):'';
     if(inventoryOn()&&!r.deletedAt&&r.status!=='취소'&&!flowResult&&!h.inventory?.restricted){
-      if(h.inventory)review+='<p class="hint">'+esc(h.inventory.reviewReason||(h.inventory.queued?'재고 전송 대기':'재고 명세 전달됨'))+'</p>';
+      if(h.inventory)review+='<p class="hint">'+esc(h.inventory.awaitingPublication?'재고 반영 대기 · 시트 기록과 PDF 발행 확인 후 자동 처리':h.inventory.reviewReason||(h.inventory.queued?'재고 전송 대기':'재고 명세 전달됨'))+'</p>';
       if(h.inventory?.correctionId)review+='<p class="hint">관리자 정정 반영 · 현재 재고 명세 '+esc(h.inventory.lines.map(function(l){return l.qty+'개';}).join(' / ')||'사용 없음')+'</p>';
-      review+='<button type="button" data-stock-history="'+esc(h.id)+'">'+(direct?'처리 결과 및 교체 명세':'교체 명세 등록·정정')+'</button>';
+      if(!h.inventory?.awaitingPublication)review+='<button type="button" data-stock-history="'+esc(h.id)+'">'+(direct?'처리 결과 및 교체 명세':'교체 명세 등록·정정')+'</button>';
     }
     return '<article class="detail-result">'+(direct?'':snCard(state.detail.request,h))+review+
       (independent&&!r.deletedAt&&r.status!=='취소'?inspectionResultEditor(h,displayed):'')+
@@ -1078,7 +1078,7 @@
       snCard(d.request,null),
       '<section class="receipt-section detail-content"><h3>접수 내용</h3><p class="entry-body">'+editable(r,'symptom',r.symptom)+'</p>'+ (editMode?inlineActions(r):'')+'</section>',
       '<section class="results-section" aria-labelledby="as-result-heading"><h3 id="as-result-heading" class="section-divider">처리 결과</h3><div class="detail-content">',
-      inventoryOn()&&!r.deletedAt&&!d.preview&&r.status!=='취소'?'<div class="result-actions"><button type="button" class="primary" data-action="stock-new">처리 결과 및 교체품 등록</button><a href="cs-inventory.html">CS 재고관리</a></div>':'',
+      inventoryOn()&&!r.deletedAt&&!d.preview&&r.status!=='취소'?'<div class="result-actions"><a href="cs-inventory.html">CS 재고관리</a></div>':'',
       '<div class="result-list">',
       d.preview?'<p class="result-empty hint">처리 결과를 불러오는 중…</p>':results.length?results.map(function(h){return resultArticle(h,r);}).join(''):'<div class="result-empty"><strong>등록된 처리 결과가 없습니다.</strong></div>',
       '</div>'+((d.historyCursor||d.auditCursor)?'<button data-action="more-history">이력 더 보기</button>':'')+'</div></section>',
@@ -1420,17 +1420,15 @@
     }}catch(e){}finally{indexPreparing=false;}
   }
   async function editStockResult(existing){
-    if(!inventoryOn()||busy||pending||detailLoading||detailError||!state.detail||state.detail.preview)return;
+    if(!existing||!inventoryOn()||busy||pending||detailLoading||detailError||!state.detail||state.detail.preview)return;
     var request=state.detail.request;
     if(request.status==='취소'||request.deletedAt)return;
     try{
-      if(existing){
-        await openDetail(request.id,true);
-        if(detailError||state.detail?.request.id!==request.id||state.detail.preview)return;
-        request=state.detail.request;
-        existing=state.detail.history.find(function(h){return h.id===existing.id;});
-        if(!existing||existing.inventory?.restricted||request.status==='취소'||request.deletedAt)return;
-      }
+      await openDetail(request.id,true);
+      if(detailError||state.detail?.request.id!==request.id||state.detail.preview)return;
+      request=state.detail.request;
+      existing=state.detail.history.find(function(h){return h.id===existing.id;});
+      if(!existing||existing.inventory?.restricted||existing.inventory?.awaitingPublication||request.status==='취소'||request.deletedAt)return;
       var module=await import('./baz-work-inventory.mjs');
       if(state.detail?.request.id!==request.id)return;
       await module.editInventory({request,existing,admin:role.admin,today:localNow().slice(0,10),
@@ -1450,27 +1448,6 @@
     var fromCard=typeof cardRequestId==='string';
     var selected=fromCard?state.requests.find(function(item){return item.id===cardRequestId;}):state.detail?.request;
     if(!selected||selected.deletedAt)return;
-    if(fromCard&&inventoryOn()&&selected.status!=='취소'&&!hasPendingDevices(selected)){
-      var choice;
-      notificationOpening=true;
-      try{
-        var inventoryModule=await import('./baz-work-inventory.mjs');
-        choice=await inventoryModule.chooseRegistration();
-      }catch(e){
-        // Only offer the pre-existing path when the optional picker fails.
-        if(!window.confirm('재고 등록 화면을 불러오지 못했습니다. 기존 통합 작성 화면을 여시겠습니까?'))return;
-        choice='existing';
-      }finally{notificationOpening=false;}
-      if(busy||pending||syncing||bulkWorking){notify('진행 중인 저장·동기화를 먼저 확인하세요.');return;}
-      if(choice==='direct'){
-        try{
-          await openDetail(selected.id,true);
-          if(state.detail?.request.id===selected.id)await editStockResult();
-        }catch(e){notify('교체 명세를 열 수 없습니다. '+e.message);}
-        return;
-      }
-      if(choice!=='existing')return;
-    }
     var id=selected.id;notificationOpening=true;
     try{
       notify('이 접수의 최신 현장 기록을 확인하고 있습니다…');
@@ -1716,7 +1693,6 @@
     if(detailLoading||detailError)return;
     if(b.dataset.action==='claim'){claimRequest();return;}
     if(b.dataset.action==='work-flow'){openDocumentFlow();return;}
-    if(b.dataset.action==='stock-new'){editStockResult();return;}
     if(b.dataset.stockHistory){
       var stockHistory=state.detail.history.find(function(h){return h.id===b.dataset.stockHistory;});
       if(stockHistory)editStockResult(stockHistory);

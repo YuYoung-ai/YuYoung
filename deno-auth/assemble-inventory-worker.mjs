@@ -29,12 +29,14 @@ export async function buildInventoryWorker(baseline){
   };
   const before=(n,anchor,addition)=>patch(n,anchor,addition+'\n'+anchor);
   const after=(n,anchor,addition)=>patch(n,anchor,anchor+'\n'+addition);
-  const [main,store,notices,outbox,gateway]=await Promise.all(
-    ['main.ts','work-store.ts','work-notifications.ts','inventory-outbox.mjs','inventory-gateway.mjs'].map(source));
+  const [main,store,notices,outbox,gateway,catalog,parts,publication]=await Promise.all(
+    ['main.ts','work-store.ts','work-notifications.ts','inventory-outbox.mjs','inventory-gateway.mjs',
+     '../cloudflare/cs-inventory/src/catalog.mjs','../cloudflare/cs-inventory/src/inspection-parts.mjs',
+     'work-inspection-publication.mjs'].map(source));
   const local=s=>s.replace(/^export /gm,'').replace(/^import .*;$/gm,'');
   const helpers='inventoryOptions,inventoryJobs,inventoryCall:sendInventory,inventoryControl,inventoryReadMany,queueCommand,recordInventoryJob,recordInventoryHealth,syncCorrection,inventoryDetails,attachInventoryDetails,stageInventory';
   before(5254,'function notificationText(e) {',
-    'const {'+helpers+'}=(()=>{\n'+local(outbox)+'\n'+local(gateway)+'\nreturn {'+helpers.replace('inventoryCall:sendInventory','inventoryCall')+'};\n})();');
+    'const {'+helpers+'}=(()=>{\n'+[catalog,parts,outbox,gateway].map(local).join('\n')+'\nreturn {'+helpers.replace('inventoryCall:sendInventory','inventoryCall')+'};\n})();');
   after(5254,'function notificationText(e) {',notices.split('\n').find(l=>l.includes("if(e.kind==='inventory')return {title:")).trim());
   after(5361,'async function currentEvent(e) {',notices.split('\n').find(l=>l.includes("if(e.kind==='inventory')return e.schema")).trim());
   after(6321,'...r ? { request: r, history: h } : {} });',
@@ -73,6 +75,9 @@ export async function buildInventoryWorker(baseline){
   // Keep the existing QR and hospital catalog decorators. The shared store
   // must receive the authenticated uid on every call, never capture one user.
   patch(11532,'{ qrStorage:__hcQr,','{ ...extra.inventory, qrStorage:__hcQr,');
+  before(12769,'    const publisher = createInspectionPublication(kv, {',
+    section(publication,'function inspectionActor(job,input){','\n// Authentication and request parsing'));
+  patch(12774,'{ ...input.actor, name: job.actorName }','inspectionActor(job,input)');
   patch(13590,'new Set([','new Set(["work_inventory_previous", ');
   after(13652,'fetch: fetch2,',[
     '      inventory:{...inventoryOptions(inventoryEnv),async installedUnits(candidates,uid){',

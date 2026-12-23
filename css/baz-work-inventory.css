@@ -19,7 +19,7 @@
 .cs-stock-dialog header button {white-space:nowrap}
 .cs-stock-dialog h2 {font-size:18px;margin:0}
 .cs-stock-dialog form {display:block;overflow:visible}
-.cs-stock-body,.cs-stock-choices,.cs-stock-dialog>p {display:grid;gap:14px;padding:18px 20px}
+.cs-stock-body,.cs-stock-dialog>p {display:grid;gap:14px;padding:18px 20px}
 .cs-stock-dialog p {margin:0;font-size:14px;line-height:1.6}
 .cs-stock-body label,.cs-stock-rows,.cs-stock-sn:not([hidden]) {display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600}
 .cs-stock-rows {gap:12px}
@@ -48,7 +48,6 @@
 }
 .cs-stock-dialog .cs-stock-preview {background:#3c90d318;padding:14px;border-radius:12px;font-size:14px}
 .cs-stock-dialog .cs-stock-error {color:#c14c35;font-weight:600}
-.cs-stock-choices button {display:grid;gap:5px;text-align:left;padding:18px;background:#348ad612;color:CanvasText;border:1px solid #348ad648}
 .cs-stock-dialog small {font-size:13px;opacity:.85}
 
 /* A native select remains the focus and click target over its multiline caption. */

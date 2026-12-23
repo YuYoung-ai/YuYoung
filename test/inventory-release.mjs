@@ -49,6 +49,9 @@ try{
   const settings={
     GOOGLE_CLIENT_ID:'test-only',WORK_API_ENABLED:'true',WORK_GAS_URL:'https://script.google.com/macros/s/TEST_OFFLINE/exec',
     ALLOWED_ORIGINS:'https://test.invalid',INVENTORY_ENABLED:'true',INVENTORY_SINCE:'2026-01-01T00:00:00.000Z',
+    INSPECTION_OWNER_OAUTH:JSON.stringify({client_id:'fixture',client_secret:'fixture',refresh_token:'fixture'}),
+    INSPECTION_PDF_FOLDER_ID:'fixture_folder',INSPECTION_PUBLICATION_ENABLED:'true',
+    INSPECTION_SEPARATE_RESULTS:'true',INSPECTION_SHEET_ROW_ONLY:'true',
     TOKEN_SECRET:randomUUID()+randomUUID(),INVENTORY_SHARED_KEY:randomUUID()+randomUUID()
   };
   kv.set(['user_email',fixtureUser.email],fixtureUser);
@@ -58,18 +61,38 @@ try{
   const past={...request,id:'past',status:'완료'};
   const entry={id:'history',requestId:past.id,kind:'result',source:{recordId:'past-install',sn:hospital.sn,part:'핸드피스',hpIn:'OUT-01',uVer:'1.0',date:'2026-01-02',createdAt:'2026-01-02T01:00:00Z'}};
   const store=createWorkStore(kv);
-  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past],history:[entry]});
+  const combined={...request,id:'combined_task',visitAt:'2026-12-20T09:00',sn:'TEST-A TEST-B TEST-C'};
+  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined],history:[entry]});
   await store.bridge('activate',{manifest:await store.manifest()});
-  let handle;
+  let handle,offline=false,loseReply=false,uploads=0;
+  const sheets=[],bytes=Buffer.from('%PDF-offline-publication');
+  async function mockGoogle(url,opts){
+    if(url.includes('/token'))return Response.json({access_token:'fixture-only',expires_in:3600});
+    if(url.includes('/generateIds'))return Response.json({ids:['fixture_pdf_'+(uploads+1)]});
+    if(url.includes('/upload/drive/'))return Response.json({id:'fixture_pdf_'+(++uploads),parents:['fixture_folder'],
+      mimeType:'application/pdf',size:bytes.length,sha256Checksum:createHash('sha256').update(bytes).digest('hex')});
+    if(url.startsWith('https://script.google.com/macros/s/')){
+      const fields=JSON.parse(opts.body);
+      sheets.push(fields.sn);
+      assert.equal(fields.sheetMode,'row-only');
+      assert.ok(!('inventory' in fields)&&!('inspectionPublication' in fields));
+      return Response.json({rowOnly:true,success:true,row:3,recordId:fields.reqId,recordedAt:new Date().toISOString()});
+    }
+    throw Error('Unexpected fixture request');
+  }
   const app=createApplication({
     env:{get:key=>settings[key]},openKv:async()=>kv,serve:fn=>{handle=fn;},cron:()=>{},
-    fetch:globalThis.fetch,ownerGoogleNetwork:globalThis.fetch,createPushSender:()=>async()=>{},
+    fetch:globalThis.fetch,ownerGoogleNetwork:mockGoogle,createPushSender:()=>async()=>{},
     inventoryService:{fetch:async req=>{
       assert.equal(req.url,'https://cs-inventory.internal/inventory/v1');
       assert.equal(req.redirect,'manual');
       assert.equal(req.method,'POST');
       measurements.calls++;
-      return worker.fetch(req,{DB:db,INVENTORY_ENABLED:'true',INVENTORY_SHARED_KEY:settings.INVENTORY_SHARED_KEY});
+      if(offline)throw Error('Inventory unreachable');
+      const event=loseReply&&(await req.clone().json()).action==='cs.event';
+      const response=await worker.fetch(req,{DB:db,INVENTORY_ENABLED:'true',INVENTORY_SHARED_KEY:settings.INVENTORY_SHARED_KEY});
+      if(event&&response.ok){loseReply=false;throw Error('Lost response after commit');}
+      return response;
     }}
   });
   const b64=s=>Buffer.from(s).toString('base64url');
@@ -131,4 +154,81 @@ try{
   assert.ok(health.metrics.jobs.total===2&&health.metrics.jobs.failed===0);
   assert.equal(measurements.outgoing,0);
   console.log('PASS: production handler to private Worker, gated login, form, SN OUT, duplicate submit, debit, return, next installed version, zero external calls');
+  const stockLines=[{id:randomUUID(),variantId:'v-HP-NEW-1.2.2',qty:1,sn:'IN-03'},
+    {id:randomUUID(),variantId:'v-FS-NEW',qty:2}];
+  await call('receive',{type:'OPENING',opId:randomUUID(),lines:stockLines});
+  const transfer=await call('transfer',{opId:randomUUID(),from:'office',to:uid,lines:stockLines});
+  await call('accept',{opId:randomUUID(),id:transfer.transfers.find(t=>t.status==='PENDING').id});
+  const publish=(sn,deviceSlot,part,extra={})=>{
+    const date=combined.visitAt.slice(0,10);
+    const fields={date,sn,part,engineer:client.name,gubun:'A/S',hospitalName:combined.hospitalName,detail:'fixture',...extra};
+    const operationId='cfi_'+createHash('sha256').update(JSON.stringify([combined.id,date,sn])).digest('hex');
+    return action=>post({action:'work_inspection_'+action,requestId:combined.id,operationId,deviceSlot,
+      sheetFields:fields,filename:'fixture.pdf',base64:bytes.toString('base64')});
+  };
+  const hp=publish('TEST-A',0,"Handpiece Ass'y",{hpIn:'IN-03',hpOut:'IN-02',uVer:'1.2.2',wVer:'1.2.2'});
+  const fs=publish('TEST-B',1,"Foot-SW Ass'y");
+  const skip=publish('TEST-C',2,'내부 세척');
+  const events=()=>db.sqlite.prepare('SELECT body FROM inventory_events').all().map(row=>JSON.parse(row.body));
+  const originalNow=Date.now;
+  let now=originalNow();
+  try{
+    Date.now=()=>now;
+    const before=measurements.calls;
+    offline=true;
+    const first=await hp('begin');
+    assert.ok(first.separateSheet&&!first.sheetDone);
+    assert.equal((await hp('accept')).state,'complete');
+    assert.equal(measurements.calls,before,'no stock fetch during publication');
+    assert.equal(events().length,1);
+    offline=false;
+    await minute();
+    assert.equal(events().length,1,'unconfirmed sheet');
+    assert.equal((await call('queue.status')).entries[0].code,'sheet');
+    assert.ok((await hp('sheet')).sheetDone);
+    now+=61000;
+    offline=true;
+    await minute();
+    offline=false;
+    assert.equal(events().length,1,'inventory server unavailable');
+    assert.equal((await call('queue.status')).failed,1);
+    now+=6000;
+    loseReply=true;
+    await minute();
+    assert.equal(loseReply,false);
+    const applied=events().find(e=>e.recordId===first.recordId);
+    assert.equal(applied.status,'APPLIED');
+    assert.equal(applied.lines[0].sn,'IN-03');
+    assert.equal(applied.lines[0].outSn,'IN-02');
+    assert.equal(applied.lines[0].variantId,'v-HP-NEW-1.2.2');
+    assert.equal(applied.hospitalName,hospital.name);
+    now+=6000;
+    await minute();
+    assert.equal((await hp('accept')).recordId,first.recordId);
+    await minute();
+    assert.equal(events().length,2);
+    assert.equal((await call('queue.status')).waiting,0);
+    assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM inventory_returns').get().n,2);
+    const second=await fs('begin');
+    assert.ok((await fs('sheet')).sheetDone);
+    await minute();
+    assert.equal(events().length,2,'sheet without issued PDF');
+    assert.equal((await fs('accept')).state,'complete');
+    await skip('begin');
+    await skip('sheet');
+    assert.equal((await skip('accept')).state,'complete');
+    await Promise.all([minute(),minute()]);
+    assert.equal(events().length,3);
+    const used=events().find(e=>e.recordId===second.recordId);
+    assert.equal(used.status,'APPLIED');
+    assert.equal(used.lines[0].qty,1);
+    assert.equal(used.lines[0].variantId,'v-FS-NEW');
+    assert.equal(used.lines[0].sn,'');
+    assert.equal((await call('cs.form')).balances.find(b=>b.locationId===uid&&b.variantId==='v-FS-NEW').qty,1);
+    assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM inventory_returns').get().n,2);
+    assert.equal(uploads,3);
+    assert.deepEqual(sheets,['TEST-A','TEST-B','TEST-C']);
+    assert.equal(measurements.outgoing,0);
+    console.log('PASS: integrated publication, both receipt orders, outage, lost ACK, reissue, concurrent dispatch, HP return, quantity-only and no-stock selections');
+  }finally{Date.now=originalNow;}
 }finally{db.close();}

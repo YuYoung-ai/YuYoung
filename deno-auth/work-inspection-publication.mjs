@@ -8,6 +8,16 @@ const fieldLimits={date:10,hospitalName:300,engineer:80,sn:300,gubun:10,cat:200,
   wVer:100,eqKind:100,verUI:100,verHP:100,nozzleDate:30,code:100};
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 
+// Keep the verified publication identity and the HP fields on the in-process
+// call only. They are not part of the legacy sheet source hash or PDF payload.
+function inspectionActor(job,input){
+  const {hpIn,hpOut,uVer,wVer}=input.sheetFields;
+  return {...input.actor,name:job.actorName,inspectionPublication:{
+    operationId:job.operationId,requestId:job.requestId,recordId:job.recordId,
+    actorId:job.actorId,hpIn,hpOut,uVer,wVer
+  }};
+}
+
 // Authentication and request parsing belong to the Worker. This is the entry
 // point for its verified actor and binary PDF, not a signed GAS bridge verb.
 export function createWorkInspectionPublisher(kv,store,google,options){
@@ -18,7 +28,7 @@ export function createWorkInspectionPublisher(kv,store,google,options){
     background:options?.gasWrite===true,
     sheetNotice:store.sheetNotice,
     async linkSource(job,input){
-      const linked=await store.linkInspectionPublication(job,input.source,{...input.actor,name:job.actorName});
+      const linked=await store.linkInspectionPublication(job,input.source,inspectionActor(job,input));
       if(!linked?.success)throw fail(linked?.code||'PUBLICATION_TARGET',linked?.error||'기존 접수의 현장 기록 연결을 확인해 주세요.');
     },
     async ensureCommentAttachment(job,input){

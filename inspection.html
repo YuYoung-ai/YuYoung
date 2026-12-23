@@ -1457,7 +1457,9 @@ function mountCombinedParts(){
     delete generatedAsDefaults.replacedPart;
     parts.set(select.value);
     const price=PARTS_DB.find(part=>part.p===select.value);
-    if(price) showPartPrice(price);
+    // Choosing an item for a no-charge visit must not create a billable
+    // amount that would invalidate the existing sheet/PDF form.
+    if(price&&(!combinedStock||state.pay!=='무상')) showPartPrice(price);
     else document.getElementById('partMatch').textContent='';
     autoSave();
   });
@@ -1465,6 +1467,34 @@ function mountCombinedParts(){
 }
 
 const combinedParts=combinedTaskId?mountCombinedParts():null;
+let combinedStock;
+function enableCombinedStock(){
+  // Optional enhancement. A missing module or slow lookup must not delay
+  // inspection startup, validation, drafts, publishing or PDF recovery.
+  import('./js/baz-inventory-config.js?v=443').then(async()=>{
+    if(window.BAZ_INVENTORY_ENABLED!==true)return;
+    const style=document.createElement('link');
+    style.rel='stylesheet';
+    style.href='css/baz-inspection-inventory.css?v=445';
+    const ready=new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;});
+    document.head.append(style);
+    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=445'),ready]);
+    combinedStock=mountInspectionStock({
+      request:combinedRequestData,task:()=>_currentTaskId,save:autoSave,
+      editable:()=>{
+        try{checkStorageAccount();}catch{return false;}
+        return inspectionPhase==='ready'&&!combinedDeviceBusy&&!_pdfStarting&&!_pdfBusy&&
+          !handoverReference?.recordId&&!combinedFlow.entry(_currentTaskId)&&!document.body.classList.contains('sign-mode');
+      },
+      selectHp:name=>{
+        delete generatedAsDefaults.replacedPart;
+        setReplacedPart(name);
+        const price=PARTS_DB.find(part=>part.p===name);
+        if(price&&state.pay==='유상'&&!v('cost'))showPartPrice(price);
+      }
+    });
+  }).catch(()=>{ /* Keep the original select and manual S/N fields. */ });
+}
 
 function setReplacedPart(value){
   if(combinedParts) combinedParts.set(value);
@@ -2642,6 +2672,7 @@ async function loadCombinedDevice(slot,copyFrom){
   basic.generatedAsDefaults=data.basic?.generatedAsDefaults;
   await setCurrentTaskId(id);
   combinedActiveSlot=slot;
+  combinedStock?.reset();
   clearAllInvalid();
   applyFormData({...data,basic});
   if(hcInspection)BazHospital.safe(hcBindInspection);
@@ -2654,6 +2685,7 @@ async function loadCombinedDevice(slot,copyFrom){
 async function combinedDeviceAction(run,publishing=false){
   if(inspectionPhase!=='ready'||combinedDeviceBusy||_photoBusy||_pdfBusy||_pdfStarting||pdfPublisher.isBusy())return;
   combinedDeviceBusy=true;
+  combinedStock?.close();
   document.querySelector('.wrap').inert=true;
   refreshCombinedDevices();
   if(publishing){
@@ -3929,6 +3961,7 @@ window.inspectionSessionReady=(async()=>{
    fallback.hidden=true;
    document.getElementById('generateBtn').parentElement.before(fallback);
    await loadCombinedDevice(slots.find(slot=>combinedFlow.taskIdFor(slot)===current)??0);
+   enableCombinedStock();
    BazInspectionPdf.libraries().catch(()=>{});
   }else if(inspectionEntry.kind==='handover'){
    const entry=BazInspectionSession.read(localStorage,BazAuth,inspectionEntry),form=entry.form,ref=form.handover;

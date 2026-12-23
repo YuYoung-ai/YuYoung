@@ -746,7 +746,11 @@ async function runInventoryJobs(kv:Deno.Kv) {
       if (marker.value) return true;
       const tx=kv.atomic().check(marker).set(marker.key,true);
       return (await appendNotification(tx,event).commit()).ok;
-    });
+    },{accounts,async form(uid:string){
+      const result=await inventoryCall(inventoryEnv,accounts,uid,'cs.form',{});
+      if(!result.body?.success||result.body.data?.me?.id!==uid)throw new Error('재고 확인 대기');
+      return result.body.data;
+    }});
 }
 
 async function handleAction(
