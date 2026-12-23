@@ -2,7 +2,7 @@
 // 오프라인 사용을 위한 캐시.
 // ★ 파일을 수정해 새로 배포할 때마다 아래 CACHE_VERSION 숫자를 반드시 올리세요. ★
 //   (버전을 올리지 않으면 폰이 옛 버전을 계속 사용합니다)
-const CACHE_VERSION = 'baz-cs-v442';
+const CACHE_VERSION = 'baz-cs-v443';
 const PUSH_BINDING_CACHE = 'baz-push-binding-v1';
 const PUSH_BINDING_URL = new URL('__push_binding__',self.registration.scope).href;
 let pushBindingTask=Promise.resolve();
@@ -88,7 +88,7 @@ self.addEventListener('push',(event)=>{
   await pushBindingTask.catch(()=>{});
   const binding=await (await caches.open(PUSH_BINDING_CACHE)).match(PUSH_BINDING_URL);
   if(!binding||await binding.text()!==p.recipient)return;
-  if(!p.test&&!/^[A-Za-z0-9_-]{8,90}$/.test(p.requestId||'')&&!(['handover','roster','registration'].includes(p.kind)&&/^[A-Za-z0-9_-]{8,90}$/.test(p.notificationId||'')))return;
+  if(!p.test&&!/^[A-Za-z0-9_-]{8,90}$/.test(p.requestId||'')&&!(['handover','roster','registration','inventory'].includes(p.kind)&&/^[A-Za-z0-9_-]{8,90}$/.test(p.notificationId||'')))return;
   await self.registration.showNotification(String(p.title||'BAZ CS 접수 알림').slice(0,100),{
    body:String(p.body||'').slice(0,300),icon:new URL('icon-192.png',self.registration.scope).href,
    tag:p.test?'baz-push-test':'baz-work-'+(p.notificationId||p.requestId),renotify:!!p.reminder,
@@ -105,7 +105,7 @@ self.addEventListener('notificationclick',(event)=>{
  event.notification.close();
  event.waitUntil((async()=>{
   const p=event.notification.data||{},valid=v=>/^[A-Za-z0-9_-]{8,90}$/.test(v||'');
-  const standalone=!valid(p.requestId)&&['handover','roster','registration'].includes(p.kind)&&valid(p.notificationId);
+  const standalone=!valid(p.requestId)&&['handover','roster','registration','inventory'].includes(p.kind)&&valid(p.notificationId);
   if(!p.test&&!valid(p.requestId)&&!standalone)return;
   const registration=p.kind==='registration'&&valid(p.registrationId)&&valid(p.notificationId);
   const url=new URL(p.test?'install.html':registration?'hospital-registrations.html':standalone?'notification.html':'hospital-work.html',self.registration.scope);

@@ -47,7 +47,9 @@
 
 import { createWorkStore } from './work-store.ts';
 import { isWorkMemoAction } from './work-memos.ts';
-import { createWorkNotifications,notificationActivation,notificationKey } from './work-notifications.ts';
+import { createWorkNotifications,notificationActivation,notificationKey,appendNotification } from './work-notifications.ts';
+import { inventoryCall, inventoryJobs, inventoryOptions } from './inventory-gateway.mjs';
+import { inventoryControl, inventoryReadMany, queueCommand, recordInventoryJob, recordInventoryHealth, syncCorrection } from './inventory-outbox.mjs';
 import { createPushSender } from './work-push.ts';
 import { accountVersionKey,removeAuthorizedUser } from './user-access.mjs';
 import { createGoogleSheetsValuesReader,createHospitalSheetsReader,hospitalReferenceRows } from './hospital-sheets.mjs';
@@ -487,7 +489,7 @@ function withCors(res: Response, req: Request): Response {
 /* 병원 업무 중계: DB는 Sheets 유지, ACL과 업무 변경은 GAS가 최종 검증한다.
  * 기준 정보만 짧게 재사용한다. 요청/이력/자동 완료 응답은 저장하지 않는다.
  * KV·CDN에 업무/토큰을 저장하지 않고, 토큰은 upstream POST 본문에만 전달한다. */
-const WORK_READS = new Set(["work_review_config", "work_review_get", "work_review_history", "work_review_receipt", "work_review_inbox", "work_bootstrap", "work_sync", "work_references_refresh", "work_roster", "work_detail", "work_inspection_links", "work_document_status", "work_index_prepare", "work_handover_candidates", "work_handover_detail", "work_handover_refresh", "work_flow_preview", "work_flow_relink_preview"]);
+const WORK_READS = new Set(["work_review_config", "work_review_get", "work_review_history", "work_review_receipt", "work_review_inbox", "work_bootstrap", "work_sync", "work_references_refresh", "work_roster", "work_detail", "work_inventory_previous", "work_inspection_links", "work_document_status", "work_index_prepare", "work_handover_candidates", "work_handover_detail", "work_handover_refresh", "work_flow_preview", "work_flow_relink_preview"]);
 const WORK_WRITES = new Set(["work_document_retry", "work_review_save", "work_review_activate", "work_save", "work_request_edit", "work_claim", "work_status", "work_source_review", "work_roster_save", "work_roster_delete", "work_history_add", "work_history_update", "work_result_save", "work_field_result_link", "work_complete", "work_delete", "work_restore", "work_purge", "work_flow_import", "work_flow_relink"]);
 function workUpstream(): string {
   try {
@@ -549,7 +551,14 @@ async function workForward(action: string, p: Record<string, unknown>): Promise<
   if (!verified.ok) return fail("로그인이 만료되었습니다.", 401);
   const kv = await getKv();
   if (kv) {
-    const store = createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''});
+    const inventoryFlags=inventoryOptions(inventoryEnv);
+    const store = createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||'',...inventoryFlags,
+      async installedUnits(candidates:unknown[]){
+        const accounts=await inventoryDirectory(kv);
+        const result=await inventoryCall(inventoryEnv,accounts,verified.uid||'','cs.installed',{candidates},true);
+        if(!result.body?.success)throw new Error('장착 이력 확인에 실패했습니다.');
+        return result.body.data;
+      }});
     if ((await store.status()).ready) {
       if(action==='work_references_refresh'){
         try{await store.checkAccess({uid:verified.uid||'',name:verified.name||'',level:verified.level||0});}
@@ -608,7 +617,19 @@ async function workForward(action: string, p: Record<string, unknown>): Promise<
         try{const mapping=await (await notificationService(kv)).handle({action:'notification_config'},verified);engineer='engineer' in mapping?String(mapping.engineer||''):'';}
         catch{return fail('본인의 담당자 연결을 확인하지 못했습니다. 앱 설치·알림 설정을 확인하세요.',403);}
       }
+      if (p.inventory || p.inventoryOnly || p.directResult) {
+        if (!inventoryFlags.inventoryEnabled || !verified.uid || action!=='work_result_save') return fail('재고 연동이 비활성 상태입니다.',403);
+        const mapping=await kv.get<{engineer:string}>(notificationKey('mapping',verified.uid));
+        engineer=mapping.value?.engineer || '';
+      }
       const body=await store.handle({...p,action},{uid:verified.uid||'',name:verified.name||'',level:verified.level||0,engineer});
+      if(inventoryFlags.inventoryEnabled&&verified.uid){
+        if(action==='work_inventory_previous')await recordInventoryHealth(kv,'previous',1,body.success?0:1);
+        if(action==='work_result_save'&&(p.directResult||p.inventoryOnly)){
+          const deferred=(p.directResult as Record<string,unknown>|undefined)?.inventoryDeferred===true&&!p.inventory;
+          await recordInventoryHealth(kv,'save',1,body.success&&!deferred?0:1);
+        }
+      }
       if(body.success&&(action==="work_bootstrap"||action==="work_sync"))body.fieldMemos=true;
       if(body.success&&WORK_WRITES.has(action)){
         // Delivery failure must never roll back a successfully saved request.
@@ -618,6 +639,7 @@ async function workForward(action: string, p: Record<string, unknown>): Promise<
       return workReply({body:body as WorkBody,status:200,upstreamMs:0},'kv',started);
     }
   }
+  if(action==='work_inventory_previous'||p.inventory || p.inventoryOnly || p.directResult) return fail('재고 연동은 BAZ 업무 저장소에서만 가능합니다.',503);
   if(isWorkMemoAction(action))return fail('현장 기록 서버를 사용할 수 없습니다. 잠시 후 다시 시도하세요.',503);
   if(action.startsWith('work_roster'))return fail('근무 일정은 활성화된 Deno KV에서만 가능합니다.',503);
   if(action==='work_claim')return fail('담당 가져오기는 활성화된 Deno KV에서만 가능합니다.',503);
@@ -695,11 +717,84 @@ async function notificationService(kv:Deno.Kv){
   return notificationInstance;
 }
 
+const inventoryEnv=(key:string)=>Deno.env.get(key);
+async function inventoryDirectory(kv:Deno.Kv) {
+  const store=createWorkStore(kv);
+  if (!(await store.status()).ready) throw new Error('업무 저장소 준비 중');
+  const refs=await store.checkAccess({name:'inventory-directory',level:3,uid:'system'});
+  const minimum=Number(refs.minimumLevel)||1;
+  // Inventory directory lookup must not seed or mutate BAZ login accounts.
+  const accounts:{uid:string;name:string;level:number}[]=[];
+  if(GOOGLE_AUTH_ENABLED)for await(const entry of kv.list<UserRec>({prefix:['user_email']})){
+    const a=entry.value;
+    if(a.status!=='active'||!(Number(a.level)>=minimum)||!a.email)continue;
+    const uid=await notificationUid('g',a.email);
+    accounts.push({uid,name:a.name||'담당자',level:Number(a.level)});
+  }
+  const mappings=await inventoryReadMany(kv,accounts.map(a=>notificationKey('mapping',a.uid)));
+  return accounts.map((a,i)=>{
+    const binding=mappings[i];
+    const engineer=binding.value?.engineer || '';
+    return {id:a.uid,name:a.name,admin:a.level>=3,engineer:refs.engineers?.includes(engineer)?engineer:''};
+  });
+}
+async function runInventoryJobs(kv:Deno.Kv) {
+  const accounts=await inventoryDirectory(kv);
+  return inventoryJobs(kv,(action:string,payload:unknown)=>inventoryCall(inventoryEnv,accounts,'',action,payload,true),
+    async (event:Record<string,any>)=>{
+      const marker=await kv.get(['inventory-notice-v1',event.id]);
+      if (marker.value) return true;
+      const tx=kv.atomic().check(marker).set(marker.key,true);
+      return (await appendNotification(tx,event).commit()).ok;
+    });
+}
+
 async function handleAction(
   action: string,
   p: Record<string, unknown>,
   clientIp: string,
 ): Promise<Response> {
+  if(action==='inventory_api'){
+    if (!inventoryOptions(inventoryEnv).inventoryEnabled || !WORK_API_ENABLED) return json({success:false,error:'재고 기능이 비활성 상태입니다.'},503);
+    const verified=await verifyToken(String(p.token||''));
+    if(!verified.ok || !verified.uid) return json({success:false,error:'다시 로그인하세요.'},401);
+    const kv=await getKv();
+    if(!kv) return json({success:false,error:'업무 저장소가 준비되지 않았습니다.'},503);
+    try {
+      await createWorkStore(kv).checkAccess({uid:verified.uid,name:verified.name||'',level:verified.level||0});
+      const accounts=await inventoryDirectory(kv);
+      const me=accounts.find(a=>a.id===verified.uid);
+      if (!me) return json({success:false,error:'재고 접근 권한이 없습니다.'},403);
+      me.admin=me.admin && (verified.level||0)>=3;
+      const operation=String(p.inventoryAction||'');
+      if(operation.startsWith('queue.')){
+        if(!me.admin)return json({success:false,error:'시스템 관리자 권한이 필요합니다.'},403);
+        try {
+          const data=await queueCommand(kv,me.id,operation,p.payload);
+          const response=json({success:true,data});
+          response.headers.set('Cache-Control','no-store');
+          return response;
+        }catch{return json({success:false,error:'조치 사유와 최신 전송 상태를 다시 확인하세요.'},400);}
+      }
+      const control=await inventoryControl(kv);
+      if(control.writesPaused && !['snapshot','cs.form','collection','usage','ledger','integrity','receipt'].includes(operation))
+        return json({success:false,error:'재고 입력이 일시 중지되었습니다.'},409);
+      let out;
+      try{out=await inventoryCall(inventoryEnv,accounts,me.id,operation,p.payload);}
+      finally{if(operation==='cs.form')await recordInventoryHealth(kv,'form',1,out?.body?.success?0:1);}
+      const data=out.body?.data;
+      if(data?.me){
+        data.control=control;
+        if(data.sync){
+          try{await syncCorrection(kv,data.sync);}catch{/* Retried from the D1 outbox. */}
+          delete data.sync;
+        }
+      }
+      const result=json(out.body,out.status);
+      result.headers.set('Cache-Control','no-store');
+      return result;
+    } catch {return json({success:false,error:'재고 서버 연결 또는 접근 권한을 확인하세요.'},503);}
+  }
   if(action.startsWith('notification_')){
     const verified=await verifyToken(String(p.token||''));
     if(!verified.ok)return json({success:false,error:'로그인이 만료되었습니다.'},401);
@@ -715,7 +810,7 @@ async function handleAction(
     const nonceKey=['hospitalwork-v2','bridgeNonce',nonce],entry=await kv.get(nonceKey);
     if(entry.value!==null||!(await kv.atomic().check(entry).set(nonceKey,true,{expireIn:600000}).commit()).ok)return json({success:false,error:'이미 처리한 연동 요청입니다.'},409);
     try{
-      const store=createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''});
+      const store=createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||'',...inventoryOptions(inventoryEnv)});
       const verb=String(p.verb||'');
       let payload=(p.payload||{}) as Record<string,any>;
       if(verb==='references'&&readHospitalSheets){
@@ -989,7 +1084,12 @@ Deno.cron('baz-work-push-delivery', '* * * * *', async()=>{
   const kv=await getKv();if(!kv||(await createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''}).status()).ready!==true)return;
   try{await (await notificationService(kv)).process();}catch{console.warn('접수 알림 발송은 다음 주기에 재시도합니다.');}
   try{await createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''}).prepareIndexes();}catch{console.warn('업무 조회 준비는 다음 주기에 재시도합니다.');}
-  try{await createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||''}).processPendingMatches({backfill:true});}catch{console.warn('Handover 자동 연결은 다음 주기에 재시도합니다.');}
+  const inventoryFlags=inventoryOptions(inventoryEnv);
+  try{await createWorkStore(kv,{reviewAdminUid:Deno.env.get('HANDOVER_REVIEW_ADMIN_UID')||'',...inventoryFlags}).processPendingMatches({backfill:true});}catch{console.warn('Handover 자동 연결은 다음 주기에 재시도합니다.');}
+  if(inventoryFlags.inventoryEnabled && WORK_API_ENABLED) {
+    try{await runInventoryJobs(kv);await recordInventoryJob(kv,true);}
+    catch{await recordInventoryJob(kv,false).catch(()=>{});console.warn('재고 전달 대기 · 다음 주기에 재시도합니다.');}
+  }
 });
 
 // Establish the historical cutoff before accepting the first new save.
@@ -1013,7 +1113,7 @@ Deno.serve(async (req: Request, info: Deno.ServeHandlerInfo) => {
       const u = new URL(req.url);
       const action = u.searchParams.get("action") || "ping";
       if (action === 'user_delete') return withCors(json({ok:false,error:'post_required'},405),req);
-      if (action.startsWith("work_")||action.startsWith('notification_')) return withCors(json({ success: false, error: "업무·알림 API는 POST로 호출하세요." }, 405), req);
+      if (action==='inventory_api'||action.startsWith("work_")||action.startsWith('notification_')) return withCors(json({ success: false, error: "업무·알림 API는 POST로 호출하세요." }, 405), req);
       const p: Record<string, unknown> = {};
       u.searchParams.forEach((v, k) => (p[k] = v));
       p.__ua = req.headers.get("user-agent") || "";

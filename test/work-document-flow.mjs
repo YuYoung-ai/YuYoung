@@ -34,11 +34,14 @@ assert.equal(flow.reportForm({...r1,sn:'BW4015,BV5015'}).sn,'','multiple device 
 const mapped=flow.inspectionData({...source,detail:'가'.repeat(1200),remark:'권고 사항',cost:'1,650,000'},r1);assert.equal(mapped.basic.actionDetail.length,1200);assert.equal(mapped.basic.receiveDate,form.registeredAt.slice(0,10));assert.equal(mapped.basic.inspectDate,source.date);assert.equal(mapped.basic.receiver,form.sales);assert.equal(mapped.handover.requestId,r1.id);
 assert.equal(flow.documentSteps({pdf:'done',drive:'done',comment:'error'})[3].state,'error');
 const html=fs.readFileSync(new URL('../inspection.html',import.meta.url),'utf8');
-const persist=html.slice(html.indexOf('function persistTasks('),html.indexOf('function getTask('));let writes=0;
-const persistFn=vm.runInNewContext(persist+'\npersistTasks;',{localStorage:{setItem(){writes++;const e=new Error('quota');e.name='QuotaExceededError';throw e;}},TASKS_KEY:'test',showToast(){},console});
-const intact=[{data:{photos:[{data:'retained-photo'}]}}];assert.equal(persistFn(intact),false);assert.equal(writes,1);assert.equal(intact[0].data.photos.length,1,'quota failure cannot remove photos to claim successful preservation');
-const newTaskCode=html.slice(html.indexOf('function newTask('),html.indexOf('// 작업 불러오기',html.indexOf('function newTask(')));
+const persist=html.slice(html.indexOf('async function saveTask('),html.indexOf('function getTask('));let writes=0;
+const storage={window:{inspectionStorageReady:Promise.resolve()},checkStorageAccount(){},_currentTaskId:'old',
+  draftRepository:{async save(){writes++;const e=new Error('quota');e.name='QuotaExceededError';throw e;}},showToast(){},console};
+const persistFn=vm.runInNewContext(persist+'\nsaveTask;',storage);
+const intact=[{data:{photos:[{data:'retained-photo'}]}}];assert.equal(await persistFn(intact[0]),false);assert.equal(writes,1);assert.equal(intact[0].data.photos.length,1,'quota failure cannot remove photos to claim successful preservation');
+const newTaskCode=html.slice(html.indexOf('let _taskSwitching='),html.indexOf('// 작업 불러오기',html.indexOf('function newTask(')));
 let draft={basic:{hospital:'보존 병원'},photos:[{data:'photo'}]},currentId='old',redirected=false;
-const makeTask=vm.runInNewContext(newTaskCode+'\nnewTask;',{_photoBusy:false,_pdfBusy:false,_currentTaskId:currentId,saveCurrentTask:()=>true,collectFormData:()=>structuredClone(draft),clearForm:()=>draft={},applyFormData:d=>draft=d,persistTasks:()=>false,loadTasks:()=>[],genTaskId:()=> 'new',setCurrentTaskId:id=>currentId=id,showToast(){},exitSignMode(){},Date,history:{replaceState:()=>redirected=true},location:{pathname:'/inspection.html'}});
-assert.equal(makeTask(),false);assert.equal(currentId,'old');assert.equal(redirected,false);assert.equal(draft.photos[0].data,'photo','creating a task cannot clear the current document if storage is full');
+const makeTask=vm.runInNewContext(newTaskCode+'\nnewTask;',{...storage,document:{querySelector:()=>({})},inspectionPhase:'ready',
+  _photoBusy:false,_pdfBusy:false,_pdfStarting:false,_currentTaskId:currentId,saveCurrentTask:()=>true,collectFormData:()=>structuredClone(draft),clearForm:()=>draft={},applyFormData:d=>draft=d,saveTask:persistFn,loadTasks:()=>[],genTaskId:()=> 'new',setCurrentTaskId:id=>currentId=id,showToast(){},exitSignMode(){},Date,history:{replaceState:()=>redirected=true},location:{pathname:'/inspection.html'}});
+assert.equal(await makeTask(),false);assert.equal(writes,2);assert.equal(currentId,'old');assert.equal(redirected,false);assert.equal(draft.photos[0].data,'photo','creating a task cannot clear the current document if storage is full');
 console.log('work-document-flow: exact source ownership, same-day ambiguity, idempotent linking, current file/comment verification, status/memo/completion preservation, ACL/trash, routes, multiple devices, full-text mapping and quota preservation passed.');

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#153650">
+  <meta name="robots" content="noindex,nofollow">
+  <title>CS 재고 관리</title>
+  <link rel="stylesheet" href="css/baz-fonts.css">
+  <link rel="stylesheet" href="css/baz-brand.css">
+  <link rel="stylesheet" href="css/cs-inventory.css">
+  <link rel="stylesheet" href="css/baz-work-inventory.css" data-cs-inventory>
+  <script src="js/baz-theme.js?v=428"></script>
+  <script src="js/baz-inventory-config.js?v=443"></script>
+  <script src="js/baz-work-api.js"></script>
+  <script type="module" src="js/cs-inventory-live.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#heading">본문 바로가기</a>
+  <header>
+    <a class="home-link" href="index.html" aria-label="홈">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>
+    </a>
+    <strong>CS 재고 관리</strong>
+    <a class="service" href="hospital-work.html?view=service">CS 서비스 현황 ↗</a>
+    <span id="identity"></span>
+    <button data-act="refresh">새로고침</button>
+  </header>
+  <div id="workspace">
+    <nav id="nav" aria-label="재고 관리"></nav>
+    <main id="main">
+      <div class="heading">
+        <div><small id="updated"></small><h1 id="heading" tabindex="-1">재고 현황</h1></div>
+        <div id="tools" class="actions"></div>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <section id="flags" class="panel" aria-live="polite" hidden></section>
+      <div id="filters" hidden>
+        <input type="search" id="query" aria-label="목록 검색" placeholder="품목명, 코드, SN 검색" maxlength="120">
+        <button data-act="scan" data-target="query" hidden>코드 스캔</button>
+        <select id="filter" aria-label="목록 필터"></select>
+        <span id="count" role="status"></span>
+      </div>
+      <section id="view" aria-labelledby="heading">
+        <p class="empty" role="status">재고를 불러오고 있습니다.</p>
+        <noscript>이 화면은 자바스크립트가 필요합니다.</noscript>
+      </section>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="title">
+    <form id="edit">
+      <div class="bar"><h2 id="title"></h2><button data-act="close" type="button">닫기</button></div>
+      <div id="body"></div>
+      <div class="foot">
+        <p id="invalid" role="alert" hidden></p>
+        <div class="actions"><button data-act="close" type="button">취소</button><button class="primary" id="save">저장</button></div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="scanner" aria-label="코드 스캔">
+    <div class="bar"><h2>코드를 화면 중앙에 맞추세요</h2><button data-act="stop">닫기</button></div>
+    <video muted autoplay playsinline></video>
+    <p id="scanStatus" role="status"></p>
+  </dialog>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -68,6 +68,7 @@ export function requestNotifications(ev:Obj){
 }
 function category(e:Obj){return e.kind==='assignment'?'receipt':e.kind;}
 export function notificationText(e:Obj){
+ if(e.kind==='inventory')return {title:e.hospitalName || 'CS 재고관리',body:String(e.summary||'재고를 확인하세요.').slice(0,280)};
  if(e.kind==='sheet_saved'||e.kind==='sheet_failed')return {
   title:e.kind==='sheet_saved'?'Handover 시트 기록 완료':'Handover 시트 기록 확인 필요',
   body:String(e.hospitalName+' · '+e.visitAt).slice(0,280),
@@ -114,6 +115,7 @@ export function createWorkNotifications(kv:any,options:Obj){
   await options.store.checkAccess({name:a.name,level:Math.min(a.level,who.level)});return {a,d};
  }
  async function currentEvent(e:Obj){
+  if(e.kind==='inventory')return e.schema===2 && e.audience==='uid' && !!e.recipientUid;
   if(e.schema===2&&!['receipt','assignment'].includes(e.kind)){
    if(e.kind==='roster')return e.date===new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(now()))&&now()<Date.parse(e.date+'T09:00:00+09:00');
    if(e.kind==='handover')return (await options.store.sources(e.hospitalName)).some((s:Obj)=>s.recordId===e.recordId);

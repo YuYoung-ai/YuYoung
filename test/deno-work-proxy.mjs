@@ -6,12 +6,21 @@ import { stripTypeScriptTypes } from 'node:module';
 import {createWorkStore} from '../deno-auth/work-store.ts';
 import {createWorkNotifications} from '../deno-auth/work-notifications.ts';
 import {createPushSender} from '../deno-auth/work-push.ts';
+import {inventoryOptions} from '../deno-auth/inventory-gateway.mjs';
+import {Kv} from './notification-test-kv.mjs';
+import {isWorkMemoAction} from '../deno-auth/work-memos.ts';
+import {accountVersionKey} from '../deno-auth/user-access.mjs';
+import {createGoogleSheetsValuesReader,createHospitalSheetsReader,hospitalReferenceRows} from '../deno-auth/hospital-sheets.mjs';
+import {createDashboardSheetsReader,dashboardSheetsUrls} from '../deno-auth/dashboard-sheets.mjs';
+import {createInspectionSourceReader,inspectionSourceReply} from '../deno-auth/inspection-source-sheets.mjs';
 
 const secret='test-work-secret', upstream='https://script.google.com/macros/s/test-deployment/exec';
 const env=new Map(Object.entries({TOKEN_SECRET:secret,TOKEN_EPOCH:'1',WORK_API_ENABLED:'true',WORK_GAS_URL:upstream,WORK_REFERENCE_TTL_SEC:'1',ALLOWED_ORIGINS:'https://allowed.example'}));
 let handler, gate=null, failed=false, denied=false, hanging=false, revision=0,readJoins=0;
 const calls=[],logs=[];
-globalThis.Deno={cron:()=>Promise.resolve(),env:{get:n=>env.get(n)},serve:fn=>{handler=fn;},openKv:async()=>null};
+// Account version checks require KV. An empty KV still routes work to the legacy proxy.
+const fixtureKv=new Kv();
+globalThis.Deno={cron:()=>Promise.resolve(),env:{get:n=>env.get(n)},serve:fn=>{handler=fn;},openKv:async()=>fixtureKv};
 const originalInfo=console.info;
 console.info=s=>logs.push(s);
 globalThis.fetch=async(url,options)=>{
@@ -34,7 +43,10 @@ const originalSource=stripTypeScriptTypes(fs.readFileSync(new URL('../deno-auth/
 const joinPoint='let task = key ? workInFlight.get(key) : undefined;';
 assert.ok(originalSource.includes(joinPoint));
 const source=originalSource.replace(joinPoint,'testReadJoin(); '+joinPoint);
-function load(){vm.runInNewContext(source,{testReadJoin:()=>readJoins++,createWorkStore,createWorkNotifications,createPushSender,Deno:globalThis.Deno,fetch:(...a)=>globalThis.fetch(...a),console,crypto:globalThis.crypto,TextEncoder,TextDecoder,URL,Response,Headers,AbortController,Error,performance,Date,Uint8Array,atob,btoa,setTimeout:(...a)=>globalThis.setTimeout(...a),clearTimeout});}
+function load(){vm.runInNewContext(source,{testReadJoin:()=>readJoins++,createWorkStore,createWorkNotifications,createPushSender,
+  inventoryOptions,isWorkMemoAction,accountVersionKey,createGoogleSheetsValuesReader,createHospitalSheetsReader,hospitalReferenceRows,
+  createDashboardSheetsReader,dashboardSheetsUrls,createInspectionSourceReader,inspectionSourceReply,
+  Deno:globalThis.Deno,fetch:(...a)=>globalThis.fetch(...a),console,crypto:globalThis.crypto,TextEncoder,TextDecoder,URL,Response,Headers,AbortController,Error,performance,Date,Uint8Array,atob,btoa,setTimeout:(...a)=>globalThis.setTimeout(...a),clearTimeout});}
 load();
 async function send(action,p={},options={}){
   const res=await handler(new Request('https://auth.example/',{method:'POST',headers:{origin:options.origin||'https://allowed.example','Content-Type':'text/plain'},body:JSON.stringify({token:alice,action,...p})}),{remoteAddr:{hostname:'203.0.113.1'}});
@@ -51,6 +63,10 @@ denied=true;const acl=await send('work_bootstrap');assert.equal(acl.body.success
 let count=calls.length;assert.equal((await send('work_detail',{token:'invalid'})).res.status,401);assert.equal(calls.length,count);
 assert.equal((await send('work_detail',{}, {origin:'https://evil.example'})).res.status,403);assert.equal(calls.length,count);
 assert.equal((await send('work_unknown')).res.status,400);assert.equal(calls.length,count);
+assert.equal((await send('inventory_api',{inventoryAction:'snapshot'})).res.status,503);
+assert.equal((await send('work_result_save',{inventory:{lines:[]}})).res.status,503);
+assert.equal((await send('work_inventory_previous',{requestId:'work'})).res.status,503);
+assert.equal(calls.length,count,'inventory commands never reach the legacy work proxy');
 const get=await handler(new Request('https://auth.example/?action=work_detail&token=invalid'),{remoteAddr:{hostname:'test'}});assert.equal(get.status,405);assert.equal(calls.length,count);
 
 block();count=calls.length;const beforeJoin=readJoins;

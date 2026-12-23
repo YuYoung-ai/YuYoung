@@ -189,7 +189,7 @@
   @media(max-width:480px){.nav-bar{padding-bottom:env(safe-area-inset-bottom,24px);}}
 </style>
 <link rel="stylesheet" href="css/baz-notifications.css?v=382">
-<script src="auth.js?v=292"></script>
+<script src="auth.js?v=443"></script>
 <style>.hc-dialog,.hc-notice,.hc-opt,.hc-action{font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;letter-spacing:-.02em;word-break:keep-all;color:#18324a}
 .hc-dialog,.hc-dialog *,.hc-opt,.hc-action,.hc-notice{box-sizing:border-box}
 .hc-dialog{padding:0;border:1px solid #d5e0e6;background:#fff;border-radius:18px;box-shadow:0 18px 80px #081b3733;width:min(520px,94vw);max-height:88dvh;overflow:auto;margin:auto;text-align:left}
@@ -1400,7 +1400,8 @@
 </script>
 
 <script src="js/baz-notification-route.js?v=339"></script>
-<script src="js/baz-notifications.js?v=414"></script>
+<script src="js/baz-inventory-config.js?v=443"></script>
+<script src="js/baz-notifications.js?v=443"></script>
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" integrity="sha384-TiCUE00h649CAMonG018J2ujOgDKW/kVWlChEuu4jK2vxfAAD0eZxzCKakxg55G4" crossorigin="anonymous"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script src="https://apis.google.com/js/api.js" async></script>
@@ -3162,6 +3163,16 @@ document.getElementById('appBtnHospital').addEventListener('click', function(){ 
 document.getElementById('appBtnManager').addEventListener('click', function(){ openMgr(); });
 document.getElementById('appBtnHandover').addEventListener('click', function(){ location.href='handover.html'; });
 document.getElementById('appBtnHospitalWork').addEventListener('click', function(){ location.href='hospital-work.html?view=service'; });
+if(window.BAZ_INVENTORY_ENABLED===true){
+  const inventoryButton=document.createElement('button');
+  inventoryButton.id='appBtnCsInventory';
+  inventoryButton.type='button';
+  inventoryButton.className='hub-tool';
+  inventoryButton.dataset.toolid='csinventory';
+  inventoryButton.innerHTML='<span style="font-size:24px">📦</span><span style="flex:1"><span class="tool-name">CS 재고관리</span><br><span style="font-size:11px;font-weight:500;color:#8EA0C8">부품 입출고 · SN 추적 · 안전재고</span></span><span>→</span>';
+  inventoryButton.onclick=()=>{ location.href='cs-inventory.html'; };
+  document.getElementById('appBtnHospitalWork').after(inventoryButton);
+}
 document.getElementById('appBtnCustomerAs').onclick=function(){location.href='hospital-work.html?view=customers';};
 document.getElementById('appBtnReservations').onclick=function(){location.href='hospital-work.html?view=reservations';};
 document.getElementById('appBtnHospitalQr').onclick=function(){location.href='qr-bulk.html?purpose=as';};
@@ -3207,7 +3218,8 @@ var MENU_DEFAULTS={
   survey:    {name:'⭐ 고객 만족도 조사',   level:2, show:true, order:9},
   manager:   {name:'🧭 수석 매니저 가이드', level:3, show:true, order:10},
   dashboard: {name:'📊 현장 처리 대시보드', level:3, show:true, order:11},
-  autodoc:   {name:'📄 AutoDoc',            level:1, show:true, order:12}
+  autodoc:   {name:'📄 AutoDoc',            level:1, show:true, order:12},
+  ...(window.BAZ_INVENTORY_ENABLED===true?{csinventory:{name:'📦 CS 재고관리',level:1,show:true,order:8.4}}:{})
 };
 var MENU_CFG=null;
 try{ MENU_CFG=JSON.parse(localStorage.getItem('baz_menu_cfg')||'null'); }catch(e){}

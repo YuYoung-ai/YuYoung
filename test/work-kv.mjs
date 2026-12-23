@@ -167,14 +167,23 @@ assert.ok(!/setInterval|visibilitychange|window\.onfocus/.test(ui.replace(/setIn
  const obsolete=await s.handle({...change,baseRevision:reset.request.revision,operationId:crypto.randomUUID()},alice);assert.equal(obsolete.success,false,'removed DB key cannot be saved');
  console.log('completed request edit: current DB serial, audited previous serial, retained history, service override/reset and reference-only sync passed.');
 }
-const fields=vm.runInNewContext('('+ui.slice(ui.indexOf('function resultFields('),ui.indexOf('function detailMarkup(')).trim()+')',{esc:v=>String(v).replaceAll('<','&lt;')});
+const fields=vm.runInNewContext('('+ui.slice(ui.indexOf('function resultFields('),ui.indexOf('function isInspectionResult(')).trim()+')',{esc:v=>String(v).replaceAll('<','&lt;')});
 let fieldsMarkup=fields({...source,nozzleReuse:'O',nsFill:'X',nsAmt:'부족',jet:'<교육 필요>'});
 assert.match(fieldsMarkup,/노즐 재사용<\/dt><dd>유/);assert.match(fieldsMarkup,/사용자 숙련도 평가/);assert.match(fieldsMarkup,/&lt;교육 필요>/);
 assert.match(fields({...source,nozzleReuse:'X'}),/노즐 재사용<\/dt><dd>무/);
 assert.match(fields({...source,origin:'flow'},'[사용자 숙련도 평가]NS 충진 여부 : ONS 충진량 : 정상젯 분사 판단[병원담당자] : 가능비고/특이사항 : N/A'),/NS 충진 여부<\/dt><dd>O<\/dd>/);
 assert.match(fields({...source,origin:'flow'},'노즐 재사용 의심'),/노즐 재사용<\/dt><dd>미기록/,'do not infer nozzle reuse from free text');
 const statusPicker=vm.runInNewContext('('+ui.split('\n').find(l=>l.trim().startsWith('function statusPicker(')).trim()+')',{editMode:false,esc:x=>String(x??''),statuses:['접수','방문예정','처리중','결과확인','완료','보류','취소']});
-const fn=ui.slice(ui.indexOf('function detailMarkup('),ui.indexOf('function auditText('));const render=vm.runInNewContext('('+fn.trim()+')',{window:{},fields:workFields,editable:(r,k,v)=>String(v??''),editMode:false,receiptButton:()=>'',statusPicker,statusGroup:statusPicker,esc:x=>String(x??''),time:x=>x||'미정',visitLabel:r=>r.visitAt||'미정',csLabel:r=>r.cs||'미기록',badge:x=>'<span>'+x+'</span>',hospitalTerms:()=>'',resultFields:()=>'',overdue:()=>false,sourceCheckedAt:'',account:'CS A',BazAuth:{cachedLevel:()=>1}});
+const fn=ui.slice(ui.indexOf('function isInspectionResult('),ui.indexOf('function auditText('));
+const stockFlag=ui.split('\n').find(l=>l.trim().startsWith('function inventoryOn('));
+const renderContext={window:{},fields:workFields,editable:(r,k,v)=>String(v??''),editMode:false,receiptButton:()=>'',statusPicker,statusGroup:statusPicker,esc:x=>String(x??''),time:x=>x||'미정',visitLabel:r=>r.visitAt||'미정',csLabel:r=>r.cs||'미기록',badge:x=>'<span>'+x+'</span>',hospitalTerms:()=>'',resultFields:()=>'',overdue:()=>false,sourceCheckedAt:'',account:'CS A',BazAuth:{cachedLevel:()=>1},
+  state:{detail:{request:complete.request}},snCard:()=>'',equipmentView:'service',active:()=>false};
+const render=vm.runInNewContext(stockFlag+'\n'+fn+'\ndetailMarkup',renderContext);
+const renderDetails=()=>render({requests:[],logs:[],updatedAt:'now'},complete.request,[],[]);
+assert.doesNotMatch(renderDetails(),/data-action="stock-new"/);
+renderContext.window.BAZ_INVENTORY_ENABLED=true;
+assert.match(renderDetails(),/data-action="stock-new"/);
+renderContext.window.BAZ_INVENTORY_ENABLED=false;
 const markup=render({requests:[],logs:[],updatedAt:'now'},complete.request,[{source,author:'현장',createdAt:'now'}],[]);assert.match(markup,/<option value="완료" selected>완료<\/option>/);assert.match(markup,/<span class="badge work-kind"[^>]*>점검<\/span>/);assert.ok(!markup.includes('data-action="save-status"'));assert.ok(markup.includes('data-action="delete"'));assert.ok(render({requests:[],logs:[],updatedAt:'now'},deleted.request,[],[]).includes('data-action="restore"'));
 // Existing deleted-owner links must heal without clearing the original result/history.
 async function relinkFixture(gubun='A/S'){

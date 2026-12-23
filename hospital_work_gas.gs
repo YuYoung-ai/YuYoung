@@ -189,6 +189,21 @@ function hwSource_(o){
   return out;
 }
 function hwSourceName_(name){return String(name||'').normalize('NFKC').replace(/[\s_]+/g,'').replace(/의원/g,'').toLowerCase();}
+// Keep the existing review body, record IDs and source hashes unchanged.
+// The two columns both labelled Ver belong to different serials.
+function hwWithReplacement_(source,raw,hdr,values){
+  var installed=String(raw['HP_SN(IN)']||'').trim(),removed=String(raw['HP_SN(OUT)']||'').trim();
+  if(installed){
+    source.hpIn=installed;
+    if(hdr.map&&hdr.map.__VER_IN&&(!hdr.map['HP_SN(OUT)']||hdr.map.__VER_IN<hdr.map['HP_SN(OUT)']))
+      source.uVer=String(values[hdr.map.__VER_IN-1]||'').trim();
+  }
+  if(removed){
+    source.hpOut=removed;
+    if(hdr.map&&hdr.map.__VER_OUT)source.wVer=String(values[hdr.map.__VER_OUT-1]||'').trim();
+  }
+  return source;
+}
 function hwSourceAlias_(source,hosp){
   if(source.hospitalName!==hosp){source.sourceHospitalName=source.hospitalName;source.hospitalName=hosp;}return source;
 }
@@ -200,8 +215,9 @@ function hwSources_(hosp){
   var requested=String(hosp).trim(),n=lastDataRow_(sh,hdr)-hdr.row,names=n>0?sh.getRange(hdr.row+1,col,n,1).getDisplayValues():[],aliases={};
   names.forEach(function(v){var name=String(v[0]||'').trim();if(hwSourceName_(name)===hwSourceName_(requested))aliases[name]=true;});
   var rows=[];Object.keys(aliases).forEach(function(name){rows=rows.concat(hwMatchedRows_(sh,col,name,true,1,sh.getLastColumn(),hdr.row+1,lastDataRow_(sh,hdr)));});
-  return rows.map(function(hit){var o={_row:hit.row};hdr.headers.forEach(function(h,c){if(h)o[h]=hit.values[c];});return o;})
-    .filter(function(o){return o['처리일']&&hwSourceName_(o['병원명'])===hwSourceName_(requested);}).map(function(o){return {raw:o,source:hwSourceAlias_(hwSource_(o),requested)};});
+  return rows.map(function(hit){var o={_row:hit.row};hdr.headers.forEach(function(h,c){if(h)o[h]=hit.values[c];});return {raw:o,values:hit.values};})
+    .filter(function(hit){return hit.raw['처리일']&&hwSourceName_(hit.raw['병원명'])===hwSourceName_(requested);})
+    .map(function(hit){var o=hit.raw;return {raw:o,source:hwSourceAlias_(hwWithReplacement_(hwSource_(o),o,hdr,hit.values),requested)};});
 }
 function hwGetSource_(r,p){
   var matches=hwSources_(r.hospitalName).filter(function(x){
@@ -260,7 +276,7 @@ function hwAutoSources_(pairs,recordIds){
     while(i<positions.length&&positions[i]===last+1){last=positions[i];i++;}
     sh.getRange(first,1,last-first+1,sh.getLastColumn()).getDisplayValues().forEach(function(v,j){
       var raw={_row:first+j};hdr.headers.forEach(function(h,c){if(h)raw[h]=v[c];});
-      var source=hwSource_(raw),names=aliases[hwAutoPair_(hwSourceName_(source.hospitalName),source.date)],bound=recordIds[source.recordId];
+      var source=hwWithReplacement_(hwSource_(raw),raw,hdr,v),names=aliases[hwAutoPair_(hwSourceName_(source.hospitalName),source.date)],bound=recordIds[source.recordId];
       if(bound&&(!source.date||['A/S','점검'].indexOf(source.gubun)<0))throw new Error('연결된 Handover의 처리일·구분을 확인하세요: '+source.recordId);
       if(['A/S','점검'].indexOf(source.gubun)>=0&&(bound||names&&names.length===1))hits.push({raw:raw,source:bound?source:hwSourceAlias_(source,names[0])});
     });

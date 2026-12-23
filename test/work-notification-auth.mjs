@@ -8,6 +8,11 @@ const window={location,navigator:{serviceWorker:{controller:{postMessage:m=>mess
 const ctx={window,sessionStorage:storage(session),localStorage:storage(local),URL,URLSearchParams,Date,Intl,JSON,console,setTimeout,clearTimeout,AbortController,fetch:async()=>new Response('{}'),Response};
 vm.runInNewContext(fs.readFileSync(new URL('../auth.js',import.meta.url),'utf8'),ctx);
 const auth=window.BazAuth;
+assert.equal(auth.rememberReturn('https://evil.test/cs-inventory.html'),false);
+assert.equal(auth.rememberReturn('cs-inventory.html?view=health&next=https://evil.test'),true);
+assert.equal(JSON.parse(session.get('baz_notification_return_v1')).path,'/YuYoung/cs-inventory.html?view=health');
+assert.equal(auth.rememberReturn('cs-inventory.html?noise=1#alerts'),true);
+assert.equal(JSON.parse(session.get('baz_notification_return_v1')).path,'/YuYoung/cs-inventory.html#alerts');
 assert.equal(auth.rememberReturn('https://evil.test/hospital-work.html?request=request_123'),false);
 assert.equal(auth.rememberReturn('../hospital-work.html?request=request_123'),false);
 assert.equal(auth.rememberReturn('hospital-work.html?request=<bad>'),false);

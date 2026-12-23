@@ -1,6 +1,7 @@
 // Official Handover bodies. Drafts never enter KV; documents have their own keys.
 import {sourceFields,sourceChanges} from './work-source-review.ts';
 import {createWorkIndexes,updateRequestIndexes} from './work-indexes.ts';
+import {stageInventory} from './inventory-outbox.mjs';
 type Obj=Record<string,any>;
 const key=(...p:any[])=>['hospitalwork-v2',...p],clone=(v:any)=>JSON.parse(JSON.stringify(v));
 export async function bodyHash(v:Obj){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(sourceFields.map(f=>[f,String(v[f]??'').replace(/\r\n?/g,'\n').trim()])))))].map(b=>b.toString(16).padStart(2,'0')).join('');}
@@ -60,6 +61,8 @@ export function createHandoverReview(kv:any,options:Obj={}){
  if(noChange){if((await tx.commit()).ok)return response;continue;}
  const projection={recordId:payload.recordId,version,source:body,reviewedAt:now,reviewedBy:who.name,originalVersion:next.originalVersion};
  const ev=bounded({id:op,seq,kind:'handover_review',actor:who.name,at:now,projection,...(r?{request:r,history:h}:{})});
+ if(r&&h&&options.inventoryEnabled===true)
+  await stageInventory(kv,tx,options,{...ev,before:c.linked?.value},who,undefined);
  if(!c.record.value)tx=tx.set(key('sourceArchive',payload.recordId,next.originalVersion),bounded(c.linked?.value?.source||c.src.value));
  tx=tx.check(meta).set(key('meta'),{...meta.value,seq}).set(c.record.key,bounded(next)).set(c.src.key,bounded(source))
  .set(key('reviewAudit',payload.recordId,version),bounded({operationId:op,uid:who.uid,actor:who.name,at:now,before:old.published,after:body,changes:sourceChanges(old.published,body).map(c=>c.field),baseReviewVersion:old.reviewVersion,originalVersion:old.originalVersion}))

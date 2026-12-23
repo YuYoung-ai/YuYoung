@@ -7,6 +7,7 @@
   var statuses=['접수','방문예정','처리중','결과확인','완료','보류','취소'];
   var state={requests:[],hospitals:[],engineers:[],roster:[],rosterMonth:localNow().slice(0,7),rosterLoaded:false,filter:'week',statusScope:'all',page:1,detail:null,selected:null,editing:null,baseline:null,source:null,loaded:false};
   var equipmentView=window.BazWorkTabs?.current()==='demo'?'demo':'service';
+  function inventoryOn(){return window.BAZ_INVENTORY_ENABLED===true&&equipmentView==='service';}
   var lastLiveFilter='week';
   var listSearchTimer=null,listSearchComposing=false;
   var rosterLoading=false,rosterEdit=null,rosterDelete=null,calendarDate=localNow().slice(0,10),rosterTab='calendar',todayRoster=[],todayRosterDate='',todayRosterLoading=false;
@@ -1036,13 +1037,19 @@
   function resultArticle(h,r){
     var independent=isInspectionResult(h),flowResult=h.source.origin==='flow';
     var displayed=Object.assign({},h.source,h.detailEdit);
-    var review=flowResult?'<span class="result-origin">Flow 이전 기록</span>':independent?'':
+    var direct=h.source.origin==='cs-direct';
+    var review=direct?'<span class="result-origin">CS 직접 등록</span>':flowResult?'<span class="result-origin">Flow 이전 기록</span>':independent?'':
       '<p class="review-label">'+(h.source.reviewVersion?'검수 완료 v'+esc(h.source.reviewVersion)+' · '+esc(h.source.reviewedBy):'미검수')+'</p>'+
       ((editMode&&window.BazHandoverReview&&!r.deletedAt)?'<button type="button" data-review-record="'+esc(h.source.recordId)+'" data-review-request="'+esc(r.id)+'">Handover 본문 검수</button>':'')+
       (window.BazSourceReview?window.BazSourceReview.markup(h,!!r.deletedAt):'');
     var memo=h.memo?(flowResult?'<details class="result-memo"><summary>Flow 원문 보기</summary><p class="entry-body">'+esc(h.memo)+'</p></details>':
       '<div class="result-memo"><strong>고객센터 보완</strong><p class="entry-body">'+esc(h.memo)+'</p></div>'):'';
-    return '<article class="detail-result">'+snCard(state.detail.request,h)+review+
+    if(inventoryOn()&&!r.deletedAt&&r.status!=='취소'&&!flowResult&&!h.inventory?.restricted){
+      if(h.inventory)review+='<p class="hint">'+esc(h.inventory.reviewReason||(h.inventory.queued?'재고 전송 대기':'재고 명세 전달됨'))+'</p>';
+      if(h.inventory?.correctionId)review+='<p class="hint">관리자 정정 반영 · 현재 재고 명세 '+esc(h.inventory.lines.map(function(l){return l.qty+'개';}).join(' / ')||'사용 없음')+'</p>';
+      review+='<button type="button" data-stock-history="'+esc(h.id)+'">'+(direct?'처리 결과 및 교체 명세':'교체 명세 등록·정정')+'</button>';
+    }
+    return '<article class="detail-result">'+(direct?'':snCard(state.detail.request,h))+review+
       (independent&&!r.deletedAt&&r.status!=='취소'?inspectionResultEditor(h,displayed):'')+
       '<p class="hint inspection-save-feedback" data-inspection-save-feedback="'+esc(h.id)+'" role="status" hidden></p>'+
       resultFields(displayed,h.memo)+memo+'</article>';
@@ -1070,7 +1077,9 @@
       !d.preview?'<section class="detail-content read-receipts-section" aria-label="알림 읽음 현황">'+receiptButton(r)+'</section>':'',
       snCard(d.request,null),
       '<section class="receipt-section detail-content"><h3>접수 내용</h3><p class="entry-body">'+editable(r,'symptom',r.symptom)+'</p>'+ (editMode?inlineActions(r):'')+'</section>',
-      '<section class="results-section" aria-labelledby="as-result-heading"><h3 id="as-result-heading" class="section-divider">처리 결과</h3><div class="detail-content"><div class="result-list">',
+      '<section class="results-section" aria-labelledby="as-result-heading"><h3 id="as-result-heading" class="section-divider">처리 결과</h3><div class="detail-content">',
+      inventoryOn()&&!r.deletedAt&&!d.preview&&r.status!=='취소'?'<div class="result-actions"><button type="button" class="primary" data-action="stock-new">처리 결과 및 교체품 등록</button><a href="cs-inventory.html">CS 재고관리</a></div>':'',
+      '<div class="result-list">',
       d.preview?'<p class="result-empty hint">처리 결과를 불러오는 중…</p>':results.length?results.map(function(h){return resultArticle(h,r);}).join(''):'<div class="result-empty"><strong>등록된 처리 결과가 없습니다.</strong></div>',
       '</div>'+((d.historyCursor||d.auditCursor)?'<button data-action="more-history">이력 더 보기</button>':'')+'</div></section>',
       '<section class="detail-section comments-section"><h3>댓글 <span class="muted">'+(d.preview?'확인 중':comments.length)+'</span></h3><div class="timeline">',
@@ -1085,13 +1094,15 @@
       results.length&&results.every(isInspectionResult)
        ?(r.status!=='완료'?'<div class="result-actions"><button class="primary" data-action="complete">완료 처리</button></div>':'')
        :'<div class="result-link-tools"><h4>Handover 연결 관리</h4><p class="hint">같은 병원·방문일의 서로 다른 장비 S/N은 처리 내역에 각각 연결됩니다. 같은 S/N 중복 또는 S/N 미기록은 원본을 직접 선택하세요.</p>'+
-        results.filter(function(h){return !isInspectionResult(h);}).map(function(h){return '<div class="result-link"><strong>'+esc(h.source.date||'처리일 미기록')+' · '+esc(h.source.engineer||'처리자 미기록')+'</strong>'+(h.source.origin==='flow'?'<span class="result-origin">Flow 이전 기록</span>':h.auto?'<span class="result-origin">자동 연결</span>':'')+'<div class="entry-meta">연결: '+esc(h.author)+' · '+esc(time(h.createdAt))+(h.revision>1?' · 수정 '+esc(time(h.updatedAt)):'')+'</div>'+(h.source.origin==='flow'?'<p class="hint">엑셀 원문을 보존한 기록입니다. 이후 처리 내용은 댓글 또는 Handover 결과로 추가하세요.</p>':'<button data-result="'+esc(h.id)+'">원본 비교·갱신</button>')+'</div>';}).join('')+
+        results.filter(function(h){return !isInspectionResult(h)&&h.source.origin!=='cs-direct';}).map(function(h){return '<div class="result-link"><strong>'+esc(h.source.date||'처리일 미기록')+' · '+esc(h.source.engineer||'처리자 미기록')+'</strong>'+(h.source.origin==='flow'?'<span class="result-origin">Flow 이전 기록</span>':h.auto?'<span class="result-origin">자동 연결</span>':'')+'<div class="entry-meta">연결: '+esc(h.author)+' · '+esc(time(h.createdAt))+(h.revision>1?' · 수정 '+esc(time(h.updatedAt)):'')+'</div>'+(h.source.origin==='flow'?'<p class="hint">엑셀 원문을 보존한 기록입니다. 이후 처리 내용은 댓글 또는 Handover 결과로 추가하세요.</p>':'<button data-result="'+esc(h.id)+'">원본 비교·갱신</button>')+'</div>';}).join('')+
         '<div class="result-actions"><button data-action="import">Handover 결과 불러오기</button>'+(r.status!=='완료'?'<button class="primary" data-action="complete">완료 처리</button>':'')+'<a href="handover.html">Handover 열기</a></div></div>',
       '<details class="detail-records"><summary>이 병원의 다른 접수 · '+(d.requests||[]).filter(function(x){return !x.purgedAt;}).length+'건</summary>'+(d.requests||[]).filter(function(x){return !x.purgedAt;}).map(function(x){return '<button class="history-request" data-open="'+esc(x.id)+'">'+esc(time(x.registeredAt))+' · '+esc(x.status)+'<br>'+esc(String(x.symptom||'').slice(0,100))+'</button>';}).join('')+'</details>',
       '<details class="detail-records"><summary>변경 이력 · 이전 내용 확인</summary>'+d.logs.slice().reverse().map(function(log){return '<div class="audit-item">'+esc(auditText(log))+'<br><small>'+esc(log.actor)+' · '+esc(time(log.at))+'</small></div>';}).join('')+'</details></div></details>'
     ].join('');
   }
   function auditText(log){
+    if(log.kind==='inventory_edit')return '재고 교체 명세 갱신';
+    if(log.kind==='result_save'&&log.after?.source?.origin==='cs-direct')return log.before?'CS 처리 결과 정정':'CS 처리 결과 직접 등록';
     if(log.kind==='inspection_result_edit')return 'CS 처리 결과 수정 · '+log.actor;
     if(log.kind==='handover_review')return 'Handover 본문 검수 저장 · '+log.actor;
     if(log.kind==='result_source_review')return 'Handover 변경 내용 확인 · '+log.actor;
@@ -1408,11 +1419,46 @@
       await new Promise(function(resolve){setTimeout(resolve,250);});
     }}catch(e){}finally{indexPreparing=false;}
   }
+  async function editStockResult(existing){
+    if(!inventoryOn()||busy||pending||detailLoading||detailError||!state.detail||state.detail.preview)return;
+    var request=state.detail.request;
+    if(request.status==='취소'||request.deletedAt)return;
+    try{
+      if(existing){
+        await openDetail(request.id,true);
+        if(detailError||state.detail?.request.id!==request.id||state.detail.preview)return;
+        request=state.detail.request;
+        existing=state.detail.history.find(function(h){return h.id===existing.id;});
+        if(!existing||existing.inventory?.restricted||request.status==='취소'||request.deletedAt)return;
+      }
+      var module=await import('./baz-work-inventory.mjs');
+      if(state.detail?.request.id!==request.id)return;
+      await module.editInventory({request,existing,admin:role.admin,today:localNow().slice(0,10),
+        previousInstall:function(params){return api.get('work_inventory_previous',params);},
+        save:async function(payload){
+          var data=await write('work_result_save',payload,'stock');
+          if(data?.success)notify(payload.directResult?.inventoryDeferred?'결과 저장 완료 · 재고 확인 대기':payload.inventory?.lines.length||existing?.inventory?'저장했습니다. 재고 반영 상태는 CS 재고관리에서 확인하세요.':'처리 결과를 저장했습니다.');
+          return data;
+        }});
+    }catch(e){notify('교체 명세를 열 수 없습니다. '+e.message);}
+  }
   async function openDocumentFlow(cardRequestId){
     if(busy||pending||syncing||bulkWorking||notificationOpening){notify('진행 중인 저장·동기화를 먼저 확인하세요.');return;}
     var fromCard=typeof cardRequestId==='string';
     var selected=fromCard?state.requests.find(function(item){return item.id===cardRequestId;}):state.detail?.request;
     if(!selected||selected.deletedAt)return;
+    if(fromCard&&inventoryOn()&&selected.status!=='취소'&&!hasPendingDevices(selected)){
+      try{
+        var inventoryModule=await import('./baz-work-inventory.mjs');
+        var choice=await inventoryModule.chooseRegistration();
+        if(choice==='direct'){
+          await openDetail(selected.id,true);
+          if(state.detail?.request.id===selected.id)await editStockResult();
+          return;
+        }
+        if(choice!=='existing')return;
+      }catch(e){notify('교체 명세를 열 수 없습니다. '+e.message);return;}
+    }
     var id=selected.id;notificationOpening=true;
     try{
       notify('이 접수의 최신 현장 기록을 확인하고 있습니다…');
@@ -1658,6 +1704,12 @@
     if(detailLoading||detailError)return;
     if(b.dataset.action==='claim'){claimRequest();return;}
     if(b.dataset.action==='work-flow'){openDocumentFlow();return;}
+    if(b.dataset.action==='stock-new'){editStockResult();return;}
+    if(b.dataset.stockHistory){
+      var stockHistory=state.detail.history.find(function(h){return h.id===b.dataset.stockHistory;});
+      if(stockHistory)editStockResult(stockHistory);
+      return;
+    }
     if(b.dataset.sourceReview){confirmSourceReview(b.dataset.sourceReview);return;}
     if(b.dataset.commentDelete){if(busy||pending||state.detail.request.deletedAt)return;b.closest('.entry').querySelector('.comment-delete-confirm').hidden=false;return;}
     if(b.dataset.commentCancel!==undefined){b.closest('.comment-delete-confirm').hidden=true;return;}
@@ -1667,7 +1719,11 @@
       write('work_history_update',{requestId:state.detail.request.id,historyId:h.id,baseHistoryRevision:h.revision,deleted:!!b.dataset.commentConfirm},'comment-lifecycle').then(function(data){if(data&&!data.success)notify(data.error);else if(data&&data.success){if(commentEdit&&commentEdit.id===h.id){store(scope+'_comment_'+data.request.id,null);commentEdit=null;}notify(b.dataset.commentConfirm?'댓글을 삭제했습니다.':'댓글을 복원했습니다.');}});return;
     }
     if(b.dataset.comment){commentEdit=state.detail.history.find(function(h){return h.id===b.dataset.comment;});$('comment-body').value=commentEdit.body;$('comment-edit-label').textContent='댓글 수정 중';$('cancel-comment').hidden=false;$('comment-body').focus();store(scope+'_comment_'+state.detail.request.id,{body:commentEdit.body,historyId:commentEdit.id,baseRevision:commentEdit.revision});refreshCommentPreview();return;}
-    if(b.dataset.result){openResults(state.detail.history.find(function(h){return h.id===b.dataset.result;}));return;}
+    if(b.dataset.result){
+      var existingResult=state.detail.history.find(function(h){return h.id===b.dataset.result;});
+      if(existingResult?.source?.origin==='cs-direct'){editStockResult(existingResult);return;}
+      openResults(existingResult);return;
+    }
     var action=b.dataset.action;if(action==='edit'){editMode=true;selectionMode=false;activeField=null;renderEdits();}if(action==='import')openResults();
     if(action==='complete'){write('work_complete',{requestId:state.detail.request.id,baseRevision:state.detail.request.revision},'complete').then(function(d){if(d&&!d.success)notify(d.error);});}
   };

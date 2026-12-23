@@ -1,0 +1,74 @@
+.cs-stock-dialog {
+  width: min(94vw, 560px);
+  max-height: 90dvh;
+  padding: 0;
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid #8194ab55;
+  border-radius: 18px;
+  overflow: auto;
+}
+.cs-stock-dialog::backdrop {background:#12294280}
+.cs-stock-dialog video {display:block;width:100%;max-height:55vh;object-fit:contain}
+.cs-stock-dialog .cs-stock-sn[hidden]{display:none}
+.cs-stock-dialog header,.cs-stock-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:Canvas;position:sticky;z-index:2}
+.cs-stock-dialog header {top:0;border-bottom:1px solid #8194ab44;color:CanvasText}
+.cs-stock-dialog footer {bottom:0;border-top:1px solid #8194ab44;justify-content:flex-end;gap:8px}
+.cs-stock-dialog footer button {min-width:116px;min-height:44px}
+.cs-stock-dialog header h2 {min-width:0;flex:1}
+.cs-stock-dialog header button {white-space:nowrap}
+.cs-stock-dialog h2 {font-size:18px;margin:0}
+.cs-stock-dialog form {display:block;overflow:visible}
+.cs-stock-body,.cs-stock-choices,.cs-stock-dialog>p {display:grid;gap:14px;padding:18px 20px}
+.cs-stock-dialog p {margin:0;font-size:14px;line-height:1.6}
+.cs-stock-body label,.cs-stock-rows,.cs-stock-sn:not([hidden]) {display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600}
+.cs-stock-rows {gap:12px}
+.cs-stock-body,.cs-stock-dialog fieldset {overflow-wrap:anywhere;word-break:keep-all}
+.cs-stock-dialog :is(input,select,textarea,button){font-size:15px;padding:10px;border-radius:10px;min-height:42px;max-width:100%;box-sizing:border-box}
+.cs-stock-dialog :is(input,select,textarea){width:100%;border:1px solid #8194ab80;background:Canvas;color:CanvasText}
+.cs-stock-dialog fieldset {display:grid;grid-template-columns:minmax(0,1fr) 90px;align-items:center;border:1px solid #8194ab60;padding:14px;border-radius:12px;gap:10px;min-width:0;margin:0}
+.cs-stock-dialog fieldset>label {align-self:start}
+.cs-stock-dialog fieldset>label:nth-child(2) {align-self:stretch;grid-template-rows:auto 1fr}
+.cs-stock-dialog fieldset>label:nth-child(2) input {max-height:60px}
+.cs-stock-dialog fieldset>button {padding:6px 8px;font-size:14px;min-height:36px}
+.cs-stock-dialog .cs-stock-preview p+p {margin-top:8px;padding-top:8px;border-top:1px solid #8194ab44}
+.cs-stock-preview strong {display:block}
+.cs-stock-error:empty {display:none}
+.cs-stock-dialog .cs-stock-sn {grid-column:1/-1}
+.cs-stock-dialog .cs-stock-out-hint {grid-column:1/-1;line-height:1.5;font-weight:400;word-break:keep-all}
+.cs-stock-dialog .cs-stock-out-hint:empty {display:none}
+.cs-stock-dialog .cs-stock-sn:not([hidden]) {grid-template-columns:minmax(0,1fr) minmax(110px,32%);align-items:start;gap:10px}
+.cs-stock-dialog .cs-stock-sn :is(input,select) {min-width:0}
+.cs-stock-dialog .cs-stock-sn input[readonly] {background:#348ad610;color:inherit;font-weight:600}
+.cs-stock-dialog .cs-stock-sn input[readonly]::placeholder {font-size:12px;font-weight:400}
+.cs-stock-dialog .cs-stock-body>small[role=status] {grid-column:1/-1}
+.cs-stock-dialog .cs-stock-body>small[hidden] {display:none}
+@media(max-width:450px){
+  .cs-stock-dialog .cs-stock-sn:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+}
+.cs-stock-dialog .cs-stock-preview {background:#3c90d318;padding:14px;border-radius:12px;font-size:14px}
+.cs-stock-dialog .cs-stock-error {color:#c14c35;font-weight:600}
+.cs-stock-choices button {display:grid;gap:5px;text-align:left;padding:18px;background:#348ad612;color:CanvasText;border:1px solid #348ad648}
+.cs-stock-dialog small {font-size:13px;opacity:.85}
+
+/* A native select remains the focus and click target over its multiline caption. */
+:is(#modal,.cs-stock-dialog) .item-choice {display:grid;position:relative;min-width:0}
+:is(#modal,.cs-stock-dialog) .item-choice select {position:absolute;inset:0;opacity:0;height:100%;width:100%;min-width:0;cursor:pointer}
+:is(#modal,.cs-stock-dialog) .item-choice>span {padding:9px 32px 9px 12px;border:1px solid var(--line,#8194ab80);border-radius:9px;min-height:44px;pointer-events:none;line-height:1.4;font-size:14px;white-space:normal}
+:is(#modal,.cs-stock-dialog) .item-choice>span::after {content:"";position:absolute;right:14px;top:calc(50% - 5px);width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+:is(#modal,.cs-stock-dialog) .item-choice select:focus-visible+span {outline:3px solid #409be5;outline-offset:2px}
+:is(#modal,.cs-stock-dialog) .item-choice select:disabled+span {opacity:.65}
+.cs-stock-dialog .item-choice small {display:block;margin-top:2px;font-weight:450}
+@media (max-width:520px) {
+  .cs-stock-dialog .cs-stock-body {padding:14px}
+  .cs-stock-dialog header,.cs-stock-dialog footer {padding:12px 14px}
+  .cs-stock-dialog footer button {flex:1;min-width:0;padding-inline:6px}
+  .cs-stock-dialog fieldset {grid-template-columns:minmax(0,1fr) 82px;padding:12px}
+  .cs-stock-dialog fieldset>label:first-child {grid-column:1/-1}
+  .cs-stock-dialog fieldset>label:nth-child(2) {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .cs-stock-dialog fieldset>label:nth-child(2)>span {width:auto;flex:none}
+  .cs-stock-dialog fieldset>label:nth-child(2) input {width:76px;min-width:0;flex:1;max-width:96px}
+  .cs-stock-dialog fieldset>button {grid-column:2;grid-row:2;min-height:44px}
+  .cs-stock-dialog fieldset>small {grid-column:1/-1}
+  .cs-stock-dialog fieldset>small:empty {display:none}
+}

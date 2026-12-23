@@ -1,0 +1,11 @@
+{
+  "name": "baz-cs-inventory",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2025-04-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "INVENTORY_ENABLED": "false" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "baz-cs-inventory", "database_id": "REPLACE_WITH_ISOLATED_D1_ID", "migrations_dir": "migrations" }
+  ]
+}

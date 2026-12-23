@@ -120,7 +120,7 @@ function hwKvSourceById_(id){
  if(!hits.length){var missing=new Error('Handover 원본 기록이 없어 전송을 취소합니다.');missing.sourceMissing=true;throw missing;}
  if(hits.length!==1)throw new Error('연동 원본의 기록 ID가 중복됐습니다.');
  var row=hits[0].getRow(),values=sh.getRange(row,1,1,sh.getLastColumn()).getDisplayValues()[0],raw={_row:row};hdr.headers.forEach(function(h,c){if(h)raw[h]=values[c];});
- var hit={raw:raw,source:hwSource_(raw)};if(!hit.source.date||['A/S','점검'].indexOf(hit.source.gubun)<0)throw new Error('원본 처리일 또는 A/S·점검 구분을 확인하세요.');hwKvStableSource_(hit);return hit.source;
+ var hit={raw:raw,source:hwWithReplacement_(hwSource_(raw),raw,hdr,values)};if(!hit.source.date||['A/S','점검'].indexOf(hit.source.gubun)<0)throw new Error('원본 처리일 또는 A/S·점검 구분을 확인하세요.');hwKvStableSource_(hit);return hit.source;
 }
 function hwKvDeliverSources_(onlyRecordId){
  var groups={};hwKvPendingRows_().filter(function(r){return !onlyRecordId||r.id===onlyRecordId;}).forEach(function(r){(groups[r.id]||(groups[r.id]=[])).push(r);});
