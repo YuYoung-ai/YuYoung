@@ -1436,7 +1436,10 @@
       await module.editInventory({request,existing,admin:role.admin,today:localNow().slice(0,10),
         previousInstall:function(params){return api.get('work_inventory_previous',params);},
         save:async function(payload){
+          // A different pending write has not retained the contents of this form.
+          if(busy||pending||bulkWorking)return {success:false,error:'다른 저장 작업이 진행 중입니다. 완료 후 다시 저장하세요.'};
           var data=await write('work_result_save',payload,'stock');
+          if(!data&&!pending)return {success:false,error:'저장 요청을 시작하지 못했습니다. 입력 내용을 확인한 뒤 다시 저장하세요.'};
           if(data?.success)notify(payload.directResult?.inventoryDeferred?'결과 저장 완료 · 재고 확인 대기':payload.inventory?.lines.length||existing?.inventory?'저장했습니다. 재고 반영 상태는 CS 재고관리에서 확인하세요.':'처리 결과를 저장했습니다.');
           return data;
         }});
@@ -1448,16 +1451,25 @@
     var selected=fromCard?state.requests.find(function(item){return item.id===cardRequestId;}):state.detail?.request;
     if(!selected||selected.deletedAt)return;
     if(fromCard&&inventoryOn()&&selected.status!=='취소'&&!hasPendingDevices(selected)){
+      var choice;
+      notificationOpening=true;
       try{
         var inventoryModule=await import('./baz-work-inventory.mjs');
-        var choice=await inventoryModule.chooseRegistration();
-        if(choice==='direct'){
+        choice=await inventoryModule.chooseRegistration();
+      }catch(e){
+        // Only offer the pre-existing path when the optional picker fails.
+        if(!window.confirm('재고 등록 화면을 불러오지 못했습니다. 기존 통합 작성 화면을 여시겠습니까?'))return;
+        choice='existing';
+      }finally{notificationOpening=false;}
+      if(busy||pending||syncing||bulkWorking){notify('진행 중인 저장·동기화를 먼저 확인하세요.');return;}
+      if(choice==='direct'){
+        try{
           await openDetail(selected.id,true);
           if(state.detail?.request.id===selected.id)await editStockResult();
-          return;
-        }
-        if(choice!=='existing')return;
-      }catch(e){notify('교체 명세를 열 수 없습니다. '+e.message);return;}
+        }catch(e){notify('교체 명세를 열 수 없습니다. '+e.message);}
+        return;
+      }
+      if(choice!=='existing')return;
     }
     var id=selected.id;notificationOpening=true;
     try{
