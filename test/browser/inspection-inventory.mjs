@@ -29,8 +29,10 @@ const comparison={engineer:request.engineer,same:false,
   {name:"Foot-SW Ass'y",qty:8},{name:"Handpiece Ass'y",qty:4},{name:extra,qty:2}]};
 const types={html:'text/html',js:'application/javascript',mjs:'application/javascript',css:'text/css',png:'image/png'};
 const master={success:true,parts:['시트 품목 예시']};
-async function scenario({width=390,touch=false,unavailable=false,noModule=false,unmapped=false,same=false,missing=false,empty=false}={}){
-  const current=same?{...request,engineer:me.name}:request;
+async function scenario({width=390,touch=false,unavailable=false,noModule=false,unmapped=false,same=false,missing=false,empty=false,future=false}={}){
+  const current={...request};
+  if(same)current.engineer=me.name;
+  if(future)current.visitAt='2026-12-28T15:00';
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
   const page=await context.newPage(),errors=[],calls=[],publications=[];
   const item="Handpiece Ass'y";
@@ -66,8 +68,10 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false,
     }
     if(p.action==='work_inventory_previous'){
       calls.push(p.action);
+      if(future)assert.equal(p.date,'2026-12-28');
       if(historyDelay)await historyDelay;
-      return json({success:true,installations:p.deviceSn==='TEST-A'?[{itemId:'item-HP',sn:'OLD-7210',version:'1.0',date:'2026-02-05'}]:[]});
+      return json({success:true,asOfDate:future?'2026-12-24':p.date,
+        installations:p.deviceSn==='TEST-A'?[{itemId:'item-HP',sn:'OLD-7210',version:'1.0',date:'2026-02-05'}]:[]});
     }
     if(['work_inspection_begin','work_inspection_accept'].includes(p.action)){
       publications.push(p);
@@ -100,6 +104,27 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false,
         out.bottom<=inside.top && w.bottom<=u.top;
     }),'part and cost precede the HP rows');
     assert.deepEqual(calls,[]);
+    if(future){
+      await interact(part);
+      await search.fill('handpiece');
+      await interact(matches(item));
+      assert.equal(await $('#inspectDate').inputValue(),'2026-12-28');
+      await interact(out);
+      const previous=matches('OLD-7210');
+      await previous.waitFor();
+      assert.match(await $('.inspection-stock-note').textContent(),/2026-12-24 기준 장착 이력 · 방문 준비용/);
+      assert.match(await previous.textContent(),/1\.0/);
+      assert.equal(await out.inputValue(),'');
+      assert.equal(await outVer.inputValue(),'');
+      await interact(previous);
+      assert.equal(await out.inputValue(),'OLD-7210');
+      assert.equal(await outVer.inputValue(),'1.0');
+      assert.equal(await $('#inspectDate').inputValue(),'2026-12-28');
+      assert.equal(publications.length,0);
+      assert.deepEqual(errors,[]);
+      console.log('PASS future visit shows the current installation and preserves the date');
+      return;
+    }
     if(noModule){
       await part.selectOption(item);
       await sn.fill('MANUAL');
@@ -322,6 +347,7 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false,
 }
 try{
   await scenario({width:1180});
+  await scenario({future:true});
   await scenario({touch:true});
   await scenario({width:360,touch:true,same:true});
   await scenario({missing:true});

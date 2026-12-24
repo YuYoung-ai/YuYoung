@@ -273,6 +273,18 @@ try {
     assert.equal((await lookup({date:'2026-01-02'}))[0].sn,'HP-OLD');
     assert.deepEqual(await lookup(),[{itemId:'item-HP',sn:'HP-A',version:'1.2.1',date:'2026-01-03'}]);
     assert.equal((await lookup({deviceSn:'UNIT-B'}))[0].sn,'HP-B');
+    const realNow=Date.now;
+    try{
+      Date.now=()=>Date.parse('2026-01-02T15:30:00Z');
+      const future=await svc.handle({...query,date:'2026-01-25'},who);
+      assert.equal(future.success,true,future.error);
+      assert.equal(future.asOfDate,'2026-01-03');
+      assert.deepEqual(future.installations,[{itemId:'item-HP',sn:'HP-A',version:'1.2.1',date:'2026-01-03'}]);
+      assert.equal((await svc.handle({...query,date:'2026-01-25',baseRevision:0},who)).success,false);
+      assert.equal((await svc.handle({...query,date:'2026-02-30'},who)).success,false);
+    }finally{
+      Date.now=realNow;
+    }
     const parts=['A','B'].map(letter=>({id:id(),qty:1,variantId:'v-HP-REPAIR-1.2.2',sn:'NEW-'+letter}));
     await run('receive',{opId:id(),type:'OPENING',lines:parts});
     const moved=await run('transfer',{opId:id(),from:'office',to:who.uid,lines:parts});

@@ -108,9 +108,12 @@ export function createWorkStore(kv:any,options:Obj={}){
   const r=(await request(p.requestId)).value,device=inventoryDevice(r,p.deviceSn);
   const day=text(p.date,10,'처리일');
   datetime(day+'T12:00',true,'처리일');
-  if(day>new Date(Date.now()+32400000).toISOString().slice(0,10)||r.status==='취소'||
-     String(r.revision)!==String(p.baseRevision))throw new Error('접수와 처리일을 다시 확인하세요.');
-  const empty={success:true,installations:[]};
+  if(r.status==='취소'||String(r.revision)!==String(p.baseRevision))
+   throw new Error('접수와 처리일을 다시 확인하세요.');
+  // A future visit may look up the current installation for preparation.
+  const today=new Date(Date.now()+32400000).toISOString().slice(0,10);
+  const asOfDate=day>today?today:day;
+  const empty={success:true,asOfDate,installations:[]};
   if(!r.hospitalId||!r.hospitalName||!device||/^(?:[-.?]+|없음|미등록|미확인|UNKNOWN|N\/A)$/i.test(device))return empty;
   const boundedList=async(parts:string[])=>{
    const rows=await values(parts,{limit:251});
@@ -123,7 +126,7 @@ export function createWorkStore(kv:any,options:Obj={}){
   const eligible=(s:Obj)=>s?.recordId&&s.origin!=='flow'&&!s.deletedAt&&
    (!s.hospitalId||s.hospitalId===r.hospitalId)&&(!s.hospitalName||s.hospitalName===r.hospitalName)&&
    (!s.sourceHospitalName||s.sourceHospitalName===r.hospitalName)&&
-   serials(s.sn).length===1&&serials(s.sn)[0]===device&&/^\d{4}-\d\d-\d\d$/.test(s.date)&&s.date<=day;
+   serials(s.sn).length===1&&serials(s.sn)[0]===device&&/^\d{4}-\d\d-\d\d$/.test(s.date)&&s.date<=asOfDate;
   const same=visits.filter(v=>live(v)&&v.status!=='취소'&&v.hospitalId===r.hospitalId&&v.hospitalName===r.hospitalName);
   // Keep a small bound on concurrent KV reads. Never choose from a truncated prefix.
   for(let i=0;i<same.length;i+=8){
@@ -190,7 +193,7 @@ export function createWorkStore(kv:any,options:Obj={}){
    const x=latest[0];
    if(!x.blocked&&x.valid)installations.push({itemId,sn:x.sn,version:x.version||'',date:x.date});
   }
-  return {success:true,installations};
+  return {success:true,asOfDate,installations};
  }
  async function handoverTarget(id:string){
   const r=(await request(id)).value;

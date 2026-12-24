@@ -222,7 +222,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
   let serialOwner='assigned';
   const comparing=()=>!!assignedName&&!assigned?.same;
   const selectedSerials=()=>comparing()&&serialOwner==='assigned'?(assigned?.serials||[]):stock.serials;
-  let previous,looking=false,historyNote='',autoIn='',typedIn=false,autoOut,manualOut=false,manualInVersion=false;
+  let previous,looking=false,historyNote='',previewDate='',autoIn='',typedIn=false,autoOut,manualOut=false,manualInVersion=false;
   const isHp=()=>[keyword(hpName),'핸드피스'].includes(keyword(part.value))||stock.parts.get(part.value)?.itemId===hpItemId;
   function stockHeader(forSn=false){
     if(!login)return {note:notice};
@@ -246,7 +246,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     menu.close();
     login=assigned=pending=previous=autoOut=null;
     looking=manualOut=manualInVersion=typedIn=false;
-    autoIn=historyNote=notice='';
+    autoIn=historyNote=previewDate=notice='';
     stock=noStock();
     loaded=0;
   }
@@ -310,14 +310,16 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     }
     autoOut=null;
   }
-  async function loadPrevious(){
+  async function loadPrevious(opening=false){
     if(!allowed()||looking||!device.value.trim()||!date.value)return;
     const version=epoch,key=identity();
     const current=()=>epoch===version&&key===identity()&&allowed();
     function suggest(){
-      if(previous&&isHp()&&!manualOut&&!hpOut.value&&!wVer.value&&current())applyOut(previous);
+      if(!previewDate&&previous&&isHp()&&!manualOut&&!hpOut.value&&!wVer.value&&current())applyOut(previous);
     }
-    if(previous){suggest();return;}
+    if(previous&&!(opening&&previewDate)){suggest();return;}
+    previous=null;
+    previewDate='';
     looking=true;
     historyNote='이 장비의 마지막 장착 이력 확인 중…';
     try{
@@ -325,8 +327,10 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
         deviceSn:device.value.trim(),date:date.value});
       if(!current())return;
       if(!response.success)throw new Error();
+      previewDate=response.asOfDate&&response.asOfDate<date.value?response.asOfDate:'';
       previous=response.installations.find(last=>last.itemId===hpItemId&&last.sn);
-      historyNote=previous?'':'장착 이력이 없습니다. 회수품을 직접 입력하세요.';
+      const basis=previewDate?previewDate+' 기준 장착 이력 · 방문 준비용':'';
+      historyNote=[basis,previous?'':'장착 이력이 없습니다. 회수품을 직접 입력하세요.'].filter(Boolean).join('\n');
       suggest();
     }catch{
       if(current())historyNote='장착 이력 조회 지연 · 회수품을 직접 입력하세요.';
@@ -391,7 +395,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
             selectedSerials().length?'일치하는 S/N이 없습니다. 직접 입력할 수 있습니다.':'보유한 HP가 없습니다.'
         }));
       }else{
-        loadPrevious();
+        loadPrevious(true);
         menu.open(hpOut,()=>({
           rows:previous?[{label:previous.sn,meta:['최근 장착',previous.version,previous.date].filter(Boolean).join(' · '),
             available:true,pick:()=>applyOut(previous)}]:[],

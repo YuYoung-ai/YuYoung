@@ -125,6 +125,10 @@ try{
   const query={action:'work_inventory_previous',requestId:'task',baseRevision:1,date:'2026-01-06',deviceSn:hospital.sn};
   const previous=(await post(query)).installations[0];
   assert.equal(previous.sn,'OUT-01');
+  const today=new Date(Date.now()+32400000).toISOString().slice(0,10);
+  const preview=await post({...query,date:'2099-01-06'});
+  assert.equal(preview.asOfDate,today);
+  assert.deepEqual(preview.installations,[previous]);
   const command={action:'work_result_save',requestId:'task',baseRevision:1,operationId:randomUUID(),
     directResult:{date:query.date,deviceSn:hospital.sn,engineer:client.name,detail:'fixture',result:'done'},
     inventory:{ownerId:uid,baseRevision:0,lines:[{...line,inVersion:'1.2.2',outSn:previous.sn,outVersion:previous.version}]}};
