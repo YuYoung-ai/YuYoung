@@ -366,7 +366,7 @@ async function readyInspection(kv,entry,ack,context,now){
       saved.value.requestId!==requestId)return pause('source',300000);
   const r=request.value,h=history.value,s={...h?.source,...h?.detailEdit};
   const owner=inspectionOwner(context.accounts,payload.engineer);
-  let assignedHpOwnerId;
+  let assignment={};
   let match={ownerId:owner?.id||'',lines:[],reviewReason:''};
   if(p.review||saved.value.lastCancel||!r||r.deletedAt||r.purgedAt||r.status==='취소'||
      r.hospitalName!==payload.hospitalName||link.value?.requestId!==requestId||link.value.historyId!==p.historyId||
@@ -382,15 +382,22 @@ async function readyInspection(kv,entry,ack,context,now){
       match=matchInspectionPart(view,owner.id,p);
     }else if(view.me.id===actorId&&actorId!==owner.id&&['staff','lead'].includes(view.me.role)&&
         s.origin==='inspection'&&p.assignedEngineer&&p.assignedEngineer===payload.engineer&&
-        r.engineer===p.assignedEngineer&&p.hpIn?.trim()&&isInspectionHp(view,p.part)){
-      // Server-only lookup after both publication receipts. Never expose the
-      // assigned engineer's stock in the submitter's form or change the actor.
-      const assigned=await context.form(owner.id);
-      if(assigned.me.id!==owner.id||!isInspectionHp(assigned,p.part)){
-        match.reviewReason='접수 엔지니어와 HP 교체품을 확인하세요.';
+        r.engineer===p.assignedEngineer){
+      if(!isInspectionHp(view,p.part)){
+        // The catalog is shared. Check the assigned engineer's quantity only
+        // in the inventory transaction, without reading their stock list here.
+        match=matchInspectionPart(view,owner.id,p);
+        if(!match.reviewReason)assignment={assignedPart:{ownerId:owner.id,name:p.part}};
+      }else if(p.hpIn?.trim()){
+        const assigned=await context.form(owner.id);
+        if(assigned.me.id!==owner.id||!isInspectionHp(assigned,p.part)){
+          match.reviewReason='접수 엔지니어와 HP 교체품을 확인하세요.';
+        }else{
+          match=matchInspectionPart(assigned,owner.id,p);
+          if(!match.reviewReason)assignment={assignedHpOwnerId:owner.id};
+        }
       }else{
-        match=matchInspectionPart(assigned,owner.id,p);
-        if(!match.reviewReason)assignedHpOwnerId=owner.id;
+        match.reviewReason='접수 엔지니어가 보유한 HP 교체품 S/N을 확인하세요.';
       }
     }else match.reviewReason='다른 담당자 재고의 처리 권한을 확인하세요.';
   }
@@ -402,7 +409,7 @@ async function readyInspection(kv,entry,ack,context,now){
   const {reviewHp,...resolved}=match;
   const state={...base,...resolved};
   // Bind only this signed initial event, never the editable CS manifest.
-  const next={payload:{...state,actorId:actor,opId,...(assignedHpOwnerId?{assignedHpOwnerId}:{})},attempts:0,createdAt:entry.value.createdAt};
+  const next={payload:{...state,actorId:actor,opId,...assignment},attempts:0,createdAt:entry.value.createdAt};
   const result=await kv.atomic().check(entry,ack,saved,request,link,history,control)
     .set(saved.key,reviewHp?{...state,reviewHp}:state).set(entry.key,next).commit();
   if(!result.ok)return null;

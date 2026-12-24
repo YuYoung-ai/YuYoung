@@ -127,7 +127,7 @@ test('대리 작성 시 교환품만 방문자에게 반영하고 작성자 보�
   assert.deepEqual(hp.lines,[]);
 });
 
-for(const role of ['staff','lead'])test(role+' 대리 발행 · 접수 엔지니어 보유 HP만 1회 차감하고 회수 내역을 연결한다',async t=>{
+async function stockFixture(t,role){
   const db=localDB();
   t.after(()=>db.close());
   const admin={id:'admin',name:'관리자',admin:true};
@@ -136,6 +136,11 @@ for(const role of ['staff','lead'])test(role+' 대리 발행 · 접수 엔지니
   const form=uid=>call(uid,'cs.form');
   const setup=async(action,payload)=>call(admin.id,action,{opId:crypto.randomUUID(),expectedRevision:(await form(admin.id)).revision,...payload});
   if(role==='lead')await setup('role.save',{id:me.id,role});
+  return {call,form,setup,accounts,admin};
+}
+
+for(const role of ['staff','lead'])test(role+' 대리 발행 · 접수 엔지니어 보유 HP만 1회 차감하고 회수 내역을 연결한다',async t=>{
+  const {call,form,setup,accounts,admin}=await stockFixture(t,role);
   for(const [locationId,sn] of [[me.id,'IN-01'],[other.id,'IN-02']]){
     await setup('opening.batch',{locationId,reference:'fixture-'+sn,reason:'test',lines:[{variantId,sn,qty:1}]});
   }
@@ -173,10 +178,67 @@ for(const role of ['staff','lead'])test(role+' 대리 발행 · 접수 엔지니
   assert.equal((await inventoryInfo(f.kv,f.recordId)).assignedHpOwnerId,undefined);
 });
 
-test('대리 차감은 현재 접수 배정과 일치하는 HP로 한정하고 다른 품목·미보유·버전 오류는 제외한다',async()=>{
-  for(const type of ['part','unassigned','reassign','writerSn','version','empty','same','third','noReceipt']){
+for(const role of ['staff','lead'])test(role+' 대리 발행 · 선택한 일반 교환품만 방문자 재고에서 1회 차감하고 부족 시 보류한다',async t=>{
+  const {call,form,setup,accounts,admin}=await stockFixture(t,role);
+  const foot='v-FS-NEW',repair='v-FS-REPAIR';
+  for(const [locationId,qty] of [[me.id,3],[other.id,1],['office',5]]){
+    await setup('opening.batch',{locationId,reference:'parts-'+locationId,reason:'test',
+      lines:[{id:'new',variantId:foot,qty},{id:'repair',variantId:repair,qty:2}]});
+  }
+  const part="Foot-SW Ass'y";
+  const f=await fixture({part,engineer:other.name,assignedEngineer:other.name,hp:{hpIn:'IGNORED',hpOut:'IGNORED-OUT'}});
+  const readers=[];
+  f.ctx.accounts=accounts;
+  f.ctx.form=uid=>{readers.push(uid);return form(uid);};
+  await f.dispatch();
+  assert.deepEqual(readers,[me.id]);
+  const [p]=f.payloads;
+  assert.deepEqual(p.assignedPart,{ownerId:other.id,name:part});
+  assert.deepEqual(p.lines,[{id:'exchange',variantId:foot,qty:1}]);
+  assert.equal(p.assignedHpOwnerId,undefined);
+  assert.equal((await inventoryInfo(f.kv,f.recordId)).assignedPart,undefined);
+  await assert.rejects(call(me.id,'cs.event',p),/호출 경로/);
+  await assert.rejects(call(me.id,'use',p),/본인/);
+  const send=payload=>call('','cs.event',payload,true);
+  await send(p);
+  await send(p);
+  await send({...p,recordId:'second-visit',opId:crypto.randomUUID()});
+  const s=await call(admin.id,'snapshot');
+  const balance=(locationId,variantId)=>s.balances.find(b=>b.locationId===locationId&&b.variantId===variantId)?.qty;
+  const applied=s.events.find(e=>e.recordId===p.recordId);
+  assert.equal(applied.status,'APPLIED');
+  assert.equal(applied.ownerId,other.id);
+  assert.equal(applied.actorId,me.id);
+  const shortage=s.events.find(e=>e.recordId==='second-visit');
+  assert.equal(shortage.status,'PENDING');
+  assert.match(shortage.error,/재고가 부족/);
+  assert.equal(balance(other.id,foot),0);
+  assert.equal(balance(other.id,repair),2);
+  assert.equal(balance(me.id,foot),3);
+  assert.equal(balance('office',foot),5);
+  assert.equal(s.movements.filter(m=>m.type==='USE').length,1);
+  assert.equal(s.returns.length,0);
+});
+
+test('일반 교환품은 배정 불일치·접수 취소·불분명한 품목·발행 미완료 시 대리 차감하지 않는다',async()=>{
+  for(const type of ['unassigned','reassign','cancel','unknown','ambiguous','noReceipt','duplicate']){
     const f=await fixture({engineer:other.name,assignedEngineer:type==='unassigned'?'':other.name,
-      part:type==='part'?"Foot-SW Ass'y":handpiece,
+      part:type==='unknown'?'미등록 부품':type==='ambiguous'?'Piston':"Foot-SW Ass'y"});
+    if(type==='reassign')await f.kv.set(f.reqKey,{...f.event.request,engineer:me.engineer});
+    if(type==='cancel')await f.kv.set(f.reqKey,{...f.event.request,status:'취소'});
+    if(type==='noReceipt')await f.kv.delete(f.sheetKey);
+    if(type==='duplicate')f.ctx.accounts.push({...other,id:'duplicate'});
+    await f.dispatch();
+    if(type==='noReceipt'){assert.deepEqual(f.payloads,[]);continue;}
+    assert.ok(f.payloads[0].reviewReason,type);
+    assert.deepEqual(f.payloads[0].lines,[],type);
+    assert.equal(f.payloads[0].assignedPart,undefined,type);
+  }
+});
+
+test('HP 대리 차감은 현재 접수 배정·보유 S/N·버전이 일치해야 한다',async()=>{
+  for(const type of ['unassigned','reassign','writerSn','version','empty','same','third','noReceipt']){
+    const f=await fixture({engineer:other.name,assignedEngineer:type==='unassigned'?'':other.name,
       hp:{hpIn:type==='writerSn'?'IN-01':type==='empty'?'':type==='third'?'IN-99':'IN-02',
         hpOut:type==='same'?'IN-02':'',uVer:type==='version'?'1.0':''}});
     const ids=[];
@@ -188,7 +250,7 @@ test('대리 차감은 현재 접수 배정과 일치하는 HP로 한정하고 �
     if(type==='noReceipt')await f.kv.delete(f.sheetKey);
     await f.dispatch();
     if(type==='noReceipt'){assert.deepEqual(ids,[]);assert.deepEqual(f.payloads,[]);continue;}
-    if(['part','unassigned','reassign','empty'].includes(type))assert.deepEqual(ids,[me.id]);
+    if(['unassigned','reassign','empty'].includes(type))assert.deepEqual(ids,[me.id]);
     const [p]=f.payloads;
     assert.ok(p.reviewReason,type);
     assert.deepEqual(p.lines,[],type);
@@ -196,7 +258,7 @@ test('대리 차감은 현재 접수 배정과 일치하는 HP로 한정하고 �
   }
 });
 
-test('재고 서버는 배정 확인이 없는 요청과 HP 이외의 대리 차감을 거부한다',async t=>{
+test('재고 서버는 배정 확인이 없거나 승인된 교환품과 다른 대리 차감을 거부한다',async t=>{
   const db=localDB();
   t.after(()=>db.close());
   const admin={id:'admin',name:'관리자',admin:true};
@@ -214,8 +276,18 @@ test('재고 서버는 배정 확인이 없는 요청과 HP 이외의 대리 차
       assignedHpOwnerId:other.id,lines:[hp],...change};
     await execute(db,{accounts,action:'cs.event',internal:true,payload});
   }
+  const assignedPart={ownerId:other.id,name:"Foot-SW Ass'y"};
+  const invalid=[{assignedPart:{...assignedPart,ownerId:me.id}},{assignedPart:{...assignedPart,name:"Foot-SW Ass'y (Repair)"}},
+    {lines:[hp]},{lines:[foot,hp]},{lines:[{...foot,qty:2}]},{lines:[{...foot,id:'manual'}]},
+    {revision:2},{assignedHpOwnerId:other.id},{lines:[{...foot,sn:'IN-02'}]},{assignedPart:undefined}];
+  for(const change of invalid){
+    const payload={recordId:crypto.randomUUID(),opId:crypto.randomUUID(),requestId:'request-1',revision:1,
+      businessDate:'2026-12-20',engineer:other.name,ownerId:other.id,actorId:me.id,
+      assignedPart,lines:[foot],...change};
+    await execute(db,{accounts,action:'cs.event',internal:true,payload});
+  }
   const s=await snapshot();
-  assert.equal(s.events.length,7);
+  assert.equal(s.events.length,7+invalid.length);
   assert.ok(s.events.every(e=>e.status==='REVIEW'));
   assert.equal(s.movements.filter(m=>m.type==='USE').length,0);
   assert.equal(s.serials[0].status,'AVAILABLE');

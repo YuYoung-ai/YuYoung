@@ -63,7 +63,8 @@ try{
   const store=createWorkStore(kv);
   const combined={...request,id:'combined_task',visitAt:'2026-12-20T09:00',sn:'TEST-A TEST-B TEST-C'};
   const delegated={...combined,id:'assigned_hp_test',sn:'UNIT-ST UNIT-LD'};
-  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined,delegated],history:[entry]});
+  const delegatedParts={...combined,id:'assigned_part_test',sn:'PART-ST PART-LD'};
+  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined,delegated,delegatedParts],history:[entry]});
   await store.bridge('activate',{manifest:await store.manifest()});
   let handle,offline=false,loseReply=false,uploads=0;
   const sheets=[],bytes=Buffer.from('%PDF-offline-publication');
@@ -239,34 +240,47 @@ try{
       const token=login+'.'+b64(await crypto.subtle.sign('HMAC',fixtureKey,enc.encode(login)));
       if(role==='lead')await call('role.save',{opId:randomUUID(),expectedRevision:(await call('cs.form')).revision,id:writerId,role});
       const hpIn='ASSIGNED-'+slot;
-      const lines=[{id:randomUUID(),variantId:'v-HP-REPAIR-1.2.2',sn:hpIn,qty:1}];
+      const lines=[{id:randomUUID(),variantId:'v-HP-REPAIR-1.2.2',sn:hpIn,qty:1},
+        {id:randomUUID(),variantId:'v-FS-NEW',qty:1}];
       await call('receive',{type:'RECEIPT',opId:randomUUID(),lines});
       const move=await call('transfer',{opId:randomUUID(),from:'office',to:uid,lines});
       await call('accept',{opId:randomUUID(),id:move.transfers.find(t=>t.status==='PENDING').id});
       const mine=(await post({action:'inventory_api',inventoryAction:'cs.form',token})).data;
       assert.equal(mine.me.role,role);
       assert.equal(mine.serials.length,0);
-      const sn=delegated.sn.split(' ')[slot],date=delegated.visitAt.slice(0,10);
-      const operationId='cfi_'+createHash('sha256').update(JSON.stringify([delegated.id,date,sn])).digest('hex');
-      const sheetFields={date,sn,engineer:delegated.engineer,gubun:'A/S',hospitalName:hospital.name,
-        detail:'fixture',part:"Handpiece Ass'y",hpIn};
-      const issue=step=>post({action:'work_inspection_'+step,token,requestId:delegated.id,operationId,
-        deviceSlot:slot,sheetFields,filename:'assigned.pdf',base64:bytes.toString('base64')});
-      const started=await issue('begin');
-      assert.ok((await issue('sheet')).sheetDone);
-      assert.equal((await issue('accept')).state,'complete');
-      await minute();await minute();
-      const matches=events().filter(e=>e.recordId===started.recordId);
-      assert.equal(matches.length,1);
-      const [event]=matches;
-      assert.equal(event.status,'APPLIED',event.error);
-      assert.equal(event.ownerId,uid);
-      assert.equal(event.actorId,writerId);
-      assert.equal(event.lines[0].sn,hpIn);
-      assert.equal(event.lines[0].inVersion,'1.2.2');
+      const publishForEngineer=async(task,fields)=>{
+        const sn=task.sn.split(' ')[slot],date=task.visitAt.slice(0,10);
+        const operationId='cfi_'+createHash('sha256').update(JSON.stringify([task.id,date,sn])).digest('hex');
+        const sheetFields={date,sn,engineer:task.engineer,gubun:'A/S',hospitalName:hospital.name,
+          detail:'fixture',...fields};
+        const issue=step=>post({action:'work_inspection_'+step,token,requestId:task.id,operationId,
+          deviceSlot:slot,sheetFields,filename:'assigned.pdf',base64:bytes.toString('base64')});
+        const started=await issue('begin');
+        assert.ok((await issue('sheet')).sheetDone);
+        assert.equal((await issue('accept')).state,'complete');
+        await minute();await minute();
+        const matches=events().filter(e=>e.recordId===started.recordId);
+        assert.equal(matches.length,1);
+        const [event]=matches;
+        assert.equal(event.status,'APPLIED',event.error);
+        assert.equal(event.ownerId,uid);
+        assert.equal(event.actorId,writerId);
+        assert.equal(event.lines.length,1);
+        assert.equal(event.lines[0].qty,1);
+        return event.lines[0];
+      };
+      const hp=await publishForEngineer(delegated,{part:"Handpiece Ass'y",hpIn});
+      assert.equal(hp.sn,hpIn);
+      assert.equal(hp.inVersion,'1.2.2');
       assert.ok(!(await call('cs.form')).serials.some(unit=>unit.sn===hpIn));
+      const quantity=async()=>(await call('cs.form')).balances.find(b=>b.locationId===uid&&b.variantId==='v-FS-NEW').qty;
+      const before=await quantity();
+      const part=await publishForEngineer(delegatedParts,{part:"Foot-SW Ass'y"});
+      assert.equal(part.variantId,'v-FS-NEW');
+      assert.equal(part.sn,'');
+      assert.equal(await quantity(),before-1);
       assert.equal(measurements.outgoing,0);
-      console.log('PASS: '+role+' published HP on behalf of the assigned engineer, no inventory listing or manual approval');
+      console.log('PASS: '+role+' published HP and quantity-only exchanges for the assigned engineer without manual approval');
     }
   }finally{Date.now=originalNow;}
 }finally{db.close();}
