@@ -227,15 +227,15 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
   function stockHeader(forSn=false){
     if(!login)return {note:notice};
     const columns=[{owner:'mine',label:'내 재고',name:login.name||login.engineer,hp:stock.serials.length}];
-    if(comparing())columns.unshift({owner:'assigned',label:'접수 담당',name:assignedName,hp:assigned?.serials.length});
+    if(comparing())columns.unshift({owner:'assigned',label:'CS 엔지니어',name:assignedName,hp:assigned?.serials.length});
     let switchOwner;
     if(forSn&&comparing()){
       for(const column of columns)column.active=column.owner===serialOwner;
       switchOwner=owner=>{serialOwner=owner;};
     }
     const visitor=visitEngineer(),notes=[];
-    if(assignedName&&!assigned)notes.push('접수 담당자 재고를 확인할 수 없습니다.');
-    if(visitor!==assignedName)notes.push('차감 기준 '+visitor+(assignedName?' · 접수 담당자와 다릅니다.':''));
+    if(assignedName&&!assigned)notes.push('CS 엔지니어 재고를 확인할 수 없습니다.');
+    if(visitor!==assignedName)notes.push('차감 기준 '+visitor+(assignedName?' · CS 엔지니어와 다릅니다.':''));
     if(forSn&&part.value&&!isHp())notes.push('HP는 차감되지 않습니다.');
     else if(forSn&&visitor===assignedName&&assigned&&!assigned.same&&selectedSerials().length)
       notes.push(serialOwner==='assigned'?'교체에 사용한 S/N을 선택하세요.':'방문자 보유 S/N만 자동 차감됩니다.');

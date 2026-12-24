@@ -178,7 +178,7 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false,
       return;
     }
     const head=$('.inspection-stock-head'),people=head.locator('.inspection-stock-person');
-    const loginTab=head.getByRole('tab',{name:/내 재고/}),assignedTab=head.getByRole('tab',{name:/접수 담당/});
+    const loginTab=head.getByRole('tab',{name:/내 재고/}),assignedTab=head.getByRole('tab',{name:/CS 엔지니어/});
     const amounts=name=>matches(name).first().locator('.stock-qty').allTextContents();
     await head.waitFor();
     assert.match(await people.last().textContent(),/내 재고.*담당 예시/);
@@ -200,7 +200,7 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false,
       console.log('PASS '+(same?'one column when same owner':empty?'no silent fallback to my HP':'unavailable assignment is not zero'));
       return;
     }
-    assert.match(await people.first().textContent(),/접수 담당.*방문 담당자/);
+    assert.match(await people.first().textContent(),/CS 엔지니어.*방문 담당자/);
     assert.deepEqual(await amounts("Foot-SW Ass'y"),['8개','3개']);
     assert.deepEqual(await amounts(item),['4개','1개']);
     assert.deepEqual(await amounts(extra),['2개','0개']);

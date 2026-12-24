@@ -1478,7 +1478,7 @@ function enableCombinedStock(){
     style.href='css/baz-inspection-inventory.css?v=447';
     const ready=new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;});
     document.head.append(style);
-    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=448'),ready]);
+    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=449'),ready]);
     combinedStock=mountInspectionStock({
       request:combinedRequestData,task:()=>_currentTaskId,save:autoSave,
       editable:()=>{
