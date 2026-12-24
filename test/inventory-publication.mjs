@@ -101,6 +101,30 @@ test('계정 중복·권한 부족·접수 취소·이력 변경은 차감하지
   }
 });
 
+test('대리 작성 시 교환품만 방문자에게 반영하고 작성자 보유 HP는 방문자에게 차감하지 않는다',async()=>{
+  const admin={...me,role:'admin'};
+  const people=[admin,other];
+  async function posted(part){
+    const f=await fixture({part,engineer:other.name});
+    f.ctx.accounts=people;
+    f.ctx.form=async()=>({...view,me:admin,people,
+      balances:[...view.balances,{locationId:other.id,variantId:'v-FS-NEW',qty:8}]});
+    await f.dispatch();
+    const [payload]=f.payloads;
+    assert.equal(payload.actorId,admin.id);
+    assert.equal(payload.ownerId,other.id);
+    assert.equal(payload.engineer,other.name);
+    return payload;
+  }
+  // The form includes IN-01, owned by the writer, in both publications.
+  const foot=await posted("Foot-SW Ass'y");
+  assert.equal(foot.reviewReason,'');
+  assert.deepEqual(foot.lines,[{id:'exchange',qty:1,variantId:'v-FS-NEW'}]);
+  const hp=await posted(handpiece);
+  assert.match(hp.reviewReason,/보유한 HP 교체품/);
+  assert.deepEqual(hp.lines,[]);
+});
+
 test('요청 도중 처리내역이 변경돼도 이전 명세는 전달되지 않는다',async()=>{
   const f=await fixture();
   f.ctx.form=async()=>{

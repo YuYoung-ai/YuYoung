@@ -11,18 +11,18 @@ const {chromium}=require(process.argv[2]||'playwright');
 const browser=await chromium.launch({channel:'chrome',headless:true,
   args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
 const base='http://localhost:8256';
-const request={id:'service_fixture_01',hospitalName:'합성 테스트',sn:'TEST-A TEST-B',engineer:'담당 예시',
+const request={id:'service_fixture_01',hospitalName:'합성 테스트',sn:'TEST-A TEST-B',engineer:'방문 담당자',
   gubun:'A/S',status:'접수',revision:4,registeredAt:'2026-12-20T09:00',visitAt:'2026-12-20T15:00'};
-const me={id:'one',name:request.engineer,role:'admin'},other={id:'two',name:'다른 담당자',role:'staff'};
+const me={id:'one',name:'담당 예시',role:'admin'},other={id:'two',name:request.engineer,role:'staff'};
 const hp='v-HP-REPAIR-1.2.2';
 const stock={...initialCatalog(),me,people:[me,other],
   balances:[{locationId:me.id,variantId:'v-FS-NEW',qty:3},{locationId:me.id,variantId:hp,qty:1},
-    {locationId:other.id,variantId:hp,qty:1}],
+    {locationId:other.id,variantId:hp,qty:1},{locationId:other.id,variantId:'v-FS-NEW',qty:8}],
   serials:[{locationId:me.id,variantId:hp,status:'AVAILABLE',sn:'NEW-4532'},
     {locationId:other.id,variantId:hp,status:'AVAILABLE',sn:'OTHER-1246'}]};
 const types={html:'text/html',js:'application/javascript',mjs:'application/javascript',css:'text/css',png:'image/png'};
 const master={success:true,parts:['시트 품목 예시']};
-async function scenario({width=390,touch=false,unavailable=false,noModule=false}={}){
+async function scenario({width=390,touch=false,unavailable=false,noModule=false,unmapped=false}={}){
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
   const page=await context.newPage(),errors=[],calls=[],publications=[];
   const item="Handpiece Ass'y";
@@ -52,7 +52,7 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
       calls.push(p.inventoryAction);
       if(formDelay)await formDelay;
       if(unavailable)return json({success:false,error:'offline'});
-      return json({success:true,data:stock});
+      return json({success:true,data:unmapped?{...stock,people:[other]}:stock});
     }
     if(p.action==='work_inventory_previous'){
       calls.push(p.action);
@@ -82,6 +82,13 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
     const matches=text=>rows.filter({hasText:text});
     assert.equal(await $('#generateBtn').textContent(),'시트 기록 및 PDF 발행');
     assert.equal(await $('#actionCard h2').textContent(),'조치·처리 정보');
+    assert.equal(await $('#csName').inputValue(),other.name);
+    assert.ok(await frame.evaluate(()=>{
+      const [detail,part,cost,out,w,inside,u]=['actionDetail','replacedPart','cost','combined-hpOut',
+        'combined-wVer','combined-hpIn','combined-uVer'].map(id=>document.getElementById(id).getBoundingClientRect());
+      return detail.bottom<=part.top && part.bottom<=out.top && cost.bottom<=w.top &&
+        out.bottom<=inside.top && w.bottom<=u.top;
+    }),'part and cost precede the HP rows');
     assert.deepEqual(calls,[]);
     if(noModule){
       await part.selectOption(item);
@@ -94,6 +101,19 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
       return;
     }
     await $('.inspection-stock').waitFor({state:'attached'});
+    if(unmapped){
+      await interact(sn);
+      await $('.inspection-stock-note').filter({hasText:'로그인 계정의 재고를 확인할 수 없습니다'}).waitFor();
+      assert.equal(await rows.count(),0);
+      await sn.fill('MANUAL');
+      await interact(part);
+      assert.equal(await matches('보유').count(),0);
+      await interact(matches(item));
+      assert.equal(await sn.inputValue(),'MANUAL');
+      assert.deepEqual(errors,[]);
+      console.log('PASS unmapped login never falls back to visitor stock');
+      return;
+    }
     if(unavailable)formDelay=new Promise(r=>releaseForm=r);
     await interact(part);
     await search.waitFor();
@@ -117,11 +137,14 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
       });
       assert.deepEqual(publications.map(p=>p.action),['work_inspection_begin','work_inspection_accept']);
       assert.equal(publications[1].sheetFields.part,"Foot-SW Ass'y");
+      assert.equal(publications[1].sheetFields.engineer,other.name);
       assert.deepEqual(calls,['cs.form']);
       console.log('PASS unresponsive stock lookup did not block sheet/PDF submission and navigation');
       return;
     }
     await matches('보유 3개').waitFor();
+    assert.equal(await matches('보유 8개').count(),0);
+    assert.match(await $('.inspection-stock-note').textContent(),/담당 예시.*차감 기준.*방문 담당자/);
     assert.ok(await $('.inspection-stock').evaluate(el=>
       el.getBoundingClientRect().bottom<document.getElementById('generateBtn').closest('.bottom-bar').getBoundingClientRect().top));
     await search.fill('핸드피스');
@@ -138,6 +161,8 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
     await frame.waitForFunction(()=>document.querySelector('#combined-hpOut').value==='OLD-7210');
     assert.equal(await outVer.inputValue(),'1.0');
     await interact(sn);
+    await matches('NEW-4532').waitFor();
+    assert.match(await $('.inspection-stock-note').textContent(),/방문자 보유 S\/N/);
     assert.equal(await matches('OTHER-1246').count(),0);
     await sn.fill('4532');
     await interact(matches('NEW-4532'));
@@ -153,21 +178,35 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
     assert.equal(form.basic.handoverFields.hpOut,'MANUAL-122');
     assert.equal(form.basic.handoverFields.wVer,'1.1');
     assert.equal(publications.length,0);
-    await $('#csName').fill(other.name);
-    assert.equal(await sn.inputValue(),'');
-    assert.equal(await ver.inputValue(),'');
-    await interact(sn);
-    await matches('OTHER-1246').waitFor();
-    assert.equal(await matches('NEW-4532').count(),0);
-    await sn.press('Escape');
     await $('#csName').fill(me.name);
+    assert.equal(await sn.inputValue(),'NEW-4532');
+    assert.equal(await ver.inputValue(),'1.2.2');
+    await interact(sn);
+    await matches('NEW-4532').waitFor();
+    assert.equal(await matches('OTHER-1246').count(),0);
+    assert.doesNotMatch(await $('.inspection-stock-note').textContent(),/차감 기준/);
+    await sn.press('Escape');
+    await $('#csName').fill(other.name);
     await interact(part);
     await search.fill('Foot-SW');
     await interact(matches("Foot-SW Ass'y").first());
     assert.equal(await part.inputValue(),"Foot-SW Ass'y");
+    assert.equal(await sn.inputValue(),'NEW-4532','changing the part preserves HP IN');
     assert.equal(await out.inputValue(),'MANUAL-122','manual OUT must survive a selection change');
+    await $('#cost').fill('65000');
+    const cost=await $('#cost').inputValue();
+    await interact(sn);
+    await sn.fill('4532');
+    await interact(matches('NEW-4532'));
+    assert.equal(await ver.inputValue(),'1.2.2');
+    assert.equal(await part.inputValue(),"Foot-SW Ass'y");
+    assert.equal(await $('#cost').inputValue(),cost);
+    assert.equal(await $('#csName').inputValue(),other.name);
+    await $('#cost').fill('');
     await out.fill('');
     await outVer.fill('');
+    await $('#serialNo').fill('TEST-B');
+    await $('#serialNo').fill('TEST-A');
     historyDelay=new Promise(r=>releaseHistory=r);
     await interact(part);
     await search.fill('handpiece');
@@ -212,6 +251,7 @@ async function scenario({width=390,touch=false,unavailable=false,noModule=false}
 try{
   await scenario({width:1180});
   await scenario({touch:true});
+  await scenario({unmapped:true});
   await scenario({noModule:true});
   await scenario({unavailable:true});
 }finally{await browser.close();}

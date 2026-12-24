@@ -52,7 +52,12 @@
   color: var(--baz-muted, #536782);
 }
 
-.inspection-stock-note { padding: 5px 10px; }
+.inspection-stock-note {
+  padding: 5px 10px;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .inspection-stock input::placeholder,
 .combined-inspection :is(#combined-hpIn,#combined-hpOut)::placeholder {
   color: var(--baz-muted, #566784);

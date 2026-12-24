@@ -1475,10 +1475,10 @@ function enableCombinedStock(){
     if(window.BAZ_INVENTORY_ENABLED!==true)return;
     const style=document.createElement('link');
     style.rel='stylesheet';
-    style.href='css/baz-inspection-inventory.css?v=445';
+    style.href='css/baz-inspection-inventory.css?v=446';
     const ready=new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;});
     document.head.append(style);
-    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=445'),ready]);
+    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=446'),ready]);
     combinedStock=mountInspectionStock({
       request:combinedRequestData,task:()=>_currentTaskId,save:autoSave,
       editable:()=>{
@@ -3948,7 +3948,7 @@ window.inspectionSessionReady=(async()=>{
    const current=await draftRepository.current(),slots=combinedFlow.slots();
    BazHandoverInspection.mountLayout();
    renderStep();
-   BazHandoverInspection.mountFields(document.getElementById('actionDetail').closest('.field-group'));
+   BazHandoverInspection.mountFields(document.getElementById('replacedPart').closest('.row-2'));
    combinedInspectionResults=mountCombinedInspectionResults();
    combinedDevicePanel=BazHandoverInspection.mountDevices({select:selectCombinedDevice,add:addCombinedDevice,remove:removeCombinedDevice});
    for(const id of ['newTaskBtn','loadDraftBtn','doneNew','customerQrBtn','blankPdfBtn']){

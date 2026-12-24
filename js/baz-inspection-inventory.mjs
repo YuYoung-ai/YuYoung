@@ -1,5 +1,5 @@
 import {inventoryEnabled,inventoryRequest} from './baz-inventory-api.mjs';
-import {hpItemId,inspectionChoices,inspectionOwner,inspectionSn} from '../cloudflare/cs-inventory/src/inspection-parts.mjs';
+import {hpItemId,inspectionChoices,inspectionSn} from '../cloudflare/cs-inventory/src/inspection-parts.mjs';
 
 const node=(tag,cls,text)=>{
   const el=document.createElement(tag);
@@ -71,10 +71,10 @@ function suggestionList(){
   }
   function draw(){
     if(!anchor)return;
-    const {rows,note,empty}=callback();
+    const {rows,scope,note,empty}=callback();
     const term=keyword(query);
     options=rows.filter(item=>!term||[item.label,item.meta,...(item.terms||[])].some(v=>keyword(v).includes(term)));
-    message.textContent=note||(!options.length?empty:'');
+    message.textContent=[scope,note||(!options.length?empty:'')].filter(Boolean).join('\n');
     message.hidden=!message.textContent;
     list.replaceChildren(...options.map((item,i)=>{
       const row=node('div','inspection-stock-option');
@@ -145,26 +145,36 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     'combined-hpOut','combined-wVer','csName','serialNo','inspectDate'].map(field);
   if(!part||part.tagName!=='SELECT'||!hpIn||!hpOut||!uVer||!wVer)return;
   const menu=suggestionList();
-  const owner=()=>engineer.value.trim()||request.engineer||window.BazAuth.name();
-  const identity=()=>JSON.stringify([task(),owner(),date.value,inspectionSn(device.value)]);
+  const visitEngineer=()=>engineer.value.trim()||request.engineer||window.BazAuth.name();
+  const identity=()=>JSON.stringify([task(),date.value,inspectionSn(device.value)]);
   const allowed=()=>inventoryEnabled()&&editable()&&!part.closest('[inert]');
   const noStock=()=>({parts:new Map(),serials:[]});
-  let stock=noStock(),pending,loaded=0,notice='',epoch=0;
-  let previous,looking=false,historyNote='',autoIn='',pickedSn='',typedIn=false,autoOut,manualOut=false,manualInVersion=false;
-  const isHp=()=>!part.value||[keyword(hpName),'핸드피스'].includes(keyword(part.value))||stock.parts.get(part.value)?.itemId===hpItemId;
+  let stock=noStock(),login,pending,loaded=0,notice='',epoch=0;
+  let previous,looking=false,historyNote='',autoIn='',typedIn=false,autoOut,manualOut=false,manualInVersion=false;
+  const isHp=()=>[keyword(hpName),'핸드피스'].includes(keyword(part.value))||stock.parts.get(part.value)?.itemId===hpItemId;
+  function stockScope(forSn=false){
+    if(!login)return '';
+    const visitor=visitEngineer();
+    const different=visitor!==(login.engineer||login.name);
+    const label='내 재고 '+(login.name||login.engineer);
+    const scope=different?label+' · 차감 기준 '+visitor:label;
+    if(forSn&&part.value&&!isHp())return scope+'\nHP는 차감되지 않습니다.';
+    if(forSn&&different)return scope+'\n방문자 보유 S/N만 자동 차감됩니다.';
+    return scope;
+  }
   function reset(){
     ++epoch;
     menu.close();
-    pending=previous=autoOut=null;
+    login=pending=previous=autoOut=null;
     looking=manualOut=manualInVersion=typedIn=false;
-    autoIn=pickedSn=historyNote=notice='';
+    autoIn=historyNote=notice='';
     stock=noStock();
     loaded=0;
   }
   function applyIn(unit,explicit=false){
-    if(!allowed()||!isHp())return;
+    if(!allowed())return;
     if(explicit){
-      hpIn.value=pickedSn=unit.sn;
+      hpIn.value=unit.sn;
       typedIn=false;
       manualInVersion=false;
     }
@@ -173,14 +183,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
       uVer.value=autoIn=unit?.variant.version||'';
     }
     if(explicit||unit)save();
-    if(unit)loadPrevious();
-  }
-  function clearPickedIn(){
-    if(pickedSn&&hpIn.value===pickedSn&&!manualInVersion&&uVer.value===autoIn){
-      hpIn.value=uVer.value=autoIn='';
-    }
-    pickedSn='';
-    typedIn=false;
+    if(unit&&isHp())loadPrevious();
   }
   function matchTyped(){
     const sn=inspectionSn(hpIn.value);
@@ -191,17 +194,21 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     if(pending||Date.now()-loaded<30000)return;
     const version=epoch,key=identity();
     stock=noStock();
+    login=null;
     notice='보유 재고 확인 중…';
     pending=read('cs.form',{}).then(data=>{
       if(version!==epoch||key!==identity()||!allowed())return;
-      const person=inspectionOwner(data.people,owner());
-      stock=person?inspectionChoices(data,person.id):noStock();
-      notice=!person?'담당자 재고를 확인할 수 없습니다. 기존 항목으로 작성할 수 있습니다.':
-        !stock.parts.size?'담당자 보유 재고가 없습니다.':'';
+      // A manager can see multiple owners in cs.form. Search only the authenticated
+      // account's stock. The published CS engineer still determines consumption.
+      login=data.me?.id&&data.people.find(person=>person.id===data.me.id);
+      stock=login?inspectionChoices(data,login.id):noStock();
+      notice=!login?'로그인 계정의 재고를 확인할 수 없습니다. 기존 항목으로 작성할 수 있습니다.':
+        !stock.parts.size?'보유 재고가 없습니다.':'';
       loaded=Date.now();
       if(typedIn&&hpIn.value&&!manualInVersion)matchTyped();
     }).catch(()=>{
       if(version!==epoch)return;
+      login=null;
       stock=noStock();
       notice='재고 조회 지연 · 기존 목록과 직접 입력으로 작성할 수 있습니다.';
     }).finally(()=>{
@@ -209,7 +216,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     });
   }
   function applyOut(last){
-    if(!allowed()||!isHp())return;
+    if(!allowed())return;
     hpOut.value=last.sn;
     wVer.value=last.version||'';
     autoOut=last;
@@ -222,11 +229,11 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     autoOut=null;
   }
   async function loadPrevious(){
-    if(!isHp()||!allowed()||looking||!device.value.trim()||!date.value)return;
+    if(!allowed()||looking||!device.value.trim()||!date.value)return;
     const version=epoch,key=identity();
-    const current=()=>epoch===version&&key===identity()&&allowed()&&isHp();
+    const current=()=>epoch===version&&key===identity()&&allowed();
     function suggest(){
-      if(previous&&part.value&&!manualOut&&!hpOut.value&&!wVer.value&&current())applyOut(previous);
+      if(previous&&isHp()&&!manualOut&&!hpOut.value&&!wVer.value&&current())applyOut(previous);
     }
     if(previous){suggest();return;}
     looking=true;
@@ -256,7 +263,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
       part.value=name;
       part.dispatchEvent(new Event('change',{bubbles:true}));
     };
-    return {rows:[...rows.values()],note:notice,empty:'일치하는 교환품이 없습니다.'};
+    return {rows:[...rows.values()],scope:stockScope(),note:notice,empty:'일치하는 교환품이 없습니다.'};
   }
   function openPart(e,first=''){
     if(!allowed()||part.disabled)return;
@@ -273,21 +280,21 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
   });
   part.addEventListener('change',()=>{
     if(!allowed())return;
-    if(isHp()&&part.value)loadPrevious();
-    else {clearAutoOut();clearPickedIn();}
+    if(isHp())loadPrevious();
+    else clearAutoOut();
   });
   part.title='교환품 검색';
-  hpIn.placeholder='보유 S/N 검색';
+  hpIn.placeholder='내 보유 S/N 검색';
   hpOut.placeholder='이력 또는 직접 입력';
   for(const input of [hpIn,hpOut]){
     input.autocomplete='off';
     const open=()=>{
-      if(!allowed()||input.readOnly||!isHp()||menu.active(input))return;
+      if(!allowed()||input.readOnly||menu.active(input))return;
       if(input===hpIn){
         loadStock();
         menu.open(hpIn,()=>({
           rows:stock.serials.map(unit=>({label:unit.sn,meta:unit.detail,available:true,pick:()=>applyIn(unit,true)})),
-          note:notice,empty:'일치하는 보유 S/N이 없습니다. 직접 입력할 수 있습니다.'
+          scope:stockScope(true),note:notice,empty:'일치하는 보유 S/N이 없습니다. 직접 입력할 수 있습니다.'
         }));
       }else{
         loadPrevious();
@@ -303,7 +310,7 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     input.addEventListener('click',open);
     input.addEventListener('keydown',e=>{if(e.key==='ArrowDown')open();});
   }
-  hpIn.addEventListener('input',()=>{typedIn=true;pickedSn='';manualInVersion=false;matchTyped();});
+  hpIn.addEventListener('input',()=>{typedIn=true;manualInVersion=false;matchTyped();});
   uVer.addEventListener('input',()=>{manualInVersion=true;autoIn='';});
   hpOut.addEventListener('input',()=>{
     manualOut=true;
@@ -311,9 +318,8 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     autoOut=null;
   });
   wVer.addEventListener('input',()=>{manualOut=true;autoOut=null;});
-  for(const input of [engineer,date,device])input.addEventListener('input',()=>{
-    if(input===engineer)clearPickedIn();
-    else clearAutoOut();
+  for(const input of [date,device])input.addEventListener('input',()=>{
+    clearAutoOut();
     reset();
   });
   window.addEventListener('pagehide',reset);
