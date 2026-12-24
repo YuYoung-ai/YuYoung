@@ -35,10 +35,18 @@ export function inspectionChoices(view,ownerId) {
   return {parts,serials};
 }
 
+function inspectionVariants(view,part) {
+  return lookupLegacy(view.items,view.variants.filter(v=>!v.openingDeferred),part);
+}
+
+export function isInspectionHp(view,part) {
+  const matches=inspectionVariants(view,part);
+  return matches.length>0&&matches.every(v=>v.itemId===hpItemId);
+}
+
 export function matchInspectionPart(view,ownerId,fields) {
   const review=reviewReason=>({ownerId,reviewReason,lines:[]});
-  const variants=view.variants.filter(v=>!v.openingDeferred);
-  const matches=lookupLegacy(view.items,variants,fields.part);
+  const matches=inspectionVariants(view,fields.part);
   if(!matches.length)return review('교환품의 등록 여부와 품목명을 확인하세요.');
   const handpiece=matches.every(v=>v.itemId===hpItemId);
   const line={id:'exchange',qty:1};

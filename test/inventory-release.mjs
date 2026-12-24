@@ -62,7 +62,8 @@ try{
   const entry={id:'history',requestId:past.id,kind:'result',source:{recordId:'past-install',sn:hospital.sn,part:'핸드피스',hpIn:'OUT-01',uVer:'1.0',date:'2026-01-02',createdAt:'2026-01-02T01:00:00Z'}};
   const store=createWorkStore(kv);
   const combined={...request,id:'combined_task',visitAt:'2026-12-20T09:00',sn:'TEST-A TEST-B TEST-C'};
-  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined],history:[entry]});
+  const delegated={...combined,id:'assigned_hp_test',sn:'UNIT-ST UNIT-LD'};
+  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined,delegated],history:[entry]});
   await store.bridge('activate',{manifest:await store.manifest()});
   let handle,offline=false,loseReply=false,uploads=0;
   const sheets=[],bytes=Buffer.from('%PDF-offline-publication');
@@ -230,5 +231,42 @@ try{
     assert.deepEqual(sheets,['TEST-A','TEST-B','TEST-C']);
     assert.equal(measurements.outgoing,0);
     console.log('PASS: integrated publication, both receipt orders, outage, lost ACK, reissue, concurrent dispatch, HP return, quantity-only and no-stock selections');
+    for(const [slot,role] of ['staff','lead'].entries()){
+      const user={email:role+'@example.invalid',name:'writer-'+role,level:1,status:'active'};
+      const writerId='g:'+createHash('sha256').update(user.email).digest('base64url');
+      await kv.set(['user_email',user.email],user);
+      const login=b64(JSON.stringify({n:user.name,u:writerId,l:user.level,e:Math.floor(now/1000)+300,ep:1}));
+      const token=login+'.'+b64(await crypto.subtle.sign('HMAC',fixtureKey,enc.encode(login)));
+      if(role==='lead')await call('role.save',{opId:randomUUID(),expectedRevision:(await call('cs.form')).revision,id:writerId,role});
+      const hpIn='ASSIGNED-'+slot;
+      const lines=[{id:randomUUID(),variantId:'v-HP-REPAIR-1.2.2',sn:hpIn,qty:1}];
+      await call('receive',{type:'RECEIPT',opId:randomUUID(),lines});
+      const move=await call('transfer',{opId:randomUUID(),from:'office',to:uid,lines});
+      await call('accept',{opId:randomUUID(),id:move.transfers.find(t=>t.status==='PENDING').id});
+      const mine=(await post({action:'inventory_api',inventoryAction:'cs.form',token})).data;
+      assert.equal(mine.me.role,role);
+      assert.equal(mine.serials.length,0);
+      const sn=delegated.sn.split(' ')[slot],date=delegated.visitAt.slice(0,10);
+      const operationId='cfi_'+createHash('sha256').update(JSON.stringify([delegated.id,date,sn])).digest('hex');
+      const sheetFields={date,sn,engineer:delegated.engineer,gubun:'A/S',hospitalName:hospital.name,
+        detail:'fixture',part:"Handpiece Ass'y",hpIn};
+      const issue=step=>post({action:'work_inspection_'+step,token,requestId:delegated.id,operationId,
+        deviceSlot:slot,sheetFields,filename:'assigned.pdf',base64:bytes.toString('base64')});
+      const started=await issue('begin');
+      assert.ok((await issue('sheet')).sheetDone);
+      assert.equal((await issue('accept')).state,'complete');
+      await minute();await minute();
+      const matches=events().filter(e=>e.recordId===started.recordId);
+      assert.equal(matches.length,1);
+      const [event]=matches;
+      assert.equal(event.status,'APPLIED',event.error);
+      assert.equal(event.ownerId,uid);
+      assert.equal(event.actorId,writerId);
+      assert.equal(event.lines[0].sn,hpIn);
+      assert.equal(event.lines[0].inVersion,'1.2.2');
+      assert.ok(!(await call('cs.form')).serials.some(unit=>unit.sn===hpIn));
+      assert.equal(measurements.outgoing,0);
+      console.log('PASS: '+role+' published HP on behalf of the assigned engineer, no inventory listing or manual approval');
+    }
   }finally{Date.now=originalNow;}
 }finally{db.close();}

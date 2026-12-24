@@ -1,4 +1,4 @@
-import {inspectionOwner,stockPart,matchInspectionPart} from '../cloudflare/cs-inventory/src/inspection-parts.mjs';
+import {inspectionOwner,stockPart,matchInspectionPart,isInspectionHp} from '../cloudflare/cs-inventory/src/inspection-parts.mjs';
 
 // CS owns these records. Do not put part details or delivery receipts in the
 // legacy Sheets mirror. The D1 consumer must deduplicate opId on every attempt.
@@ -148,6 +148,7 @@ export async function stageInventory(kv, tx, options, event, who, input) {
       engineer:source.engineer||'',hospitalName:request.hospitalName,awaitingPublication:true};
     const payload={...state,actorId:publication.actorId,opId:event.id};
     const inspection={...publication,historyId:history.id,part:source.part,deviceSn:source.sn,
+      assignedEngineer:request.engineer||'',
       review:predates||!businessDate||publication.actorId!==who.uid};
     tx.check(entry).set(entry.key,state).set(key('request',request.id,recordId),1)
       .set(queued(0,recordId,1),{payload,inspection,attempts:0,createdAt:Date.now()});
@@ -365,6 +366,7 @@ async function readyInspection(kv,entry,ack,context,now){
       saved.value.requestId!==requestId)return pause('source',300000);
   const r=request.value,h=history.value,s={...h?.source,...h?.detailEdit};
   const owner=inspectionOwner(context.accounts,payload.engineer);
+  let assignedHpOwnerId;
   let match={ownerId:owner?.id||'',lines:[],reviewReason:''};
   if(p.review||saved.value.lastCancel||!r||r.deletedAt||r.purgedAt||r.status==='취소'||
      r.hospitalName!==payload.hospitalName||link.value?.requestId!==requestId||link.value.historyId!==p.historyId||
@@ -375,9 +377,22 @@ async function readyInspection(kv,entry,ack,context,now){
     match.reviewReason='CS 담당자와 재고 보유 계정의 연결을 확인하세요.';
   }else{
     const view=await context.form(actorId);
-    if(view.me.id!==actorId||!view.people.some(person=>person.id===owner.id))
-      match.reviewReason='다른 담당자 재고의 처리 권한을 확인하세요.';
-    else match=matchInspectionPart(view,owner.id,p);
+    const ownOrManager=actorId===owner.id||['admin','manager'].includes(view.me.role);
+    if(view.me.id===actorId&&ownOrManager&&view.people.some(person=>person.id===owner.id)){
+      match=matchInspectionPart(view,owner.id,p);
+    }else if(view.me.id===actorId&&actorId!==owner.id&&['staff','lead'].includes(view.me.role)&&
+        s.origin==='inspection'&&p.assignedEngineer&&p.assignedEngineer===payload.engineer&&
+        r.engineer===p.assignedEngineer&&p.hpIn?.trim()&&isInspectionHp(view,p.part)){
+      // Server-only lookup after both publication receipts. Never expose the
+      // assigned engineer's stock in the submitter's form or change the actor.
+      const assigned=await context.form(owner.id);
+      if(assigned.me.id!==owner.id||!isInspectionHp(assigned,p.part)){
+        match.reviewReason='접수 엔지니어와 HP 교체품을 확인하세요.';
+      }else{
+        match=matchInspectionPart(assigned,owner.id,p);
+        if(!match.reviewReason)assignedHpOwnerId=owner.id;
+      }
+    }else match.reviewReason='다른 담당자 재고의 처리 권한을 확인하세요.';
   }
   // Freeze the resolved payload *before* sending it. A lost response must
   // retry with the same line even if that serial is no longer AVAILABLE.
@@ -386,7 +401,8 @@ async function readyInspection(kv,entry,ack,context,now){
   // present an unverified unit to the ledger as a consumption or return.
   const {reviewHp,...resolved}=match;
   const state={...base,...resolved};
-  const next={payload:{...state,actorId:actor,opId},attempts:0,createdAt:entry.value.createdAt};
+  // Bind only this signed initial event, never the editable CS manifest.
+  const next={payload:{...state,actorId:actor,opId,...(assignedHpOwnerId?{assignedHpOwnerId}:{})},attempts:0,createdAt:entry.value.createdAt};
   const result=await kv.atomic().check(entry,ack,saved,request,link,history,control)
     .set(saved.key,reviewHp?{...state,reviewHp}:state).set(entry.key,next).commit();
   if(!result.ok)return null;

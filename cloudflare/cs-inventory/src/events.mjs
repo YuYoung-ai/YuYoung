@@ -1,4 +1,5 @@
 import { check, clean, context } from './ledger.mjs';
+import { hpItemId, inspectionOwner } from './inspection-parts.mjs';
 
 export function beginReturn(c, line, event, doc) {
   const {state,product,serial,log,id,now} = c;
@@ -159,8 +160,16 @@ export function consumption(c,action,p) {
     else {
       const who = c.person(e.actorId), owner = c.person(ownerId);
       const match = owner && (!p.engineer || (owner.engineer || owner.name) === p.engineer);
+      // Only the signed publication dispatcher can assert the assignment.
+      // Check it again against the current directory, item and serial in D1.
+      const line=lines[0], unit=line?.sn&&c.serial(line.sn);
+      const assignedHp=!existing && revision===1 && requestId && day && p.assignedHpOwnerId===ownerId &&
+        ['staff','lead'].includes(who?.role) && inspectionOwner(state.people,p.engineer)?.id===ownerId &&
+        lines.length===1 && line.id==='exchange' && line.qty===1 &&
+        unit?.locationId===ownerId && unit.status==='AVAILABLE' && unit.variantId===line.variantId &&
+        state.variants.some(v=>v.id===line.variantId && v.itemId===hpItemId && !v.openingDeferred);
       if (p.reviewReason || (existing && !resume) || revision!==prevRevision+1 || !lines.length || !match ||
-          !who || (who.id!==ownerId && !['manager','admin'].includes(who.role))) {
+          !who || (who.id!==ownerId && !['manager','admin'].includes(who.role) && !assignedHp)) {
         e.status='REVIEW';
         e.lines = (lines.length?lines:e.applied?.lines || []).map(l=>{
           const saved=e.applied?.ownerId===ownerId && e.applied?.lines.find(x=>x.id===l.id && same(x,l));
