@@ -12,20 +12,20 @@ export function inspectionOwner(people,engineer) {
   return matches.length===1?matches[0]:null;
 }
 
-export function inspectionChoices(view,ownerId) {
+export function inspectionChoices(view,ownerId,{includeEmpty=false}={}) {
   const items=new Map(view.items.filter(i=>i.active&&i.csEnabled).map(i=>[i.id,i]));
   const available=new Map(view.balances.filter(b=>b.locationId===ownerId&&b.qty>0).map(b=>[b.variantId,b.qty]));
   const parts=new Map(),hp=new Map(),serials=[];
   for(const v of view.variants){
     const item=items.get(v.itemId);
-    if(!item||!v.active||v.openingDeferred||!available.has(v.id))continue;
+    if(!item||!v.active||v.openingDeferred||(!includeEmpty&&!available.has(v.id)))continue;
     if(item.serial&&item.id!==hpItemId)continue;
     const {name,detail}=replacementText(item,v);
     const group=parts.get(name)||{name,qty:0,itemId:item.id,terms:[item.code,item.category,...(item.aliases||[])]};
-    group.qty+=available.get(v.id);
+    group.qty+=available.get(v.id)??0;
     group.terms.push(v.sku,detail);
     parts.set(name,group);
-    if(item.id===hpItemId&&item.serial)hp.set(v.id,{name,detail,variant:v});
+    if(item.id===hpItemId&&item.serial&&available.has(v.id))hp.set(v.id,{name,detail,variant:v});
   }
   for(const unit of view.serials){
     const item=hp.get(unit.variantId);

@@ -1475,10 +1475,10 @@ function enableCombinedStock(){
     if(window.BAZ_INVENTORY_ENABLED!==true)return;
     const style=document.createElement('link');
     style.rel='stylesheet';
-    style.href='css/baz-inspection-inventory.css?v=446';
+    style.href='css/baz-inspection-inventory.css?v=447';
     const ready=new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;});
     document.head.append(style);
-    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=446'),ready]);
+    const [{mountInspectionStock}]=await Promise.all([import('./js/baz-inspection-inventory.mjs?v=447'),ready]);
     combinedStock=mountInspectionStock({
       request:combinedRequestData,task:()=>_currentTaskId,save:autoSave,
       editable:()=>{

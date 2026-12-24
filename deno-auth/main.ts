@@ -784,7 +784,19 @@ async function handleAction(
       if(control.writesPaused && !['snapshot','cs.form','collection','usage','ledger','integrity','receipt'].includes(operation))
         return json({success:false,error:'재고 입력이 일시 중지되었습니다.'},409);
       let out;
-      try{out=await inventoryCall(inventoryEnv,accounts,me.id,operation,p.payload);}
+      try{
+        const fields=p.payload as Record<string,unknown>|undefined;
+        if(operation==='cs.form' && fields?.inspectionRequestId!==undefined){
+          // Only a live CS assignment can authorize this comparison. Never
+          // route the editable visitor name or a client-supplied ID to D1.
+          const id=fields.inspectionRequestId;
+          const r=typeof id==='string'&&id.length>0&&id.length<=160
+            ?(await kv.get<Record<string,unknown>>(['hospitalwork-v2','request',id])).value:null;
+          const engineer=r && r.id===id && !r.deletedAt && !r.purgedAt && r.status!=='취소' &&
+            typeof r.engineer==='string' && r.engineer===fields.assignedEngineer ? r.engineer : '';
+          out=await inventoryCall(inventoryEnv,accounts,me.id,'cs.inspection',{engineer},true);
+        }else out=await inventoryCall(inventoryEnv,accounts,me.id,operation,p.payload);
+      }
       finally{if(operation==='cs.form')await recordInventoryHealth(kv,'form',1,out?.body?.success?0:1);}
       const data=out.body?.data;
       if(data?.me){

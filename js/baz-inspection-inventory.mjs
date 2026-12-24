@@ -1,5 +1,5 @@
 import {inventoryEnabled,inventoryRequest} from './baz-inventory-api.mjs';
-import {hpItemId,inspectionChoices,inspectionSn} from '../cloudflare/cs-inventory/src/inspection-parts.mjs';
+import {hpItemId,inspectionChoices,inspectionSn} from '../cloudflare/cs-inventory/src/inspection-parts.mjs?v=447';
 
 const node=(tag,cls,text)=>{
   const el=document.createElement(tag);
@@ -9,6 +9,7 @@ const node=(tag,cls,text)=>{
 };
 const keyword=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s'’.-]/gu,'');
 const hpName="Handpiece Ass'y";
+const quantity=qty=>Number.isSafeInteger(qty)?qty+'개':'—';
 
 // One transient list for the three existing controls. The original select and
 // all four HP inputs remain the sole source for drafts, sheet fields and PDFs.
@@ -16,6 +17,9 @@ function suggestionList(){
   const panel=node('div','inspection-stock'),search=node('input','inspection-stock-search');
   const actions=document.getElementById('generateBtn')?.closest('.bottom-bar');
   const list=node('div','inspection-stock-list'),message=node('div','inspection-stock-note');
+  const headings=node('div','inspection-stock-head');
+  const results=node('div','inspection-stock-results');
+  results.id='inspection-stock-results';
   panel.hidden=true;
   search.type='text';
   search.autocomplete='off';
@@ -24,7 +28,8 @@ function suggestionList(){
   list.setAttribute('role','listbox');
   list.id='inspection-stock-options';
   message.setAttribute('role','status');
-  panel.append(search,message,list);
+  results.append(message,list);
+  panel.append(search,headings,results);
   document.body.append(panel);
   let anchor,field,options=[],index=-1,query='',callback;
   function close(){
@@ -32,6 +37,7 @@ function suggestionList(){
     field.removeAttribute('aria-activedescendant');
     field.setAttribute('aria-expanded','false');
     panel.hidden=true;
+    headings.replaceChildren();
     list.replaceChildren();
     anchor=field=callback=null;
     options=[];
@@ -40,7 +46,7 @@ function suggestionList(){
     if(!anchor)return;
     const rect=anchor.getBoundingClientRect(),screen=window.visualViewport;
     const top=screen?.offsetTop||0,height=screen?.height||window.innerHeight;
-    const width=Math.min(Math.max(330,rect.width),document.documentElement.clientWidth-24);
+    const width=Math.min(Math.max(search.hidden?352:408,rect.width),document.documentElement.clientWidth-24);
     if(rect.bottom<top||rect.top>top+height||anchor.closest('[inert]'))return close();
     panel.style.width=width+'px';
     panel.style.left=Math.max(12,Math.min(rect.left,document.documentElement.clientWidth-width-12))+'px';
@@ -48,7 +54,8 @@ function suggestionList(){
     const labelTop=anchor.closest('.field-group')?.getBoundingClientRect().top??rect.top;
     const above=labelTop-top,below=bottom-rect.bottom;
     const up=below<(search.hidden?220:320)&&above>below;
-    panel.style.maxHeight=Math.max(96,Math.min(312,(up?above:below)-12))+'px';
+    panel.style.maxHeight=Math.max(96,Math.min(344,(up?above:below)-12))+'px';
+    headings.style.marginRight=(list.offsetWidth-list.clientWidth)+'px';
     const y=up?labelTop-panel.offsetHeight-5:rect.bottom+5;
     panel.style.top=Math.max(top+4,Math.min(y,bottom-panel.offsetHeight-4))+'px';
   }
@@ -71,9 +78,45 @@ function suggestionList(){
   }
   function draw(){
     if(!anchor)return;
-    const {rows,scope,note,empty}=callback();
+    const {rows,columns=[],scope,note,empty,switchOwner}=callback();
     const term=keyword(query);
     options=rows.filter(item=>!term||[item.label,item.meta,...(item.terms||[])].some(v=>keyword(v).includes(term)));
+    headings.replaceChildren();
+    headings.hidden=!columns.length;
+    headings.classList.toggle('hp-summary',search.hidden);
+    if(switchOwner){
+      headings.setAttribute('role','tablist');
+      headings.setAttribute('aria-label','HP 교체품 보유자');
+      results.setAttribute('role','tabpanel');
+    }else{
+      headings.removeAttribute('role');
+      headings.removeAttribute('aria-label');
+      results.removeAttribute('role');
+      results.removeAttribute('aria-labelledby');
+    }
+    panel.style.setProperty('--stock-columns',String(columns.length||1));
+    if(columns.length&&!search.hidden)headings.append(node('span','','교환품'));
+    for(const col of columns){
+      const heading=node(switchOwner?'button':'div','inspection-stock-person');
+      if(switchOwner){
+        heading.type='button';
+        heading.id='inspection-stock-'+col.owner;
+        heading.setAttribute('role','tab');
+        heading.setAttribute('aria-controls',results.id);
+        heading.setAttribute('aria-selected',String(col.active));
+        heading.tabIndex=col.active?0:-1;
+        if(col.active)results.setAttribute('aria-labelledby',heading.id);
+        heading.addEventListener('mousedown',e=>e.preventDefault());
+        heading.addEventListener('click',()=>{
+          switchOwner(col.owner);
+          field.focus({preventScroll:true});
+          draw();
+        });
+      }
+      heading.append(node('span','',col.label),node('strong','',col.name));
+      if(search.hidden)heading.append(node('b','',quantity(col.hp)));
+      headings.append(heading);
+    }
     message.textContent=[scope,note||(!options.length?empty:'')].filter(Boolean).join('\n');
     message.hidden=!message.textContent;
     list.replaceChildren(...options.map((item,i)=>{
@@ -81,7 +124,15 @@ function suggestionList(){
       row.id=list.id+'-'+i;
       row.setAttribute('role','option');
       row.append(node('span','',item.label));
-      if(item.meta)row.append(node('small',item.available?'available':'',item.meta));
+      if(item.counts){
+        row.classList.add('part-counts');
+        const description=[item.label];
+        item.counts.forEach((qty,i)=>{
+          row.append(node('span','stock-qty'+(qty>0?' available':''),quantity(qty)));
+          description.push(columns[i].label+' '+columns[i].name+' '+(qty==null?'수량 미확인':quantity(qty)));
+        });
+        row.setAttribute('aria-label',description.join(', '));
+      }else if(item.meta)row.append(node('small',item.available?'available':'',item.meta));
       row.addEventListener('mousedown',e=>e.preventDefault());
       row.addEventListener('click',()=>choose(i));
       return row;
@@ -91,7 +142,23 @@ function suggestionList(){
     place();
   }
   function keys(e){
-    if(!anchor||e.target!==field||e.isComposing)return;
+    if(!anchor||e.isComposing)return;
+    const active=headings.querySelector('[role=tab][aria-selected=true]');
+    if(active&&headings.contains(e.target)){
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+        const next=headings.querySelector('[aria-selected=false]');
+        next.click();
+        headings.querySelector('[aria-selected=true]').focus({preventScroll:true});
+      }else if(e.key==='Escape'||e.key==='Tab'){
+        field.focus({preventScroll:true});
+        if(e.key==='Tab'&&!e.shiftKey){close();return;}
+        if(e.key==='Escape')close();
+      }else return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if(e.target!==field)return;
     const n=options.length;
     if(e.key==='Escape'){
       const target=anchor;
@@ -100,6 +167,7 @@ function suggestionList(){
     }else if(n&&e.key==='ArrowDown')highlight((index+1)%n);
     else if(n&&e.key==='ArrowUp')highlight(index<=0?n-1:index-1);
     else if(n&&e.key==='Enter'&&(index>=0||field===search))choose(Math.max(0,index));
+    else if(e.key==='Tab'&&active&&!e.shiftKey)active.focus({preventScroll:true});
     else if(e.key==='Tab'){close();return;}
     else return;
     e.preventDefault();
@@ -149,23 +217,34 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
   const identity=()=>JSON.stringify([task(),date.value,inspectionSn(device.value)]);
   const allowed=()=>inventoryEnabled()&&editable()&&!part.closest('[inert]');
   const noStock=()=>({parts:new Map(),serials:[]});
-  let stock=noStock(),login,pending,loaded=0,notice='',epoch=0;
+  const assignedName=(request.engineer||'').trim();
+  let stock=noStock(),login,assigned,pending,loaded=0,notice='',epoch=0;
+  let serialOwner='assigned';
+  const comparing=()=>!!assignedName&&!assigned?.same;
+  const selectedSerials=()=>comparing()&&serialOwner==='assigned'?(assigned?.serials||[]):stock.serials;
   let previous,looking=false,historyNote='',autoIn='',typedIn=false,autoOut,manualOut=false,manualInVersion=false;
   const isHp=()=>[keyword(hpName),'핸드피스'].includes(keyword(part.value))||stock.parts.get(part.value)?.itemId===hpItemId;
-  function stockScope(forSn=false){
-    if(!login)return '';
-    const visitor=visitEngineer();
-    const different=visitor!==(login.engineer||login.name);
-    const label='내 재고 '+(login.name||login.engineer);
-    const scope=different?label+' · 차감 기준 '+visitor:label;
-    if(forSn&&part.value&&!isHp())return scope+'\nHP는 차감되지 않습니다.';
-    if(forSn&&different)return scope+'\n방문자 보유 S/N만 자동 차감됩니다.';
-    return scope;
+  function stockHeader(forSn=false){
+    if(!login)return {note:notice};
+    const columns=[{owner:'mine',label:'내 재고',name:login.name||login.engineer,hp:stock.serials.length}];
+    if(comparing())columns.unshift({owner:'assigned',label:'접수 담당',name:assignedName,hp:assigned?.serials.length});
+    let switchOwner;
+    if(forSn&&comparing()){
+      for(const column of columns)column.active=column.owner===serialOwner;
+      switchOwner=owner=>{serialOwner=owner;};
+    }
+    const visitor=visitEngineer(),notes=[];
+    if(assignedName&&!assigned)notes.push('접수 담당자 재고를 확인할 수 없습니다.');
+    if(visitor!==assignedName)notes.push('차감 기준 '+visitor+(assignedName?' · 접수 담당자와 다릅니다.':''));
+    if(forSn&&part.value&&!isHp())notes.push('HP는 차감되지 않습니다.');
+    else if(forSn&&visitor===assignedName&&assigned&&!assigned.same&&selectedSerials().length)
+      notes.push(serialOwner==='assigned'?'교체에 사용한 S/N을 선택하세요.':'방문자 보유 S/N만 자동 차감됩니다.');
+    return {columns,scope:notes.join('\n'),switchOwner};
   }
   function reset(){
     ++epoch;
     menu.close();
-    login=pending=previous=autoOut=null;
+    login=assigned=pending=previous=autoOut=null;
     looking=manualOut=manualInVersion=typedIn=false;
     autoIn=historyNote=notice='';
     stock=noStock();
@@ -180,35 +259,38 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     }
     if(unit&&!part.value)selectHp(unit.name);
     if(!manualInVersion&&(explicit||!uVer.value||uVer.value===autoIn)){
-      uVer.value=autoIn=unit?.variant.version||'';
+      uVer.value=autoIn=unit?.version||unit?.variant?.version||'';
     }
     if(explicit||unit)save();
     if(unit&&isHp())loadPrevious();
   }
   function matchTyped(){
     const sn=inspectionSn(hpIn.value);
-    const rows=stock.serials.filter(s=>s.sn===sn);
+    const rows=selectedSerials().filter(s=>s.sn===sn);
     applyIn(rows.length===1?rows[0]:null);
   }
   function loadStock(){
     if(pending||Date.now()-loaded<30000)return;
     const version=epoch,key=identity();
     stock=noStock();
-    login=null;
+    login=assigned=null;
     notice='보유 재고 확인 중…';
-    pending=read('cs.form',{}).then(data=>{
+    pending=read('cs.form',{inspectionRequestId:request.id,assignedEngineer:assignedName}).then(data=>{
       if(version!==epoch||key!==identity()||!allowed())return;
-      // A manager can see multiple owners in cs.form. Search only the authenticated
-      // account's stock. The published CS engineer still determines consumption.
+      // Never infer an assignment from other accounts present in an old form.
       login=data.me?.id&&data.people.find(person=>person.id===data.me.id);
-      stock=login?inspectionChoices(data,login.id):noStock();
-      notice=!login?'로그인 계정의 재고를 확인할 수 없습니다. 기존 항목으로 작성할 수 있습니다.':
-        !stock.parts.size?'보유 재고가 없습니다.':'';
+      stock=login?inspectionChoices(data,login.id,{includeEmpty:true}):noStock();
+      const other=data.assignedStock;
+      if(login&&assignedName&&other?.engineer===assignedName){
+        const parts=new Map(other.parts.map(p=>[p.name,p.qty]));
+        assigned={same:other.same,parts,serials:other.serials||[]};
+      }
+      notice=login?'':'로그인 계정의 재고를 확인할 수 없습니다. 기존 항목으로 작성할 수 있습니다.';
       loaded=Date.now();
       if(typedIn&&hpIn.value&&!manualInVersion)matchTyped();
     }).catch(()=>{
       if(version!==epoch)return;
-      login=null;
+      login=assigned=null;
       stock=noStock();
       notice='재고 조회 지연 · 기존 목록과 직접 입력으로 작성할 수 있습니다.';
     }).finally(()=>{
@@ -254,16 +336,26 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
   }
   function partRows(){
     const rows=new Map();
-    for(const group of stock.parts.values())rows.set(group.name,{label:group.name,meta:'보유 '+group.qty+'개',terms:group.terms,available:true});
+    const header=stockHeader();
+    for(const [name,group] of stock.parts)if(group.qty>0)rows.set(name,{label:name});
+    if(assigned)for(const name of assigned.parts.keys())rows.set(name,{label:name});
     for(const option of part.options)if(!option.disabled&&!rows.has(option.value))
       rows.set(option.value,{label:option.value||'선택 안 함',meta:''});
-    for(const [name,row] of rows)row.pick=()=>{
-      if(!allowed()||part.value===name)return;
-      if(!Array.from(part.options).some(o=>o.value===name))part.add(new Option(name,name));
-      part.value=name;
-      part.dispatchEvent(new Event('change',{bubbles:true}));
-    };
-    return {rows:[...rows.values()],scope:stockScope(),note:notice,empty:'일치하는 교환품이 없습니다.'};
+    for(const [name,row] of rows){
+      const group=stock.parts.get(name);
+      row.terms=group?.terms;
+      if(header.columns&&group){
+        row.counts=header.columns.map(col=>col.owner==='mine'?group.qty:
+          assigned?(assigned.parts.get(name)??0):null);
+      }
+      row.pick=()=>{
+        if(!allowed()||part.value===name)return;
+        if(!Array.from(part.options).some(o=>o.value===name))part.add(new Option(name,name));
+        part.value=name;
+        part.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+    }
+    return {rows:[...rows.values()],...header,empty:'일치하는 교환품이 없습니다.'};
   }
   function openPart(e,first=''){
     if(!allowed()||part.disabled)return;
@@ -284,17 +376,19 @@ export function mountInspectionStock({request,task,editable,save,selectHp,api=wi
     else clearAutoOut();
   });
   part.title='교환품 검색';
-  hpIn.placeholder='내 보유 S/N 검색';
+  hpIn.placeholder='보유 S/N 검색 또는 입력';
   hpOut.placeholder='이력 또는 직접 입력';
   for(const input of [hpIn,hpOut]){
     input.autocomplete='off';
     const open=()=>{
       if(!allowed()||input.readOnly||menu.active(input))return;
       if(input===hpIn){
+        serialOwner='assigned';
         loadStock();
         menu.open(hpIn,()=>({
-          rows:stock.serials.map(unit=>({label:unit.sn,meta:unit.detail,available:true,pick:()=>applyIn(unit,true)})),
-          scope:stockScope(true),note:notice,empty:'일치하는 보유 S/N이 없습니다. 직접 입력할 수 있습니다.'
+          rows:selectedSerials().map(unit=>({label:unit.sn,meta:unit.detail,available:true,pick:()=>applyIn(unit,true)})),
+          ...stockHeader(true),empty:!assigned&&comparing()&&serialOwner==='assigned'?'S/N을 직접 입력할 수 있습니다.':
+            selectedSerials().length?'일치하는 S/N이 없습니다. 직접 입력할 수 있습니다.':'보유한 HP가 없습니다.'
         }));
       }else{
         loadPrevious();

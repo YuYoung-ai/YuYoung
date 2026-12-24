@@ -90,9 +90,9 @@ async function installedUnits(db,candidates) {
 async function attempt(db,{action,payload:p={},accounts,actorId,internal=false},now) {
   const maintenance = action==='tick' || action==='ack';
   check(typeof action==='string' && !!p && !Array.isArray(p) && typeof p==='object','요청을 확인하세요.');
-  check(internal === (maintenance || action==='cs.event' || action==='cs.installed'),'잘못된 호출 경로입니다.');
+  check(internal === (maintenance || action==='cs.event' || action==='cs.installed' || action==='cs.inspection'),'잘못된 호출 경로입니다.');
   if(!internal && p.accountId)check(p.accountId===actorId,'계정이 변경되었습니다. 새로고침하세요.');
-  if(['snapshot','cs.form','cs.installed','collection','receipt','usage','ledger','integrity'].includes(action)){
+  if(['snapshot','cs.form','cs.inspection','cs.installed','collection','receipt','usage','ledger','integrity'].includes(action)){
     const partial={roles:(await db.prepare('SELECT body FROM inventory_roles').all()).results.map(r=>JSON.parse(r.body))};
     directory(partial,accounts);
     const actor=partial.people.find(a=>a.id===actorId);
@@ -100,6 +100,7 @@ async function attempt(db,{action,payload:p={},accounts,actorId,internal=false},
     if(action==='cs.installed')return installedUnits(db,p.candidates);
     const scope=['admin','manager','lead'].includes(actor.role)?null:actor.id;
     if(action==='snapshot')return readView(db,actor,partial.people);
+    if(action==='cs.inspection')return readView(db,actor,partial.people,{form:true,inspectionEngineer:p.engineer||''});
     if(action==='cs.form')return readView(db,actor,partial.people,{form:true,recordId:p.recordId});
     if(action==='collection')return collection(db,actor,p,now);
     if(action==='ledger')return ledgerPage(db,p,scope);

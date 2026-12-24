@@ -25,11 +25,104 @@
   padding: 9px 10px;
 }
 
+.inspection-stock-results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .inspection-stock-list {
   position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.inspection-stock-head,
+.inspection-stock-option.part-counts {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) repeat(var(--stock-columns),minmax(62px,21%));
+  align-items: center;
+  column-gap: 6px;
+  padding-inline: 8px;
+}
+
+.inspection-stock-head {
+  flex: none;
+  padding-block: 7px;
+  background: var(--baz-soft, var(--teal-soft));
+  border-radius: 7px;
+  color: var(--baz-muted, #536782);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.inspection-stock-person {
+  display: grid;
+  text-align: center;
+  min-width: 0;
+  row-gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.inspection-stock-person strong {
+  color: var(--baz-text, var(--text));
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspection-stock-head.hp-summary {
+  grid-template-columns: repeat(var(--stock-columns),minmax(0,1fr));
+  padding: 4px;
+  column-gap: 4px;
+}
+
+.hp-summary .inspection-stock-person {
+  grid-template-columns: minmax(0,1fr) auto;
+  text-align: left;
+  align-items: center;
+  padding: 6px 9px;
+  column-gap: 4px;
+}
+
+.hp-summary button.inspection-stock-person {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.hp-summary button.inspection-stock-person[aria-selected=true] {
+  background: var(--baz-paper, #fff);
+  border-color: var(--baz-primary, #155d80);
+  color: var(--baz-primary, #155d80);
+}
+
+.hp-summary button.inspection-stock-person:is(:hover,:focus-visible) {
+  outline: 2px solid var(--baz-primary, #155d80);
+  outline-offset: -2px;
+}
+
+.hp-summary .inspection-stock-person b {
+  grid-area: 1 / 2 / 3 / 3;
+  color: var(--baz-primary, #155d80);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspection-stock-option .stock-qty {
+  text-align: center;
+  color: var(--baz-muted, #536782);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.inspection-stock-option .stock-qty.available { font-weight: 750; }
 
 .inspection-stock-option {
   display: flex;

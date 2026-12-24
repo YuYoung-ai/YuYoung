@@ -8,6 +8,41 @@ import {localDB} from '../cloudflare/cs-inventory/test/store.mjs';
 const new1='v-HP-NEW-1.2.1',new2='v-HP-NEW-1.2.2',repair='v-HP-REPAIR-1.2.2',foot='v-FS-NEW';
 const line=(variantId,sn='',qty=1)=>({variantId,sn,qty});
 
+test('접수 담당자 수량 비교는 담당자 보유 HP만 별도 목록에 제공하고 다른 사용자·사무실 재고는 제외한다',async t=>{
+  const db=localDB();
+  t.after(()=>db.close());
+  const accounts=[{id:'admin',name:'Admin',admin:true},{id:'a',name:'A'},{id:'b',name:'B',engineer:'담당 B'}];
+  const call=(action,payload={},actorId='admin',internal=false)=>execute(db,{action,payload,accounts,actorId,internal});
+  const compare=(engineer,actorId='a')=>call('cs.inspection',{engineer},actorId,true);
+  for(const [locationId,lines] of [
+    ['a',[line(new1,'MINE'),line(foot,'',3)]],
+    ['b',[line(new1,'B-1'),line(repair,'B-2'),line(foot,'',8),line('v-FS-REPAIR','',2)]],
+    ['office',[line(new2,'OFFICE'),line(foot,'',12)]]
+  ]){
+    const {revision}=await call('snapshot');
+    await call('opening.batch',{expectedRevision:revision,opId:crypto.randomUUID(),locationId,
+      reference:'fixture-'+locationId,reason:'fixture',lines});
+  }
+  await assert.rejects(call('cs.inspection',{engineer:'담당 B'},'a'),/호출 경로/);
+  assert.equal((await call('cs.form',{inspectionEngineer:'담당 B'},'a')).assignedStock,undefined);
+  for(const actor of ['a','admin']){
+    const data=await compare('담당 B',actor);
+    assert.deepEqual(data.serials.map(s=>s.sn),actor==='a'?['MINE']:[]);
+    assert.deepEqual(data.people.map(p=>p.id),[actor]);
+    assert.ok(data.balances.every(b=>b.locationId===actor));
+    const {parts,serials,engineer,same}=data.assignedStock;
+    assert.equal(engineer,'담당 B');
+    assert.equal(same,false);
+    assert.deepEqual(parts,[{name:"Handpiece Ass'y",qty:2},{name:"Foot-SW Ass'y",qty:8},{name:"Foot-SW Ass'y (Repair)",qty:2}]);
+    assert.deepEqual(serials.map(s=>[s.sn,s.version]).sort(),[['B-1','1.2.1'],['B-2','1.2.2']]);
+    assert.ok(serials.every(unit=>!unit.locationId&&!unit.lastDocumentId));
+  }
+  assert.deepEqual((await compare('A')).assignedStock,{engineer:'A',same:true,parts:[],serials:[]});
+  assert.equal((await compare('B')).assignedStock,undefined);
+  accounts.push({id:'c',name:'담당 B'});
+  assert.equal((await compare('담당 B')).assignedStock,undefined);
+});
+
 test('only active CS parts and available units at the selected location can be picked',()=>{
   const catalog=initialCatalog();
   const balances=[new1,new2,repair,foot].map(variantId=>({locationId:'a',variantId,qty:1}));

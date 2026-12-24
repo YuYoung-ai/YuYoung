@@ -1,5 +1,6 @@
 import {check,clean} from './ledger.mjs';
 import {initialCatalog,replacementText} from './catalog.mjs';
+import {hpItemId,inspectionChoices,inspectionOwner} from './inspection-parts.mjs';
 
 const preview=25;
 const pageSize=100;
@@ -32,8 +33,12 @@ async function readBatch(db,me,queries,expected){
   return {revision,parts:results.map(r=>r.results)};
 }
 
-export async function readView(db,me,people,{form=false,recordId='',focusId='',manualId='',syncId=''}={}){
-  const manage=['admin','manager'].includes(me.role);
+export async function readView(db,me,people,{form=false,recordId='',focusId='',manualId='',syncId='',inspectionEngineer=null}={}){
+  // The signed picker has a narrower base view even for managers. The only
+  // extra rows are for the engineer verified against this specific request.
+  const inspection=form&&inspectionEngineer!==null;
+  const assigned=inspection&&inspectionOwner(people,inspectionEngineer);
+  const manage=!inspection&&['admin','manager'].includes(me.role);
   const team=manage||(!form&&me.role==='lead');
   const queries=[], keys=[];
   const add=(name,sql,args=[])=>{keys.push(name);queries.push(prepare(db,sql,args));};
@@ -46,6 +51,12 @@ export async function readView(db,me,people,{form=false,recordId='',focusId='',m
   if(team)add('balances',bal);
   else add('balances',bal+' WHERE '+location+(form?'=?':" IN (?,'office')"),[me.id]);
   const units="SELECT json_extract(body,'$.sn') sn,json_extract(body,'$.variantId') variantId,"+location+" locationId,'AVAILABLE' status FROM inventory_serials";
+  if(assigned&&assigned.id!==me.id){
+    add('assigned',bal+' WHERE '+location+'=?',[assigned.id]);
+    add('assignedHp',units+' WHERE '+location+'=? AND '+available+
+      " AND json_extract(body,'$.variantId') IN (SELECT id FROM inventory_variants WHERE json_extract(body,'$.itemId')=?)",
+      [assigned.id,hpItemId]);
+  }
   scoped('units',units,location,'',available);
   if(form){
     if(recordId)scoped('events','SELECT body FROM inventory_events',owner,'',
@@ -89,6 +100,13 @@ export async function readView(db,me,people,{form=false,recordId='',focusId='',m
       id:v.id,sku:v.sku,name:replacementText(result.items.find(i=>i.id===v.itemId),v).full
     }));
     result.items=result.items.filter(i=>!hidden.has(i.id));
+  }
+  if(assigned){
+    const same=assigned.id===me.id;
+    const stock=same?null:inspectionChoices({...result,balances:parse(rows.assigned),serials:rows.assignedHp},assigned.id);
+    result.assignedStock={engineer:inspectionEngineer,same,
+      parts:stock?[...stock.parts.values()].map(({name,qty})=>({name,qty})):[],
+      serials:stock?stock.serials.map(({name,sn,detail,variant})=>({name,sn,detail,version:variant.version||''})):[]};
   }
   if(form)return {...result,serials:rows.units,events:parse(rows.events||[]).map(visibleEvent)};
   Object.assign(result,{serverReports:true,units:rows.units,windows:{},summary:{...rows.counts[0],owners:rows.owners,

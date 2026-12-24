@@ -64,7 +64,8 @@ try{
   const combined={...request,id:'combined_task',visitAt:'2026-12-20T09:00',sn:'TEST-A TEST-B TEST-C'};
   const delegated={...combined,id:'assigned_hp_test',sn:'UNIT-ST UNIT-LD'};
   const delegatedParts={...combined,id:'assigned_part_test',sn:'PART-ST PART-LD'};
-  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined,delegated,delegatedParts],history:[entry]});
+  const cancelled={...combined,id:'cancelled_task',status:'취소'};
+  await store.bridge('seed',{hospitals:[hospital],references:{engineers:[client.name],minimumLevel:1},requests:[request,past,combined,delegated,delegatedParts,cancelled],history:[entry]});
   await store.bridge('activate',{manifest:await store.manifest()});
   let handle,offline=false,loseReply=false,uploads=0;
   const sheets=[],bytes=Buffer.from('%PDF-offline-publication');
@@ -248,6 +249,28 @@ try{
       const mine=(await post({action:'inventory_api',inventoryAction:'cs.form',token})).data;
       assert.equal(mine.me.role,role);
       assert.equal(mine.serials.length,0);
+      assert.equal(mine.assignedStock,undefined);
+      const context={inspectionRequestId:delegated.id,assignedEngineer:delegated.engineer};
+      const picker=async(extra={})=>(await post({action:'inventory_api',inventoryAction:'cs.form',token,
+        payload:{...context,...extra}})).data;
+      const view=await picker({ownerId:'office',engineer:user.name});
+      assert.equal(view.assignedStock.engineer,client.name);
+      assert.equal(view.assignedStock.same,false);
+      assert.equal(view.people.length,1);
+      assert.equal(view.people[0].id,writerId);
+      assert.equal(view.serials.length,0);
+      assert.equal(view.assignedStock.serials.length,1);
+      const [chosen]=view.assignedStock.serials;
+      assert.equal(chosen.sn,hpIn);
+      assert.equal(chosen.version,'1.2.2');
+      assert.equal(chosen.name,"Handpiece Ass'y");
+      assert.ok(view.balances.every(b=>b.locationId===writerId));
+      assert.deepEqual(view.assignedStock.parts.find(p=>p.name==="Handpiece Ass'y"),{name:"Handpiece Ass'y",qty:1});
+      assert.deepEqual(view.assignedStock.parts.find(p=>p.name==="Foot-SW Ass'y"),{name:"Foot-SW Ass'y",qty:2});
+      assert.deepEqual((await call('cs.form',context)).assignedStock,{engineer:client.name,same:true,parts:[],serials:[]});
+      for(const change of [{inspectionRequestId:'missing'},{inspectionRequestId:cancelled.id},{assignedEngineer:user.name}])
+        assert.equal((await picker(change)).assignedStock,undefined);
+      await post({action:'inventory_api',inventoryAction:'cs.inspection',token,payload:{engineer:client.name}},400);
       const publishForEngineer=async(task,fields)=>{
         const sn=task.sn.split(' ')[slot],date=task.visitAt.slice(0,10);
         const operationId='cfi_'+createHash('sha256').update(JSON.stringify([task.id,date,sn])).digest('hex');
@@ -269,7 +292,7 @@ try{
         assert.equal(event.lines[0].qty,1);
         return event.lines[0];
       };
-      const hp=await publishForEngineer(delegated,{part:"Handpiece Ass'y",hpIn});
+      const hp=await publishForEngineer(delegated,{part:chosen.name,hpIn:chosen.sn,uVer:chosen.version});
       assert.equal(hp.sn,hpIn);
       assert.equal(hp.inVersion,'1.2.2');
       assert.ok(!(await call('cs.form')).serials.some(unit=>unit.sn===hpIn));
@@ -279,6 +302,11 @@ try{
       assert.equal(part.variantId,'v-FS-NEW');
       assert.equal(part.sn,'');
       assert.equal(await quantity(),before-1);
+      const after=(await picker()).assignedStock;
+      assert.equal(after.serials.length,0);
+      const updated=after.parts;
+      assert.equal(updated.find(p=>p.name==="Foot-SW Ass'y").qty,before-1);
+      assert.ok(!updated.some(p=>p.name==="Handpiece Ass'y"));
       assert.equal(measurements.outgoing,0);
       console.log('PASS: '+role+' published HP and quantity-only exchanges for the assigned engineer without manual approval');
     }
